@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests;
 
+use App\Models\EmployerProfile;
 use App\Rules\ValidGstin;
 use App\Support\Gstin;
 use App\Support\ReferenceData;
+use App\Support\Verification;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -17,14 +19,20 @@ use Illuminate\Validation\Rule;
  * karigar, city and state, counting what is already saved. "Skip for now"
  * simply does not send `finish`.
  *
- * The GST number stays optional (step 5 "Verify your business" can be
- * skipped), but one that is given must be a real-looking GSTIN
- * ({@see ValidGstin}). Spaces and dashes go and it is saved in capitals.
+ * Step 5 "Verify your business" ("Verify & Finish") asks a business or a
+ * contractor for a GST number or, failing that, the business PAN; "Skip for
+ * now" asks for neither. A GST number that is given must be a real-looking
+ * GSTIN ({@see ValidGstin}), a PAN must look like one, and the two must
+ * agree. Both lose spaces and dashes and are saved in capitals; the PAN is
+ * kept encrypted.
  */
 class EmployerProfileUpdateRequest extends FormRequest
 {
     /** Fields "Finish setup" needs, each either sent now or already saved. */
     public const FINISH_REQUIRED = ['name', 'hiring_as', 'company_name', 'industry', 'hiring_categories', 'city', 'state'];
+
+    /** The saved profile, loaded once: false when there is none. */
+    private EmployerProfile|false|null $saved = null;
 
     public function authorize(): bool
     {
@@ -74,6 +82,10 @@ class EmployerProfileUpdateRequest extends FormRequest
             $merge['gstin'] = Gstin::normalize($this->input('gstin')) ?: null;
         }
 
+        if (is_string($this->input('pan_number'))) {
+            $merge['pan_number'] = strtoupper(preg_replace('/[\s.\-]+/u', '', $this->input('pan_number')) ?? '') ?: null;
+        }
+
         $this->merge($merge);
     }
 
@@ -106,13 +118,27 @@ class EmployerProfileUpdateRequest extends FormRequest
             'about' => ['nullable', 'string', 'max:2000'],
             'logo' => ['nullable', 'image', 'max:2048'],
             'gstin' => ['nullable', 'string', new ValidGstin],
+            // The business PAN, needed on "Verify & Finish" when there is no GST number.
+            'pan_number' => ['nullable', 'string', 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]$/'],
             'finish' => ['nullable', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'pan_number.regex' => 'PAN must be in the format ABCDE1234F.',
         ];
     }
 
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            $this->checkGstinMatchesPan($validator);
+
             if (! $this->boolean('finish')) {
                 return;
             }
@@ -122,7 +148,65 @@ class EmployerProfileUpdateRequest extends FormRequest
                     $validator->errors()->add($field, self::finishMessage($field));
                 }
             }
+
+            if ($this->needsGstinOrPan() && ! $validator->errors()->has('pan_number')) {
+                $validator->errors()->add('pan_number', __('Enter your business PAN, or a GST number.'));
+            }
         });
+    }
+
+    /**
+     * "Verify & Finish" by a business or a contractor with neither a GST
+     * number nor a business PAN, sent now or saved. Only while verification is
+     * on: with it off, the app hides step 5 and there is nowhere to type them.
+     */
+    public function needsGstinOrPan(): bool
+    {
+        if (! Verification::enabled()) {
+            return false;
+        }
+
+        $hiringAs = $this->input('hiring_as', $this->savedProfile()?->hiring_as);
+
+        if (! in_array($hiringAs, ['business', 'contractor'], true)) {
+            return false;
+        }
+
+        return blank($this->afterSave('gstin')) && blank($this->afterSave('pan_number'));
+    }
+
+    /**
+     * Characters 3–12 of a GSTIN are the holder's PAN, so the GST number and
+     * the business PAN must agree. Checked when either is sent, against the
+     * other as it will be after this save.
+     */
+    private function checkGstinMatchesPan(Validator $validator): void
+    {
+        if ((! $this->filled('gstin') && ! $this->filled('pan_number')) || $validator->errors()->hasAny(['gstin', 'pan_number'])) {
+            return;
+        }
+
+        $gstin = (string) $this->afterSave('gstin');
+        $pan = (string) $this->afterSave('pan_number');
+
+        if ($gstin !== '' && $pan !== '' && substr($gstin, 2, 10) !== $pan) {
+            $validator->errors()->add($this->filled('gstin') ? 'gstin' : 'pan_number', __('This GST number does not match the business PAN.'));
+        }
+    }
+
+    /** A profile field as it will be after this save: sent now, else what is saved. */
+    private function afterSave(string $field): mixed
+    {
+        return $this->exists($field) ? $this->input($field) : $this->savedProfile()?->{$field};
+    }
+
+    private function savedProfile(): ?EmployerProfile
+    {
+        if ($this->saved === null) {
+            $this->saved = $this->user()->employerAccount()->employerProfile()->first() ?? false;
+        }
+
+        return $this->saved ?: null;
     }
 
     /**
@@ -133,7 +217,7 @@ class EmployerProfileUpdateRequest extends FormRequest
     public function missingForFinish(): array
     {
         $account = $this->user()->employerAccount();
-        $profile = $account->employerProfile()->first();
+        $profile = $this->savedProfile();
         $hiringAs = $this->input('hiring_as', $profile?->hiring_as);
 
         $saved = [

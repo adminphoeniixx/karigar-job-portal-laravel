@@ -394,8 +394,9 @@ class JobListing extends Model
     public const INTERVIEW_BOTH = 'both';
 
     /**
-     * Where the work is done, as shown: "On-site", "Work from home", "On-site
-     * or from home".
+     * Where the work is done, as shown (the job form's "Work location"
+     * options since 2026-11-20): "At workplace / Site", "Work from home",
+     * "Both (Site & Home)".
      */
     public function workModeLabel(): string
     {
@@ -406,8 +407,8 @@ class JobListing extends Model
     {
         return match ($mode) {
             self::WORK_REMOTE => __('Work from home'),
-            self::WORK_BOTH => __('On-site or from home'),
-            default => __('On-site'),
+            self::WORK_BOTH => __('Both (Site & Home)'),
+            default => __('At workplace / Site'),
         };
     }
 

@@ -311,7 +311,7 @@ Full detail + the worker's context.
   // data.employer: { "id", "name", "verified" }
   // data also: "experience_min", "experience_max", "experience_label" ("2–5 yrs"),
   // "shift_start", "shift_end", "shift_hours_label" ("9:00 AM – 6:00 PM"),
-  // "work_mode" (on_site | remote | both) + "work_mode_label" ("On-site or from home"),
+  // "work_mode" (on_site | remote | both) + "work_mode_label" ("At workplace / Site" | "Work from home" | "Both (Site & Home)"),
   // "interview_mode" (on_site | remote) + "interview_mode_label" ("Interview on phone / video"), and on
   // a call job "contact_name" / "contact_designation" (who picks up) with "contact_phone"
   // 2026-11-19, each with a ready label, null / [] when the job does not say:

@@ -33,6 +33,8 @@ class EmployerProfileResource extends JsonResource
             'company_size' => $this->company_size,
             'hiring_categories' => $this->hiring_categories ?? [],
             'gstin' => $this->gstin,
+            // The business PAN from sign-up step 5. Only in this answer, to the employer.
+            'pan_number' => $this->pan_number,
             'business_type' => $this->business_type,
             'legal_name' => $this->legal_name,
             'registered_address' => $this->registered_address,
@@ -66,8 +68,9 @@ class EmployerProfileResource extends JsonResource
         ];
 
         // Someone hiring for their own home has no business name or GSTIN.
+        // A business without GST counts its PAN instead.
         if ($this->hiring_as !== 'individual') {
-            array_push($fields, $this->company_name, $this->gstin);
+            array_push($fields, $this->company_name, $this->gstin ?: $this->pan_number);
         }
 
         $filled = collect($fields)->filter(fn ($v) => $v !== null && $v !== '')->count();

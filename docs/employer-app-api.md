@@ -172,7 +172,8 @@ endpoints `404` in that state).
   "hiring_as": "business", "industry": "Construction & Real Estate",
   "industry_other": null, "hiring_frequency": null, "hiring_frequency_label": null,
   "company_size": "11–50", "hiring_categories": ["Mason", "Plumber"],
-  "gstin": "22ABCDE1234F1ZA", "phone": "9876543210", "about": "...",
+  "gstin": "22ABCDE1234F1ZA", "pan_number": "ABCDE1234F",
+  "phone": "9876543210", "about": "...",
   "address": "...", "city": "Chennai", "state": "Tamil Nadu",
   "location_label": "Chennai, Tamil Nadu", "latitude": 13.08, "longitude": 80.27,
   "logo_url": "https://cdn.../logos/x.jpg", "verified": true,
@@ -180,8 +181,10 @@ endpoints `404` in that state).
 }
 ```
 `email` is `null` for a phone-OTP account that has not added one yet.
-`completion` is a 0–100 score over company_name, phone, about, address, city,
-state, latitude, gstin, industry and hiring_categories — the dashboard nudge.
+`pan_number` is the business PAN from sign-up step 5 (stored encrypted, only in
+this answer). `completion` is a 0–100 score over company_name, phone, about,
+address, city, state, latitude, gstin (or pan_number), industry and
+hiring_categories — the dashboard nudge.
 For `hiring_as: individual` company_name and gstin don't count.
 `industry` is a business's industry, or an individual's type of work;
 `industry_other` is what they typed after picking "Other".
@@ -202,6 +205,7 @@ Create/update the business profile — also how the registration wizard finishes
   "phone": "9876543210", "about": "...", "address": "...",
   "city": "Chennai", "state": "Tamil Nadu", "latitude": 13.08, "longitude": 80.27,
   "gstin": "22ABCDE1234F1ZA",                 // optional; a given one must be a real GSTIN
+  "pan_number": "ABCDE1234F",                 // business PAN; needed on finish without a GSTIN
   "finish": true }                            // only from "Finish setup" (see below)
 // 200 → { "data": EmployerProfileResource }
 ```
@@ -211,6 +215,10 @@ Create/update the business profile — also how the registration wizard finishes
 `hiring_categories`, `city` and `state`, sent now or saved by an earlier step.
 Otherwise you get a 422 with one error per missing field. See
 [`app-updates/2026-11-18/employer-finish-setup-needs-whole-profile.md`](app-updates/2026-11-18/employer-finish-setup-needs-whole-profile.md).
+For `hiring_as` business or contractor, while verification is on, it also
+needs `gstin` or `pan_number` (sent now or saved), else `422` on `pan_number`:
+"Enter your business PAN, or a GST number." See
+[`app-updates/2026-11-20/employer-gst-number-check.md`](app-updates/2026-11-20/employer-gst-number-check.md).
 
 `hiring_categories` loses blank and repeated entries (any case). Sign-up for
 individuals:
@@ -221,7 +229,9 @@ Limits: `about` ≤2000, `address` ≤500, `hiring_categories` ≤20 items (each
 15 characters, a state code and the right check character (spaces and dashes
 are dropped, letters upper-cased; rule and messages in
 [`app-updates/2026-11-20/employer-gst-number-check.md`](app-updates/2026-11-20/employer-gst-number-check.md)),
-`email` unique across users.
+`pan_number` shaped `ABCDE1234F` and, with a GSTIN, equal to its characters
+3–12 ("This GST number does not match the business PAN."), `email` unique
+across users.
 Setting a real `email` here is what makes transactional email actually reach the
 employer — OTP-created accounts start with a placeholder `<phone>@phone.karigar`
 address, which the mailer skips.
@@ -243,7 +253,7 @@ not parse multipart bodies on PUT/PATCH. Images go to BunnyCDN.
   "wage_label": "₹20,000 – ₹26,000 / monthly",
   "address": "Plot 12, Sanganer", "city": "Jaipur", "state": "Rajasthan",
   "location_label": "Jaipur, Rajasthan", "latitude": 26.8, "longitude": 75.8,
-  "work_mode": "both", "work_mode_label": "On-site or from home",
+  "work_mode": "both", "work_mode_label": "Both (Site & Home)",
   "interview_mode": "remote", "interview_mode_label": "Interview on phone / video",
   "vacancies": 3, "experience_min": 1, "experience_max": 5, "experience_label": "1–5 yrs",
   "shift": "day", "shift_start": "09:00", "shift_end": "18:00", "shift_hours_label": "9:00 AM – 6:00 PM",
@@ -432,9 +442,9 @@ What the Post Job form offers:
   "work_hours_periods": ["day", "week"],
   "genders": [ { "value": "male", "label": "Male" }, { "value": "female", "label": "Female" },
                { "value": "both", "label": "Male & female" } ],
-  "work_modes": [ { "value": "on_site", "label": "On-site" },
+  "work_modes": [ { "value": "on_site", "label": "At workplace / Site" },  // "Work location"
                   { "value": "remote", "label": "Work from home" },
-                  { "value": "both", "label": "On-site or from home" } ],
+                  { "value": "both", "label": "Both (Site & Home)" } ],
   "interview_modes": [ { "value": "on_site", "label": "Interview in person" },
                        { "value": "remote", "label": "Interview on phone / video" },
                        { "value": "both", "label": "Interview in person or on phone / video" } ],

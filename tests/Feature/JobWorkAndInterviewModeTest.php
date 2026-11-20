@@ -48,7 +48,7 @@ it('saves where the work is done and how the interview is held', function () {
         'work_mode' => 'both', 'interview_mode' => 'remote',
     ]))->assertCreated()
         ->assertJsonPath('job.work_mode', 'both')
-        ->assertJsonPath('job.work_mode_label', 'On-site or from home')
+        ->assertJsonPath('job.work_mode_label', 'Both (Site & Home)')
         ->assertJsonPath('job.interview_mode', 'remote')
         ->assertJsonPath('job.interview_mode_label', 'Interview on phone / video');
 
@@ -90,7 +90,12 @@ it('refuses a mode it does not know', function () {
 it('offers the modes on the job form options', function () {
     $this->actingAs($this->employer, 'sanctum')->getJson('/api/v1/employer/jobs/form-options')
         ->assertOk()
-        ->assertJsonPath('work_modes.1', ['value' => 'remote', 'label' => 'Work from home'])
+        // The "Work location" options, as the user worded them on 2026-11-20.
+        ->assertJsonPath('work_modes', [
+            ['value' => 'on_site', 'label' => 'At workplace / Site'],
+            ['value' => 'remote', 'label' => 'Work from home'],
+            ['value' => 'both', 'label' => 'Both (Site & Home)'],
+        ])
         ->assertJsonPath('interview_modes.1.value', 'remote');
 });
 

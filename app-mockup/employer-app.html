@@ -419,9 +419,9 @@
             <span class="chip chip-line" style="background:var(--line2)">Optional</span>
           </div>
           <p class="reg-p">Add GST / PAN to get a <b>Verified Employer</b> badge — verified employers get 3x more applications and rank higher. You can skip and do this later.</p>
-          <!-- Checked on "Verify & Finish" when something is typed; "Skip for now" never checks it -->
-          <div class="field"><label for="regGst">GST number (optional)</label><input class="input" id="regGst" placeholder="22ABCDE1234F1ZA" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase" oninput="regGstTyped(this)" /><div class="field-err" id="regGstErr" role="alert"></div></div>
-          <div class="field"><label for="regPan">Business PAN</label><input class="input" id="regPan" placeholder="ABCDE1234F" style="text-transform:uppercase" oninput="showRegGstErr(null)" /></div>
+          <!-- "Verify & Finish": a GST number, or the business PAN when there is none; each is checked when typed. "Skip for now" checks nothing -->
+          <div class="field"><label for="regGst">GST number (optional)</label><input class="input" id="regGst" placeholder="22ABCDE1234F1ZA" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase" oninput="regIdTyped(this,15)" /><div class="field-err" id="regGstErr" role="alert"></div></div>
+          <div class="field"><label for="regPan">Business PAN</label><input class="input" id="regPan" placeholder="ABCDE1234F" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase" oninput="regIdTyped(this,10)" /><div class="field-err" id="regPanErr" role="alert"></div></div>
           <label class="card" style="padding:18px;text-align:center;display:block;cursor:pointer;border-style:dashed;margin-bottom:4px">
             <svg class="ic ic-lg" style="stroke:var(--primary);margin:0 auto 6px;display:block" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg>
             <div class="tiny" style="font-weight:600">Upload GST / registration proof</div><div class="tiny muted">JPG / PNG / PDF · max 5MB</div>
@@ -1424,13 +1424,16 @@ function regStep(n){
   document.getElementById('regNext').textContent = isLast?'Verify & Finish':'Continue';
   document.querySelector('#s-register .scroll').scrollTop = 0;
 }
-function regNext(){ if(regCur<REG_TOTAL) regStep(regCur+1); else if(checkRegGst()) finishRegister(true); }
+function regNext(){ if(regCur<REG_TOTAL) regStep(regCur+1); else if(checkRegStep5()) finishRegister(true); }
 // "Skip for now": no check, and nothing typed on step 5 is sent.
-function skipRegister(){ showRegGstErr(null); finishRegister(false); }
+function skipRegister(){ showRegErr('regGst', null); showRegErr('regPan', null); finishRegister(false); }
 
-/* GST number, step 5. Optional: an empty box is fine. One that is typed must be a
-   real GSTIN (same checks and messages as the server): 15 characters, the shape,
-   a state code, the check character, and characters 3–12 = the Business PAN. */
+/* Step 5, "Verify & Finish" (the same checks and messages as the server):
+   - a GST number or, when there is none, the business PAN;
+   - a typed GST number must be a real GSTIN: 15 characters, the shape, a state
+     code and the check character;
+   - a typed PAN must look like ABCDE1234F;
+   - with both, GST characters 3–12 must be the PAN. */
 const GST_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 function gstinProblem(g){
   if(g.length!==15) return 'A GST number has 15 characters, like 22ABCDE1234F1ZA.';
@@ -1442,27 +1445,30 @@ function gstinProblem(g){
   if(GST_CHARS[(36 - sum%36)%36]!==g[14]) return 'This GST number is not valid. Check it for a typing mistake.';
   return null;
 }
-// Letters and digits only (a pasted "22 ABCDE 1234 F1ZA" keeps all 15), at most 15.
-function regGstTyped(box){
-  const v = box.value.replace(/[^0-9a-z]/gi,'').slice(0,15);
+// Letters and digits only (a pasted "22 ABCDE 1234 F1ZA" keeps all 15), at most `max`.
+function regIdTyped(box, max){
+  const v = box.value.replace(/[^0-9a-z]/gi,'').slice(0,max);
   if(v!==box.value) box.value = v;
-  showRegGstErr(null);
+  showRegErr(box.id, null);
 }
-function checkRegGst(){
-  const box = document.getElementById('regGst');
-  const gst = box.value.replace(/[\s.\-]+/g,'').toUpperCase();
-  const pan = document.getElementById('regPan').value.replace(/\s+/g,'').toUpperCase();
-  let msg = gst ? gstinProblem(gst) : null;
-  if(!msg && gst && pan.length===10 && gst.slice(2,12)!==pan) msg = 'This GSTIN does not belong to the PAN given above.';
-  showRegGstErr(msg);
-  return !msg;
+function checkRegStep5(){
+  const gst = document.getElementById('regGst').value.replace(/[\s.\-]+/g,'').toUpperCase();
+  const pan = document.getElementById('regPan').value.replace(/[\s.\-]+/g,'').toUpperCase();
+  let gstMsg = gst ? gstinProblem(gst) : null;
+  let panMsg = pan ? (/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan) ? null : 'PAN must be in the format ABCDE1234F.')
+                   : (gst ? null : 'Enter your business PAN, or a GST number.');
+  if(!gstMsg && !panMsg && gst && pan && gst.slice(2,12)!==pan) gstMsg = 'This GST number does not match the business PAN.';
+  showRegErr('regGst', gstMsg);
+  showRegErr('regPan', panMsg);
+  const first = gstMsg ? 'regGst' : (panMsg ? 'regPan' : null);
+  if(first) document.getElementById(first).focus();
+  return !first;
 }
-function showRegGstErr(msg){
-  const box = document.getElementById('regGst'), err = document.getElementById('regGstErr');
+function showRegErr(id, msg){
+  const box = document.getElementById(id), err = document.getElementById(id+'Err');
   box.classList.toggle('bad', !!msg);
   err.textContent = msg || '';
   err.classList.toggle('show', !!msg);
-  if(msg) box.focus();
 }
 function regBack(){ if(regCur>1) regStep(regCur-1); else go('s-otp'); }
 function finishRegister(kycDone){

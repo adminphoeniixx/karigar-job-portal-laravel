@@ -43,6 +43,8 @@ it('counts what earlier steps saved when finishing', function () {
         'hiring_as' => 'business',
         'company_name' => 'Ramesh Furniture Works',
         'industry' => 'Manufacturing',
+        // Step 5: no GST number, so the business PAN (since 2026-11-20).
+        'pan_number' => 'ABCDE1234F',
     ]);
 
     $this->actingAs($this->employer, 'sanctum')

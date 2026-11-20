@@ -67,13 +67,13 @@ it('turns back a GST number that cannot be real, saying what is wrong', function
     'the wrong shape' => ['22ABCDE1234F0ZA', 'Enter the GST number in the format 22ABCDE1234F1ZA.'],
 ]);
 
-it('needs no GST number: a skipped step sends none, an empty box is none', function () {
-    // "Finish setup" without a GST number, as after "Skip for now".
+it('needs no GST number: the business PAN will do, and an empty box is none', function () {
+    // "Verify & Finish" with the PAN only (GST or PAN: SignupGstOrPanTest).
     $this->actingAs($this->employer, 'sanctum')
         ->patchJson('/api/v1/employer/profile', [
             'name' => 'Anil Sharma', 'hiring_as' => 'business', 'company_name' => 'Sri Sai Constructions',
             'industry' => 'Manufacturing', 'hiring_categories' => ['Welder'],
-            'city' => 'Raipur', 'state' => 'Chhattisgarh', 'finish' => true,
+            'city' => 'Raipur', 'state' => 'Chhattisgarh', 'pan_number' => 'ABCDE1234F', 'finish' => true,
         ])
         ->assertOk()
         ->assertJsonPath('data.gstin', null);

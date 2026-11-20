@@ -625,7 +625,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Anil Sharma\",\n  \"company_name\": \"Sri Sai Constructions\",\n  \"phone\": \"{{phone}}\",\n  \"about\": \"Residential & commercial construction firm.\",\n  \"address\": \"12 MG Road\",\n  \"city\": \"Chennai\",\n  \"state\": \"Tamil Nadu\",\n  \"latitude\": 13.0827,\n  \"longitude\": 80.2707,\n  \"gstin\": \"22ABCDE1234F1ZA\"\n}"
+              "raw": "{\n  \"name\": \"Anil Sharma\",\n  \"company_name\": \"Sri Sai Constructions\",\n  \"phone\": \"{{phone}}\",\n  \"about\": \"Residential & commercial construction firm.\",\n  \"address\": \"12 MG Road\",\n  \"city\": \"Chennai\",\n  \"state\": \"Tamil Nadu\",\n  \"latitude\": 13.0827,\n  \"longitude\": 80.2707,\n  \"gstin\": \"22ABCDE1234F1ZA\",\n  \"pan_number\": \"ABCDE1234F\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/v1/employer/profile",
