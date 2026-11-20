@@ -5,7 +5,9 @@ namespace App\Http\Requests;
 use App\Models\KycCheck;
 use App\Models\KycDocument;
 use App\Models\User;
+use App\Rules\ValidGstin;
 use App\Services\Kyc\KycAutoVerifier;
+use App\Support\Gstin;
 use App\Support\KycRequirements;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -38,10 +40,12 @@ class KycSubmitRequest extends FormRequest
     {
         $merge = [];
 
-        foreach (['pan_number', 'gstin'] as $field) {
-            if ($this->filled($field)) {
-                $merge[$field] = strtoupper(preg_replace('/\s+/', '', (string) $this->input($field)));
-            }
+        if (is_string($this->input('pan_number')) && $this->filled('pan_number')) {
+            $merge['pan_number'] = strtoupper(preg_replace('/\s+/', '', $this->input('pan_number')));
+        }
+
+        if (is_string($this->input('gstin')) && $this->filled('gstin')) {
+            $merge['gstin'] = Gstin::normalize($this->input('gstin'));
         }
 
         if ($this->filled('aadhaar_number')) {
@@ -131,7 +135,11 @@ class KycSubmitRequest extends FormRequest
             // A photo already on file (a resubmission) need not be sent again.
             $hasDoc = $kyc?->{KycDocument::pathColumn($doc)} !== null;
 
-            $rules[$spec['number_field']] = [$aadhaarViaDigilocker ? 'nullable' : 'required', 'string', 'regex:/'.$spec['pattern'].'/'];
+            $rules[$spec['number_field']] = [
+                $aadhaarViaDigilocker ? 'nullable' : 'required', 'string',
+                // A GSTIN also has a state code and a check character to get right.
+                $doc === 'gst' ? new ValidGstin : 'regex:/'.$spec['pattern'].'/',
+            ];
             $rules[$doc.'_doc'] = [$strict && ! $vouched && ! $hasDoc ? 'required' : 'nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'];
         }
 
@@ -146,7 +154,8 @@ class KycSubmitRequest extends FormRequest
         $validator->after(function (Validator $validator): void {
             $docs = $this->documents();
 
-            if (! in_array('gst', $docs, true) || $this->isMissing('gst') || $this->isMissing('pan')) {
+            // A GSTIN already turned back has said what is wrong with it.
+            if (! in_array('gst', $docs, true) || $this->isMissing('gst') || $this->isMissing('pan') || $validator->errors()->has('gstin')) {
                 return;
             }
 
@@ -167,7 +176,6 @@ class KycSubmitRequest extends FormRequest
         return [
             'pan_number.regex' => 'PAN must be in the format ABCDE1234F.',
             'aadhaar_number.regex' => 'Aadhaar must be exactly 12 digits.',
-            'gstin.regex' => 'GSTIN must be in the format 22ABCDE1234F1Z5.',
             '*_alt_type.required' => 'Pick which document you are sending instead.',
             '*_alt_number.required' => 'Enter the number of the document you are sending instead.',
             '*_alt_doc.required' => 'Upload a photo of the document you are sending instead.',

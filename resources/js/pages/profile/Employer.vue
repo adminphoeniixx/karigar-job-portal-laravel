@@ -141,7 +141,7 @@ const submit = () =>
                                 </div>
                                 <div class="grid gap-2">
                                     <Label for="gstin">{{ $t('profile.gstin') }} <span class="font-normal text-muted-foreground">({{ $t('profile.gstinHint') }})</span></Label>
-                                    <Input id="gstin" v-model="form.gstin" maxlength="15" placeholder="22AAAAA0000A1Z5" class="uppercase" />
+                                    <Input id="gstin" v-model="form.gstin" maxlength="15" placeholder="22ABCDE1234F1ZA" class="uppercase" />
                                     <InputError :message="form.errors.gstin" />
                                 </div>
                             </div>

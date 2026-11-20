@@ -110,13 +110,13 @@ it('asks a company for its PAN and GST and saves the business details', function
             'registered_address' => '12 MG Road, Bengaluru 560001',
             'pan_number' => 'AAFCS1234K',
             'pan_doc' => photo(),
-            'gstin' => '29AAFCS1234K1Z5',
+            'gstin' => '29AAFCS1234K1Z8',
             'gst_doc' => photo(),
         ], ['Accept' => 'application/json'])
         ->assertCreated()
         ->assertJsonPath('required_documents', ['pan', 'gst'])
         ->assertJsonPath('business.legal_name', 'Sri Sai Interiors Pvt Ltd')
-        ->assertJsonPath('gstin', '29AAFCS1234K1Z5')
+        ->assertJsonPath('gstin', '29AAFCS1234K1Z8')
         ->assertJsonPath('verification.status', 'pending');
 
     $kyc = $this->employer->fresh()->kyc;
@@ -184,7 +184,7 @@ it('does not ask an employer to upload a photo again that is already on file', f
             'legal_name' => 'Sri Sai Interiors Pvt Ltd',
             'registered_address' => '12 MG Road, Bengaluru 560001',
             'pan_number' => 'AAFCS1234K',
-            'gstin' => '29AAFCS1234K1Z5',
+            'gstin' => '29AAFCS1234K1Z8',
         ])
         ->assertCreated();
 
@@ -199,11 +199,12 @@ it('rejects a GSTIN that does not carry the PAN given', function () {
             'registered_address' => 'Delhi',
             'pan_number' => 'AAFFS1234K',
             'pan_doc' => photo(),
-            'gstin' => '07AAFFX9999K1Z5',
+            // A real-looking GSTIN, only someone else's.
+            'gstin' => '07AAFFX9999K1ZZ',
             'gst_doc' => photo(),
         ], ['Accept' => 'application/json'])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors('gstin');
+        ->assertJsonValidationErrors(['gstin' => 'This GSTIN does not belong to the PAN given above.']);
 });
 
 it('keeps an unverified employer from putting a job live, but saves drafts', function () {
@@ -256,7 +257,7 @@ it('shows the admin full PAN and the alternate document, and tells the user the 
         'aadhaar_alt_doc' => photo(),
         'pan_number' => 'ABCDE1234F',
         'pan_doc' => photo(),
-        'gstin' => '08ABCDE1234F1Z5',
+        'gstin' => '08ABCDE1234F1Z0',
         'gst_doc' => photo(),
     ], ['Accept' => 'application/json'])->assertCreated();
 

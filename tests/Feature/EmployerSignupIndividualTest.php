@@ -207,7 +207,7 @@ it('drops the residence proof and its file when the employer becomes a proprieto
         'aadhaar_number' => '123456789012',
         'pan_number' => 'ABCDE1234F',
         'pan_doc' => UploadedFile::fake()->image('pan.jpg'),
-        'gstin' => '07ABCDE1234F1Z5',
+        'gstin' => '07ABCDE1234F1Z2',
         'gst_doc' => UploadedFile::fake()->image('gst.jpg'),
     ], ['Accept' => 'application/json'])->assertCreated();
 

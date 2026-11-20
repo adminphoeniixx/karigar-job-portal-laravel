@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\ValidGstin;
+use App\Support\Gstin;
 use App\Support\ReferenceData;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -14,6 +16,10 @@ use Illuminate\Validation\Rule;
  * business name (not for an individual), industry, at least one kind of
  * karigar, city and state, counting what is already saved. "Skip for now"
  * simply does not send `finish`.
+ *
+ * The GST number stays optional (step 5 "Verify your business" can be
+ * skipped), but one that is given must be a real-looking GSTIN
+ * ({@see ValidGstin}). Spaces and dashes go and it is saved in capitals.
  */
 class EmployerProfileUpdateRequest extends FormRequest
 {
@@ -64,6 +70,10 @@ class EmployerProfileUpdateRequest extends FormRequest
             $merge['industry_other'] = null;
         }
 
+        if (is_string($this->input('gstin'))) {
+            $merge['gstin'] = Gstin::normalize($this->input('gstin')) ?: null;
+        }
+
         $this->merge($merge);
     }
 
@@ -95,7 +105,7 @@ class EmployerProfileUpdateRequest extends FormRequest
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'about' => ['nullable', 'string', 'max:2000'],
             'logo' => ['nullable', 'image', 'max:2048'],
-            'gstin' => ['nullable', 'string', 'size:15', 'regex:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]{3}$/i'],
+            'gstin' => ['nullable', 'string', new ValidGstin],
             'finish' => ['nullable', 'boolean'],
         ];
     }

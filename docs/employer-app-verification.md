@@ -73,7 +73,7 @@ verification screen while it is off.
                       { "key": "driving_licence", "label": "Driving licence" }, { "key": "passport", "label": "Passport" },
                       { "key": "other", "label": "Other government ID" } ] },
     { "key": "gst", "label": "GST certificate", "number_field": "gstin",
-      "pattern": "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]{3}$", "hint": "22ABCDE1234F1Z5",
+      "pattern": "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$", "hint": "22ABCDE1234F1ZA",
       "alternates": [ { "key": "udyam", "label": "Udyam registration" },
                       { "key": "shop_establishment", "label": "Shop & establishment licence" },
                       { "key": "trade_licence", "label": "Trade licence" },
@@ -174,7 +174,7 @@ A person checks it, so an individual's submission always waits for review
 
 | Field | Rule |
 | --- | --- |
-| `aadhaar_number` / `pan_number` / `gstin` | required. Format from `pattern`. Spaces are stripped and letters are upper-cased on the server. |
+| `aadhaar_number` / `pan_number` / `gstin` | required. Format from `pattern`. Spaces are stripped and letters are upper-cased on the server (a GSTIN also loses dots and dashes). A GSTIN must also have a real state code and the right check character (see below). |
 | `aadhaar_doc` / `pan_doc` / `gst_doc` | jpg / png / pdf, ≤ 5 MB. Required on the **first** submission. On a resubmission, leave it out to keep the file already on record. |
 
 **B. "I don't have it"**
@@ -190,9 +190,15 @@ A person checks it, so an individual's submission always waits for review
 (`{doc}` = `aadhaar`, `pan` or `gst`.) When `{doc}_missing=1`, the server
 ignores that document's number and photo.
 
+**GSTIN check (2026-11-20):** besides `pattern`, the first two digits must be
+a state code (01–38, or 97) and the 15th character must be the check
+character worked out from the first 14. A wrong one is `422` on `gstin`
+with one of four messages; the rule and the messages are in
+[`app-updates/2026-11-20/employer-gst-number-check.md`](app-updates/2026-11-20/employer-gst-number-check.md).
+
 **GSTIN ↔ PAN check:** characters 3–12 of a GSTIN are the holder's PAN. When
 they don't match, the response is `422` on `gstin`: "This GSTIN does not
-belong to the PAN given above."
+belong to the PAN given above." It only comes when the GSTIN itself is fine.
 
 ### Example 1: private limited company
 
@@ -202,7 +208,7 @@ legal_name=Sri Sai Interiors Pvt Ltd
 registered_address=12 MG Road, Bengaluru 560001
 pan_number=AAFCS1234K
 pan_doc=@pan.jpg
-gstin=29AAFCS1234K1Z5
+gstin=29AAFCS1234K1Z8
 gst_doc=@gst.pdf
 ```
 

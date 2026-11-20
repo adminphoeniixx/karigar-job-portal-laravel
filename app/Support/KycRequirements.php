@@ -51,8 +51,9 @@ class KycRequirements
         'gst' => [
             'label' => 'GST certificate',
             'number_field' => 'gstin',
-            'pattern' => '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]{3}$',
-            'hint' => '22ABCDE1234F1Z5',
+            // The server also checks its state code and check character.
+            'pattern' => Gstin::PATTERN,
+            'hint' => Gstin::EXAMPLE,
         ],
         'address_proof' => [
             'label' => 'Residence proof',

@@ -196,7 +196,7 @@ it('leaves a different PAN for the team when there is no registry to ask', funct
             'registered_address' => 'Jaipur, Rajasthan',
             'pan_number' => 'ZZZPK9999Z',
             'pan_doc' => UploadedFile::fake()->image('pan.jpg'),
-            'gstin' => '08ZZZPK9999Z1Z5',
+            'gstin' => '08ZZZPK9999Z1Z7',
             'gst_doc' => UploadedFile::fake()->image('gst.jpg'),
         ])
         ->assertCreated()

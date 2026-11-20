@@ -172,7 +172,7 @@ endpoints `404` in that state).
   "hiring_as": "business", "industry": "Construction & Real Estate",
   "industry_other": null, "hiring_frequency": null, "hiring_frequency_label": null,
   "company_size": "11–50", "hiring_categories": ["Mason", "Plumber"],
-  "gstin": "22ABCDE1234F1Z5", "phone": "9876543210", "about": "...",
+  "gstin": "22ABCDE1234F1ZA", "phone": "9876543210", "about": "...",
   "address": "...", "city": "Chennai", "state": "Tamil Nadu",
   "location_label": "Chennai, Tamil Nadu", "latitude": 13.08, "longitude": 80.27,
   "logo_url": "https://cdn.../logos/x.jpg", "verified": true,
@@ -201,7 +201,7 @@ Create/update the business profile — also how the registration wizard finishes
   "hiring_categories": ["Mason", "Plumber"],  // skills from hiring_skills + the employer's own
   "phone": "9876543210", "about": "...", "address": "...",
   "city": "Chennai", "state": "Tamil Nadu", "latitude": 13.08, "longitude": 80.27,
-  "gstin": "22ABCDE1234F1Z5",
+  "gstin": "22ABCDE1234F1ZA",                 // optional; a given one must be a real GSTIN
   "finish": true }                            // only from "Finish setup" (see below)
 // 200 → { "data": EmployerProfileResource }
 ```
@@ -217,7 +217,11 @@ individuals:
 [`app-updates/2026-11-20/employer-signup-individual-skills-residence-proof.md`](app-updates/2026-11-20/employer-signup-individual-skills-residence-proof.md).
 
 Limits: `about` ≤2000, `address` ≤500, `hiring_categories` ≤20 items (each ≤100),
-`gstin` exactly 15 chars matching `22ABCDE1234F1Z5`, `email` unique across users.
+`gstin` optional, but a given one must be a real GSTIN like `22ABCDE1234F1ZA`:
+15 characters, a state code and the right check character (spaces and dashes
+are dropped, letters upper-cased; rule and messages in
+[`app-updates/2026-11-20/employer-gst-number-check.md`](app-updates/2026-11-20/employer-gst-number-check.md)),
+`email` unique across users.
 Setting a real `email` here is what makes transactional email actually reach the
 employer — OTP-created accounts start with a placeholder `<phone>@phone.karigar`
 address, which the mailer skips.
