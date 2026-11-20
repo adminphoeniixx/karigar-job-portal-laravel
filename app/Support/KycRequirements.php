@@ -5,11 +5,15 @@ namespace App\Support;
 /**
  * Which identity documents a user is asked for, and what may stand in for one
  * they do not have. A worker gives Aadhaar only (no PAN); an employer is asked
- * by its business type — a person or a proprietor proves who they are, a firm or a
- * company proves the business (its PAN + GST).
+ * by its business type — a person hiring for their own home proves who they are
+ * and where they live (Aadhaar + a residence proof), a proprietor proves who
+ * they are and the business, a firm or a company proves the business (its
+ * PAN + GST).
  *
- * Any document may be marked "I don't have it": an alternate ID, its photo and
- * a reason go to the admin instead, who verifies it by hand.
+ * Any numbered document may be marked "I don't have it": an alternate ID, its
+ * photo and a reason go to the admin instead, who verifies it by hand. The
+ * residence proof has no number: the person picks which proof they send
+ * (a bill, rent agreement, an ID with the address) and uploads it.
  */
 class KycRequirements
 {
@@ -26,9 +30,10 @@ class KycRequirements
 
     /**
      * Each document: its label, the request field holding its number, and
-     * the format that number must have.
+     * the format that number must have. The residence proof has neither: it
+     * is a kind of proof ({@see ADDRESS_PROOF_TYPES}) and its file.
      *
-     * @var array<string, array{label: string, number_field: string, pattern: string, hint: string}>
+     * @var array<string, array{label: string, number_field: string|null, pattern: string|null, hint: string}>
      */
     public const DOCUMENTS = [
         'aadhaar' => [
@@ -49,6 +54,29 @@ class KycRequirements
             'pattern' => '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]{3}$',
             'hint' => '22ABCDE1234F1Z5',
         ],
+        'address_proof' => [
+            'label' => 'Residence proof',
+            'number_field' => null,
+            'pattern' => null,
+            'hint' => 'A recent bill, rent agreement or an ID that shows your address',
+        ],
+    ];
+
+    /**
+     * What may be sent as a residence proof (`address_proof_type`).
+     *
+     * @var array<string, string>
+     */
+    public const ADDRESS_PROOF_TYPES = [
+        'aadhaar' => 'Aadhaar card',
+        'electricity_bill' => 'Electricity bill',
+        'water_bill' => 'Water bill',
+        'gas_bill' => 'Gas bill',
+        'rent_agreement' => 'Rent agreement',
+        'voter_id' => 'Voter ID',
+        'passport' => 'Passport',
+        'ration_card' => 'Ration card',
+        'bank_passbook' => 'Bank passbook',
     ];
 
     /**
@@ -61,6 +89,7 @@ class KycRequirements
             'voter_id' => 'Voter ID',
             'driving_licence' => 'Driving licence',
             'passport' => 'Passport',
+            'pan' => 'PAN card',
             'ration_card' => 'Ration card',
             'other' => 'Other government ID',
         ],
@@ -78,6 +107,8 @@ class KycRequirements
             'incorporation' => 'Certificate of incorporation / partnership deed',
             'other' => 'Other business proof',
         ],
+        // Any of ADDRESS_PROOF_TYPES will do, so nothing stands in for it.
+        'address_proof' => [],
     ];
 
     /** Business types whose verification is about the person, not a registered entity. */
@@ -100,7 +131,8 @@ class KycRequirements
         }
 
         return match (true) {
-            in_array($businessType, self::PERSONAL, true) => ['aadhaar', 'pan'],
+            // Who they are and where they live (2026-11-20: no PAN).
+            in_array($businessType, self::PERSONAL, true) => ['aadhaar', 'address_proof'],
             in_array($businessType, self::PROPRIETOR, true) => ['aadhaar', 'pan', 'gst'],
             // A firm or company (or an older submission made before business
             // types existed): the business's own PAN and GST.
@@ -150,6 +182,11 @@ class KycRequirements
                     'alternates' => collect(self::ALTERNATES[$key])
                         ->map(fn (string $label, string $alt) => ['key' => $alt, 'label' => $label])
                         ->values(),
+                    // The residence proof: pick one of these, then upload it.
+                    // Null for documents that have a number instead.
+                    'proof_types' => $key === 'address_proof'
+                        ? collect(self::ADDRESS_PROOF_TYPES)->map(fn (string $label, string $type) => ['key' => $type, 'label' => $label])->values()
+                        : null,
                 ])
                 ->values(),
         ];

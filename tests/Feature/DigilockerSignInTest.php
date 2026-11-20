@@ -154,35 +154,31 @@ it('still verifies a karigar who submits after DigiLocker, PAN or not', function
     expect($this->worker->fresh()->kyc->pan_number)->toBeNull();
 });
 
-/**
- * An employer hiring for themselves: Aadhaar + PAN, legal name as on the PAN.
- *
- * @return array<string, string>
- */
-function individualEmployerKyc(string $pan): array
-{
-    return [
-        'business_type' => 'individual',
-        'legal_name' => 'Ramesh Kumar',
-        'registered_address' => 'Jaipur, Rajasthan',
-        'pan_number' => $pan,
-    ];
-}
-
-it('verifies an employer on the spot when the PAN typed is the one DigiLocker holds', function () {
+it('needs no Aadhaar photo from an individual after DigiLocker, but the team still checks the residence proof', function () {
     Notification::fake();
     $employer = User::factory()->create(['role' => UserRole::Employer->value, 'name' => 'Ramesh']);
     fakeMeriPehchaan();
     [$reference] = startSignIn($employer);
     $this->get("/kyc/digilocker/callback?code=AUTH-CODE&state={$reference}");
 
+    // Hiring for their own home: Aadhaar (from DigiLocker) and a residence proof, no PAN.
     $this->actingAs($employer, 'sanctum')
-        ->postJson('/api/v1/employer/kyc', individualEmployerKyc('ABCPK1234E'))
+        ->post('/api/v1/employer/kyc', [
+            'business_type' => 'individual',
+            'legal_name' => 'Ramesh Kumar',
+            'registered_address' => 'Jaipur, Rajasthan',
+            'address_proof_type' => 'electricity_bill',
+            'address_proof_doc' => UploadedFile::fake()->image('bill.jpg'),
+        ], ['Accept' => 'application/json'])
         ->assertCreated()
-        ->assertJsonPath('kyc.status', 'verified')
+        ->assertJsonPath('kyc.status', 'pending')
         ->assertJsonPath('kyc.masked_aadhaar', 'XXXX XXXX 4321');
 
-    expect($employer->fresh()->kyc->auto_verified)->toBeTrue();
+    $kyc = $employer->fresh()->kyc;
+    expect($kyc->auto_verified)->toBeFalse()
+        ->and($kyc->checks['aadhaar']['name_matches'])->toBeTrue()
+        ->and($kyc->address_proof_type)->toBe('electricity_bill');
+    Notification::assertNothingSent();
 });
 
 it('leaves a different PAN for the team when there is no registry to ask', function () {
@@ -191,9 +187,18 @@ it('leaves a different PAN for the team when there is no registry to ask', funct
     [$reference] = startSignIn($employer);
     $this->get("/kyc/digilocker/callback?code=AUTH-CODE&state={$reference}");
 
+    // A proprietor: Aadhaar (from DigiLocker), PAN and the shop's GST.
     $this->actingAs($employer, 'sanctum')
         // A PAN DigiLocker does not hold goes to the team, so it needs its photo.
-        ->postJson('/api/v1/employer/kyc', individualEmployerKyc('ZZZPK9999Z') + ['pan_doc' => UploadedFile::fake()->image('pan.jpg')])
+        ->postJson('/api/v1/employer/kyc', [
+            'business_type' => 'proprietorship',
+            'legal_name' => 'Ramesh Kumar',
+            'registered_address' => 'Jaipur, Rajasthan',
+            'pan_number' => 'ZZZPK9999Z',
+            'pan_doc' => UploadedFile::fake()->image('pan.jpg'),
+            'gstin' => '08ZZZPK9999Z1Z5',
+            'gst_doc' => UploadedFile::fake()->image('gst.jpg'),
+        ])
         ->assertCreated()
         ->assertJsonPath('kyc.status', 'pending');
 

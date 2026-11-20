@@ -96,12 +96,14 @@ class JobListingRequest extends FormRequest
         }
 
         // No map pin from the client (the employer app sends an address but no
-        // coordinates): place it from the address, or from the city and state.
+        // coordinates): place it from the address, else on the city's centre.
         if (! $this->filled('latitude') && ! $this->filled('longitude') && ($this->filled('address') || $this->filled('city'))) {
-            $pin = app(Geocoder::class)->locate($this->input('address'), $this->input('city'), $this->input('state'));
+            // Runs before validation: anything but text counts as not given.
+            $text = fn (string $key) => is_string($this->input($key)) ? $this->input($key) : null;
+            $pin = app(Geocoder::class)->pin($text('address'), $text('city'), $text('state'));
 
             if ($pin !== null) {
-                $this->merge(['latitude' => $pin[0], 'longitude' => $pin[1]]);
+                $this->merge(['latitude' => $pin['latitude'], 'longitude' => $pin['longitude']]);
             }
         }
     }

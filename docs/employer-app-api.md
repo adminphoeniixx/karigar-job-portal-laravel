@@ -117,6 +117,14 @@ One call the app can cache on first launch:
   "industries": ["Construction & Real Estate", "Interiors & Furnishing", ...],
   "company_sizes": ["1–10", "11–50", "51–200", "200+"],
   "hiring_as": ["business", "contractor", "individual"],
+  // Sign-up step 2 when hiring_as is individual (in place of industry + size):
+  "individual_work_types": [
+    { "name": "Home Repair & Maintenance", "skills": ["Plumber", "Electrician", "Carpenter", "Painter"] },
+    ..., { "name": "Other", "skills": [] }
+  ],
+  "hiring_frequencies": [ { "key": "one_time", "label": "One-time work" }, { "key": "occasional", "label": "Occasional" }, { "key": "regular", "label": "Regular / Monthly" } ],
+  // Sign-up step 4: skills for the industry / type of work picked ("Other" = all), then "+ Other"
+  "hiring_skills": { "Construction & Real Estate": ["Mason", "Tile setter", ...], "Home Repair & Maintenance": [...], ..., "Other": [...] },
   "interview_modes": ["site", "phone", "video"],
   "worker_sorts": ["best_match", "nearest", "rating", "experience", "wage_low"],
   "app_languages": [{ "code": "en", "native": "English", "english": "English" }, ...]
@@ -162,7 +170,8 @@ endpoints `404` in that state).
 {
   "id": 3, "name": "Anil Sharma", "email": "anil@sri-sai.in", "company_name": "Sri Sai Constructions",
   "hiring_as": "business", "industry": "Construction & Real Estate",
-  "company_size": "11–50", "hiring_categories": ["Plumbing", "Electrical"],
+  "industry_other": null, "hiring_frequency": null, "hiring_frequency_label": null,
+  "company_size": "11–50", "hiring_categories": ["Mason", "Plumber"],
   "gstin": "22ABCDE1234F1Z5", "phone": "9876543210", "about": "...",
   "address": "...", "city": "Chennai", "state": "Tamil Nadu",
   "location_label": "Chennai, Tamil Nadu", "latitude": 13.08, "longitude": 80.27,
@@ -173,6 +182,9 @@ endpoints `404` in that state).
 `email` is `null` for a phone-OTP account that has not added one yet.
 `completion` is a 0–100 score over company_name, phone, about, address, city,
 state, latitude, gstin, industry and hiring_categories — the dashboard nudge.
+For `hiring_as: individual` company_name and gstin don't count.
+`industry` is a business's industry, or an individual's type of work;
+`industry_other` is what they typed after picking "Other".
 
 ### `PUT|PATCH /employer/profile`
 Create/update the business profile — also how the registration wizard finishes.
@@ -182,9 +194,11 @@ Create/update the business profile — also how the registration wizard finishes
 { "name": "Anil Sharma", "email": "anil@sri-sai.in",
   "company_name": "Sri Sai Constructions",
   "hiring_as": "business",                    // business | contractor | individual
-  "industry": "Construction & Real Estate",
+  "industry": "Construction & Real Estate",   // industries, or individual_work_types[].name
+  "industry_other": "Pest control",           // ≤100, kept only when industry is "Other"
+  "hiring_frequency": "occasional",           // one_time | occasional | regular (individuals)
   "company_size": "11–50",                    // from reference company_sizes
-  "hiring_categories": ["Plumbing", "Electrical"],
+  "hiring_categories": ["Mason", "Plumber"],  // skills from hiring_skills + the employer's own
   "phone": "9876543210", "about": "...", "address": "...",
   "city": "Chennai", "state": "Tamil Nadu", "latitude": 13.08, "longitude": 80.27,
   "gstin": "22ABCDE1234F1Z5",
@@ -198,7 +212,11 @@ Create/update the business profile — also how the registration wizard finishes
 Otherwise you get a 422 with one error per missing field. See
 [`app-updates/2026-11-18/employer-finish-setup-needs-whole-profile.md`](app-updates/2026-11-18/employer-finish-setup-needs-whole-profile.md).
 
-Limits: `about` ≤2000, `address` ≤500, `hiring_categories` ≤20 items,
+`hiring_categories` loses blank and repeated entries (any case). Sign-up for
+individuals:
+[`app-updates/2026-11-20/employer-signup-individual-skills-residence-proof.md`](app-updates/2026-11-20/employer-signup-individual-skills-residence-proof.md).
+
+Limits: `about` ≤2000, `address` ≤500, `hiring_categories` ≤20 items (each ≤100),
 `gstin` exactly 15 chars matching `22ABCDE1234F1Z5`, `email` unique across users.
 Setting a real `email` here is what makes transactional email actually reach the
 employer — OTP-created accounts start with a placeholder `<phone>@phone.karigar`
@@ -1102,6 +1120,15 @@ the admin switch, not an error; hide the screens instead of showing "not found".
   reason is asked (`{doc}_reason` is optional and ignored if empty).
   `GET /reference` → `verification.photo_required` /
   `alternate_number_required` say this per role.
+- **Individual** (`business_type: individual`, since 2026-11-20): Aadhaar and a
+  **residence proof**, no PAN. The residence proof has no number:
+  `address_proof_type` (one of `verification.documents[key=address_proof].proof_types`:
+  aadhaar, electricity_bill, water_bill, gas_bill, rent_agreement, voter_id,
+  passport, ration_card, bank_passbook) + `address_proof_doc` (photo / PDF,
+  required unless one is on file). It has no "I don't have this". PAN is now
+  one of Aadhaar's alternates (`aadhaar_alt_type: pan`). A person always
+  checks the residence proof, so an individual is never verified on the spot.
+  See [`app-updates/2026-11-20/employer-signup-individual-skills-residence-proof.md`](app-updates/2026-11-20/employer-signup-individual-skills-residence-proof.md).
 - PAN and GSTIN are checked against government records on submit. When every
   document checks out and the names agree, the answer is already
   `kyc.status: "verified"` and `verification.can_post_jobs: true`. An unknown

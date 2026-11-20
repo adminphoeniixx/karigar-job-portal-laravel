@@ -4,8 +4,10 @@ import { AlertTriangle, Building2, Check, CircleCheck, FileQuestion, FileText, S
 import PageHeader from '@/components/PageHeader.vue';
 
 interface DocSummary {
-    type: 'aadhaar' | 'pan' | 'gst';
+    type: 'aadhaar' | 'pan' | 'gst' | 'address_proof';
     label: string;
+    // A residence proof: which kind was sent (it has no number).
+    proof_type_label?: string | null;
     missing: boolean;
     number: string | null;
     has_file: boolean;
@@ -189,7 +191,8 @@ const date = (iso: string | null) =>
                             </a>
                         </template>
                         <template v-else>
-                            <div class="mt-1 font-mono">{{ d.number ?? '—' }}</div>
+                            <div v-if="d.type === 'address_proof'" class="mt-1 font-medium">{{ d.proof_type_label ?? '—' }}</div>
+                            <div v-else class="mt-1 font-mono">{{ d.number ?? '—' }}</div>
                             <a
                                 v-if="d.has_file"
                                 :href="`/admin/kyc/${row.id}/document/${d.type}`"

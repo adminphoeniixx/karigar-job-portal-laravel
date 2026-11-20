@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Api;
 
 use App\Models\EmployerProfile;
+use App\Support\ReferenceData;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -23,7 +24,12 @@ class EmployerProfileResource extends JsonResource
             'email' => $this->user?->contactEmail(),
             'company_name' => $this->company_name,
             'hiring_as' => $this->hiring_as,
+            // A business's industry, or an individual's type of work.
             'industry' => $this->industry,
+            // What they typed after picking "Other".
+            'industry_other' => $this->industry_other,
+            'hiring_frequency' => $this->hiring_frequency,
+            'hiring_frequency_label' => ReferenceData::HIRING_FREQUENCIES[(string) $this->hiring_frequency] ?? null,
             'company_size' => $this->company_size,
             'hiring_categories' => $this->hiring_categories ?? [],
             'gstin' => $this->gstin,
@@ -54,10 +60,16 @@ class EmployerProfileResource extends JsonResource
     protected function completionPercent(): int
     {
         $fields = [
-            $this->company_name, $this->phone ?? $this->user?->phone, $this->about,
-            $this->address, $this->city, $this->state, $this->latitude, $this->gstin,
+            $this->phone ?? $this->user?->phone, $this->about,
+            $this->address, $this->city, $this->state, $this->latitude,
             $this->industry, $this->hiring_categories ?: null,
         ];
+
+        // Someone hiring for their own home has no business name or GSTIN.
+        if ($this->hiring_as !== 'individual') {
+            array_push($fields, $this->company_name, $this->gstin);
+        }
+
         $filled = collect($fields)->filter(fn ($v) => $v !== null && $v !== '')->count();
 
         return (int) round($filled / count($fields) * 100);

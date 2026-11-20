@@ -130,8 +130,8 @@ class KycController extends Controller
     }
 
     /**
-     * Streams a proof file: `pan`, `aadhaar` or `gst`, or `alt-{doc}` for the
-     * alternate ID sent in place of a missing one.
+     * Streams a proof file: `pan`, `aadhaar`, `gst` or `address_proof`, or
+     * `alt-{doc}` for the alternate ID sent in place of a missing one.
      */
     public function document(KycDocument $kyc, string $type): StreamedResponse
     {

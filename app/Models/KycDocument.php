@@ -17,6 +17,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $pan_doc_path
  * @property string|null $aadhaar_doc_path
  * @property string|null $gst_doc_path
+ * @property string|null $address_proof_type
+ * @property string|null $address_proof_doc_path
  * @property string|null $business_type
  * @property array<string, array{alt_type: string, alt_number: ?string, doc_path: ?string, reason?: ?string}>|null $missing_documents
  * @property bool $has_missing_documents
@@ -33,6 +35,7 @@ class KycDocument extends Model
     protected $fillable = [
         'pan_number', 'aadhaar_number', 'aadhaar_hash',
         'pan_doc_path', 'aadhaar_doc_path', 'gst_doc_path', 'status',
+        'address_proof_type', 'address_proof_doc_path',
         'reviewed_by', 'reviewed_at', 'remarks',
         'business_type', 'missing_documents', 'has_missing_documents',
         'checks', 'auto_verified', 'aadhaar_last4',
@@ -45,7 +48,7 @@ class KycDocument extends Model
      */
     protected $hidden = [
         'pan_number', 'aadhaar_number', 'aadhaar_hash',
-        'pan_doc_path', 'aadhaar_doc_path', 'gst_doc_path', 'missing_documents', 'checks',
+        'pan_doc_path', 'aadhaar_doc_path', 'gst_doc_path', 'address_proof_doc_path', 'missing_documents', 'checks',
     ];
 
     /**
@@ -105,7 +108,7 @@ class KycDocument extends Model
     }
 
     /**
-     * The proof file stored for one document (aadhaar, pan or gst).
+     * The proof file stored for one document (aadhaar, pan, gst or address_proof).
      */
     public static function pathFor(self $kyc, string $doc): ?string
     {
@@ -113,6 +116,7 @@ class KycDocument extends Model
             'aadhaar' => $kyc->aadhaar_doc_path,
             'pan' => $kyc->pan_doc_path,
             'gst' => $kyc->gst_doc_path,
+            'address_proof' => $kyc->address_proof_doc_path,
             default => null,
         };
     }
@@ -145,6 +149,18 @@ class KycDocument extends Model
                 'label' => KycRequirements::DOCUMENTS[$doc]['label'],
                 'missing' => isset($missing[$doc]),
             ];
+
+            // A residence proof has a kind (electricity bill…) and a file, no number.
+            if ($doc === 'address_proof') {
+                return $entry + [
+                    'number' => null,
+                    'proof_type' => $this->address_proof_type,
+                    'proof_type_label' => KycRequirements::ADDRESS_PROOF_TYPES[(string) $this->address_proof_type] ?? null,
+                    'has_file' => $this->address_proof_doc_path !== null,
+                    'alternate' => null,
+                    'check' => null,
+                ];
+            }
 
             if (isset($missing[$doc])) {
                 $alt = $missing[$doc];

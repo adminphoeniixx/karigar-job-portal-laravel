@@ -38,6 +38,7 @@ use App\Http\Controllers\JobListingController;
 use App\Http\Controllers\KycController;
 use App\Http\Controllers\KycDigilockerController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\MapPinController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PricingController;
@@ -119,6 +120,10 @@ Route::middleware(['auth'])->group(function () {
         Route::get('employer/profile', [EmployerProfileController::class, 'edit'])->name('employer.profile.edit');
         Route::patch('employer/profile', [EmployerProfileController::class, 'update'])->name('employer.profile.update');
     });
+
+    // Where a form's map pin goes for the city and address typed (job form,
+    // both profiles).
+    Route::get('map-pin', MapPinController::class)->middleware('throttle:60,1')->name('mapPin');
 
     // KYC (any authenticated user) — hidden entirely when admin turns
     // verification off in Settings.

@@ -2,6 +2,7 @@
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { Camera, FileText, IndianRupee, LocateFixed, MapPin, Sparkles, UserRound } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import CitySelect from '@/components/CitySelect.vue';
 import InputError from '@/components/InputError.vue';
 import JobMap from '@/components/JobMap.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -10,6 +11,7 @@ import SkillTagInput from '@/components/SkillTagInput.vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useMapPin } from '@/composables/useMapPin';
 import { citiesFor, indianStates } from '@/data/indianLocations';
 import { commonSkills } from '@/data/skills';
 import { plainNumber } from '@/lib/utils';
@@ -103,17 +105,23 @@ watch(() => form.state, () => {
 });
 
 // ── Map (replaces manual lat/long inputs) ───────────────────────────
-const mapLat = ref<number | null>(form.latitude ? Number(form.latitude) : null);
-const mapLng = ref<number | null>(form.longitude ? Number(form.longitude) : null);
-const locating = ref(false);
-
-const setPoint = (lat: number, lng: number, source: 'gps' | 'city' = 'gps') => {
-    mapLat.value = lat;
-    mapLng.value = lng;
-    form.latitude = String(lat);
-    form.longitude = String(lng);
-    form.location_source = source;
-};
+// A new city puts the pin on its centre (employers see an approximate
+// distance); a dragged pin or the karigar's own position is exact.
+const {
+    lat: mapLat,
+    lng: mapLng,
+    locating,
+    moveByHand,
+} = useMapPin({
+    lat: form.latitude ? Number(form.latitude) : null,
+    lng: form.longitude ? Number(form.longitude) : null,
+    place: () => ({ city: form.city, state: form.state }),
+    onChange: (lat, lng, source) => {
+        form.latitude = String(lat);
+        form.longitude = String(lng);
+        form.location_source = source === 'manual' ? 'gps' : 'city';
+    },
+});
 
 // The browser's own position: the karigar's real pin; the server names the area.
 const findingMe = ref(false);
@@ -122,7 +130,7 @@ const useMyLocation = () => {
     findingMe.value = true;
     navigator.geolocation.getCurrentPosition(
         (pos) => {
-            setPoint(pos.coords.latitude, pos.coords.longitude, 'gps');
+            moveByHand(pos.coords.latitude, pos.coords.longitude);
             form.area = '';
             findingMe.value = false;
         },
@@ -130,30 +138,6 @@ const useMyLocation = () => {
         { enableHighAccuracy: true, timeout: 10000 },
     );
 };
-
-let geoTimer: ReturnType<typeof setTimeout> | undefined;
-watch([() => form.city, () => form.state], ([city, state]) => {
-    if (!city && !state) return;
-    clearTimeout(geoTimer);
-    geoTimer = setTimeout(async () => {
-        locating.value = true;
-        try {
-            const q = new URLSearchParams({
-                format: 'json',
-                limit: '1',
-                q: [city, state, 'India'].filter(Boolean).join(', '),
-            });
-            const res = await fetch(`https://nominatim.openstreetmap.org/search?${q}`, { headers: { Accept: 'application/json' } });
-            const hits = await res.json();
-            // Only the city's centre: employers see an approximate distance.
-            if (hits[0]) setPoint(Number(hits[0].lat), Number(hits[0].lon), 'city');
-        } catch {
-            // best-effort only
-        } finally {
-            locating.value = false;
-        }
-    }, 800);
-});
 
 // File uploads don't survive a real PATCH, so spoof it over POST.
 const submit = () => {
@@ -221,10 +205,13 @@ const submit = () => {
                         </div>
                         <div class="grid gap-2">
                             <Label for="city">{{ $t('jobs.filters.city') }}</Label>
-                            <select id="city" v-model="form.city" :disabled="!form.state" :class="selectClass" class="disabled:opacity-50">
-                                <option value="">{{ form.state ? $t('jobForm.selectCity') : $t('jobForm.selectStateFirst') }}</option>
-                                <option v-for="c in cities" :key="c" :value="c">{{ c }}</option>
-                            </select>
+                            <CitySelect
+                                id="city"
+                                v-model="form.city"
+                                :cities="cities"
+                                :disabled="!form.state"
+                                :placeholder="form.state ? $t('jobForm.selectCity') : $t('jobForm.selectStateFirst')"
+                            />
                             <InputError :message="form.errors.city" />
                         </div>
                     </div>
@@ -251,7 +238,7 @@ const submit = () => {
                         <p class="text-xs text-muted-foreground">
                             {{ locating ? $t('jobForm.locating') : $t('profile.mapHint') }}
                         </p>
-                        <JobMap :lat="mapLat" :lng="mapLng" editable height="280px" @move="setPoint" />
+                        <JobMap :lat="mapLat" :lng="mapLng" editable height="280px" @move="moveByHand" />
                         <InputError :message="form.errors.latitude || form.errors.longitude" />
                     </div>
                 </section>

@@ -121,6 +121,84 @@ class ReferenceData
     public const HIRING_AS = ['business', 'contractor', 'individual'];
 
     /**
+     * "Type of work" for someone hiring for their own home (sign-up step 2
+     * when hiring as an individual), in place of the business industries.
+     * Saved in `industry`, like an industry; "Other" may come with the
+     * person's own words in `industry_other`.
+     *
+     * @var list<string>
+     */
+    public const INDIVIDUAL_WORK_TYPES = [
+        'Home Repair & Maintenance', 'Construction & Renovation', 'Household & Domestic Help', 'Event & Personal Work', 'Other',
+    ];
+
+    /**
+     * The skills (trades) offered on sign-up step 4, by the industry or
+     * type of work picked on step 2. "Other", or anything not listed, gets
+     * every skill. The employer may add their own as well ("+ Other").
+     * Saved in `hiring_categories`.
+     *
+     * @var array<string, list<string>>
+     */
+    public const HIRING_SKILLS = [
+        // An individual's type of work.
+        'Home Repair & Maintenance' => ['Plumber', 'Electrician', 'Carpenter', 'Painter'],
+        'Construction & Renovation' => ['Mason', 'Tile setter', 'Welder'],
+        'Household & Domestic Help' => ['Driver', 'Gardener', 'Cook', 'Cleaner'],
+        'Event & Personal Work' => ['Tailor', 'Decorator', 'Helper'],
+        // A business's or contractor's industry.
+        'Construction & Real Estate' => ['Mason', 'Tile setter', 'Welder', 'Plumber', 'Electrician', 'Carpenter', 'Painter', 'Helper'],
+        'Interiors & Furnishing' => ['Carpenter', 'Painter', 'POP / False ceiling', 'Tile setter', 'Electrician', 'Upholstery', 'Tailor'],
+        'Facility & Maintenance' => ['Electrician', 'Plumber', 'AC technician', 'Cleaner', 'Gardener', 'Housekeeping'],
+        'Manufacturing' => ['Machine operator', 'Welder', 'Fitter', 'Tailor', 'Packer', 'Helper'],
+        'Home Services' => ['Plumber', 'Electrician', 'Carpenter', 'Painter', 'Cook', 'Cleaner', 'Driver'],
+        'Hospitality' => ['Cook', 'Kitchen helper', 'Waiter', 'Housekeeping', 'Cleaner'],
+        'Logistics & Transport' => ['Driver', 'Loader', 'Packer', 'Delivery', 'Helper'],
+    ];
+
+    /**
+     * "How often do you hire?" for someone hiring for their own home.
+     *
+     * @var array<string, string>
+     */
+    public const HIRING_FREQUENCIES = [
+        'one_time' => 'One-time work',
+        'occasional' => 'Occasional',
+        'regular' => 'Regular / Monthly',
+    ];
+
+    /**
+     * Every skill of {@see HIRING_SKILLS} once, in the order first listed:
+     * what "Other" offers.
+     *
+     * @return list<string>
+     */
+    public static function allHiringSkills(): array
+    {
+        return array_values(array_unique(array_merge(...array_values(self::HIRING_SKILLS))));
+    }
+
+    /**
+     * The skills sign-up step 4 offers for an industry or type of work.
+     *
+     * @return list<string>
+     */
+    public static function hiringSkillsFor(?string $industry): array
+    {
+        return self::HIRING_SKILLS[(string) $industry] ?? self::allHiringSkills();
+    }
+
+    /**
+     * {@see HIRING_SKILLS} with "Other" filled in, for the apps.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function hiringSkills(): array
+    {
+        return self::HIRING_SKILLS + ['Other' => self::allHiringSkills()];
+    }
+
+    /**
      * How an interview can be held (Schedule interview sheet).
      *
      * @var list<string>

@@ -28,6 +28,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $free_post_used_at
  * @property string|null $hiring_as
  * @property string|null $industry
+ * @property string|null $industry_other
+ * @property string|null $hiring_frequency
  * @property string|null $company_size
  * @property array<int, string>|null $hiring_categories
  * @property int $credit_balance
@@ -37,7 +39,7 @@ class EmployerProfile extends Model
     protected $fillable = [
         'company_name', 'gstin', 'phone', 'address', 'city', 'state',
         'latitude', 'longitude', 'logo_path', 'about', 'contact_quota_bonus',
-        'free_post_used_at', 'hiring_as', 'industry', 'company_size',
+        'free_post_used_at', 'hiring_as', 'industry', 'industry_other', 'hiring_frequency', 'company_size',
         'hiring_categories', 'credit_balance', 'business_type', 'legal_name',
         'registered_address', 'ai_call_settings',
     ];

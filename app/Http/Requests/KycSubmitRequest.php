@@ -16,6 +16,7 @@ use Illuminate\Validation\Rule;
  * comes from {@see KycRequirements}; for each one the user either gives its
  * number, or sets `{doc}_missing` and offers an alternate ID and its photo
  * instead. An Aadhaar verified through DigiLocker needs no number at all.
+ * A residence proof (individuals) is `address_proof_type` + `address_proof_doc`.
  *
  * An employer must send a photo / PDF of every document and the number of an
  * alternate ID; a karigar's photo and alternate number stay optional (the
@@ -98,6 +99,16 @@ class KycSubmitRequest extends FormRequest
         }
 
         foreach ($this->documents() as $doc) {
+            // The residence proof: which kind it is, and the file (not needed
+            // again when one is on file). No number, nothing in its place.
+            if ($doc === 'address_proof') {
+                $hasDoc = $kyc?->address_proof_doc_path !== null;
+                $rules['address_proof_type'] = ['required', 'string', Rule::in(array_keys(KycRequirements::ADDRESS_PROOF_TYPES))];
+                $rules['address_proof_doc'] = [$hasDoc ? 'nullable' : 'required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'];
+
+                continue;
+            }
+
             $spec = KycRequirements::DOCUMENTS[$doc];
             $rules[$doc.'_missing'] = ['nullable', 'boolean'];
 
@@ -161,6 +172,8 @@ class KycSubmitRequest extends FormRequest
             '*_alt_number.required' => 'Enter the number of the document you are sending instead.',
             '*_alt_doc.required' => 'Upload a photo of the document you are sending instead.',
             '*_doc.required' => 'Upload a photo or PDF of this document.',
+            'address_proof_type.required' => 'Pick which residence proof you are sending.',
+            'address_proof_type.in' => 'Pick a residence proof from the list.',
         ];
     }
 

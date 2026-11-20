@@ -22,8 +22,8 @@ use App\Support\WorkerVerification;
  *
  * Facts only from here, because what it says has to match what the person
  * sees: Aadhaar through DigiLocker verifies a karigar at once; employers give
- * the documents of their business type (KycRequirements), and only an
- * individual whose PAN matches DigiLocker is approved at once.
+ * the documents of their business type (KycRequirements) and the team checks
+ * them (an individual's residence proof always needs a person).
  */
 class VerificationCallScript
 {
@@ -253,11 +253,11 @@ class VerificationCallScript
             '"सबसे पहले Super Karigar app खोलिए, और KYC वाले option में जाइए।" (If they use the website: "superkarigar.com पर login करके, menu में KYC Verification खोलिए।")',
             '"वहाँ सबसे ऊपर अपने business का type चुनिए।" '.$askType.' The options: Individual = hiring for themselves (for their home, for example); Sole proprietorship = their own shop or business; Partnership firm, LLP, Private limited, Public limited company; Trust / Society / Other.',
             'The documents for that type — say only the one line that fits:'
-                ."\n             · Individual: \"आपको दो चीज़ें चाहिए। आपका Aadhaar, और आपका PAN card। सबसे आसान तरीका है Verify with DigiLocker वाला button। उसमें Aadhaar number और OTP डालकर Allow कीजिए। फिर अपना PAN number डालिए। अगर PAN आपके DigiLocker से match करता है, तो verification उसी समय हो जाएगी।\""
+                ."\n             · Individual: \"आपको दो चीज़ें चाहिए। आपका Aadhaar, और घर के पते का कोई proof, जैसे बिजली का bill, rent agreement या Voter ID। Aadhaar के लिए सबसे आसान तरीका है Verify with DigiLocker वाला button। उसमें Aadhaar number और OTP डालकर Allow कीजिए। फिर Residence proof में चुनिए कि कौन सा proof लगा रहे हैं, और उसकी photo लगाइए।\""
                 ."\n             · Sole proprietorship: \"आपको तीन चीज़ें चाहिए। आपका Aadhaar, आपका PAN card, और दुकान का GST certificate।\""
                 ."\n             · Partnership, LLP, company, trust or other: \"आपको business का PAN card और GST certificate चाहिए।\"",
-            '"अब हर document का number डालिए। उसकी साफ़ photo या PDF लगाइए। और नीचे Submit दबा दीजिए।" (Skip the number and photo for what DigiLocker already verified.)',
-            '"उसके बाद हमारी team आपके documents check करेगी। Verify होते ही आपको notification आ जाएगा।" (For an individual whose PAN matched DigiLocker, it is already done: say so instead.)',
+            '"अब हर document का number डालिए। उसकी साफ़ photo या PDF लगाइए। और नीचे Submit दबा दीजिए।" (Skip the number and photo for what DigiLocker already verified. The residence proof has no number, only its photo.)',
+            '"उसके बाद हमारी team आपके documents check करेगी। Verify होते ही आपको notification आ जाएगा।"',
         ]);
     }
 
@@ -266,7 +266,8 @@ class VerificationCallScript
         return self::bullets([
             'No GST: "कोई बात नहीं। GST के आगे \'I don\'t have this\' चुनिए। उसकी जगह Udyam registration, Shop and establishment licence या Trade licence लगा सकते हैं। Company या firm हो, तो incorporation certificate या partnership deed भी चलेगा।"',
             'No PAN: "PAN के आगे \'I don\'t have this\' चुनिए। उसकी जगह Form 60, Voter ID, Driving licence या Passport लगा सकते हैं।"',
-            'No Aadhaar: "Aadhaar के आगे \'I don\'t have this\' चुनिए। उसकी जगह Voter ID, Driving licence, Passport या Ration card लगा सकते हैं।"',
+            'No Aadhaar: "Aadhaar के आगे \'I don\'t have this\' चुनिए। उसकी जगह Voter ID, Driving licence, Passport, PAN card या Ration card लगा सकते हैं।"',
+            'No residence proof at hand (individuals): "बिजली, पानी या gas का bill, rent agreement, Voter ID, Passport, Ration card या bank passbook, इनमें से कोई भी चलेगा, जिस पर आपका पता हो।"',
             'No mobile number linked to Aadhaar, or the OTP does not come: they can skip DigiLocker, type the Aadhaar number, add its photo and Submit; the team will check it.',
             'They are not the owner but a team member: only the account owner can do the business verification, so they should ask the owner to do it.',
         ]);

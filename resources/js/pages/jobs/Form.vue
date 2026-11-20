@@ -34,6 +34,7 @@ import {
 } from '@lucide/vue';
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import CitySelect from '@/components/CitySelect.vue';
 import InputError from '@/components/InputError.vue';
 import JobMap from '@/components/JobMap.vue';
 import JobTitleCombobox, { type JobProfile } from '@/components/JobTitleCombobox.vue';
@@ -44,6 +45,7 @@ import PageHeader from '@/components/PageHeader.vue';
 import SkillTagInput from '@/components/SkillTagInput.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useMapPin } from '@/composables/useMapPin';
 import { citiesFor, indianStates } from '@/data/indianLocations';
 import {
     ageRange,
@@ -61,7 +63,9 @@ import {
     feePurposeKey,
     hoursLabel,
     jobTypeKey,
+    minutesBetween,
     urgencyKey,
+    WORK_DAYS_PER_WEEK,
 } from '@/lib/jobDetails';
 import { plainNumber } from '@/lib/utils';
 
@@ -323,6 +327,30 @@ watch(
 );
 
 const showCoreHours = ref(!!(props.job?.core_start && props.job?.core_end));
+
+// The core window has to fit in a day's working hours, as the server checks:
+// 9 AM – 2 PM is 5 hrs, too long for a 4 hrs/day job. Shown as soon as both
+// times are in, not only on Next.
+const coreHoursCheck = computed((): { field: 'work_hours' | 'core_end'; message: string } | null => {
+    if (form.shift !== 'flexible' || !showCoreHours.value || !form.core_start || !form.core_end) return null;
+
+    const hours = Number(form.work_hours);
+    if (!(hours > 0)) return { field: 'work_hours', message: t('jobForm.coreNeedsHours') };
+
+    const perDay = form.work_hours_period === 'week' ? hours / WORK_DAYS_PER_WEEK : hours;
+    const core = minutesBetween(form.core_start, form.core_end) / 60;
+    if (core <= perDay + 1e-9) return null;
+
+    const round = (n: number) => Math.round(n * 10) / 10;
+    return { field: 'core_end', message: t('jobForm.coreTooLong', { core: round(core), hours: round(perDay) }) };
+});
+const coreHoursError = (field: 'work_hours' | 'core_end') => (coreHoursCheck.value?.field === field ? coreHoursCheck.value.message : undefined);
+// The check reads all of these, so a change to any one retires its message
+// (fixing the hours must clear an error shown under the core end time).
+watch(
+    () => [form.shift, form.work_hours, form.work_hours_period, form.core_start, form.core_end, showCoreHours.value],
+    () => form.clearErrors('work_hours', 'core_end'),
+);
 
 const addShiftTiming = () => {
     if (form.shift_timings.length < MAX_SHIFT_TIMINGS) {
@@ -677,57 +705,34 @@ watch(
 );
 
 // ── Map picker ──────────────────────────────────────────────────────
-const mapLat = ref<number | null>(form.latitude ? Number(form.latitude) : null);
-const mapLng = ref<number | null>(form.longitude ? Number(form.longitude) : null);
-const locating = ref(false);
-
-const setPoint = (lat: number, lng: number) => {
-    mapLat.value = lat;
-    mapLng.value = lng;
-    form.latitude = String(lat);
-    form.longitude = String(lng);
-};
-
-// Move the pin to whatever the employer has told us so far, via OpenStreetMap's
-// free geocoder. A typed address is the precise answer; city + state alone only
-// ever lands on the city centre, so it is the fallback. Either way the employer
-// can still drag the pin.
-let geoTimer: ReturnType<typeof setTimeout> | undefined;
-const geocode = () => {
-    const { address, city, state } = form;
-    if (!city || !state) return;
-
-    clearTimeout(geoTimer);
-    geoTimer = setTimeout(async () => {
-        locating.value = true;
-        try {
-            // A free-text `q` handles a street address; the structured form is
-            // more reliable when we only have the city.
-            const params: Record<string, string> = address.trim()
-                ? { format: 'json', limit: '1', q: [address, city, state, 'India'].join(', ') }
-                : { format: 'json', limit: '1', country: 'India', state, city };
-
-            const res = await fetch(`https://nominatim.openstreetmap.org/search?${new URLSearchParams(params)}`, {
-                headers: { Accept: 'application/json' },
-            });
-            const hits = await res.json();
-            if (hits[0]) setPoint(Number(hits[0].lat), Number(hits[0].lon));
-        } catch {
-            // Geocoding is best-effort — the employer can always drop the pin manually.
-        } finally {
-            locating.value = false;
-        }
-    }, 700);
-};
-
-watch([() => form.city, () => form.state], geocode);
-// Typing an address re-locates the pin once the line looks complete.
-watch(
-    () => form.address,
-    (val) => {
-        if (val.trim().length === 0 || val.trim().length >= 4) geocode();
+// The pin follows the city and the address as they are filled in: on the
+// city's centre at once, then on the address when it is found. The employer
+// can always drag it, and a pin they placed stays when the address changes.
+const {
+    lat: mapLat,
+    lng: mapLng,
+    source: pinSource,
+    locating,
+    moveByHand,
+    reset: resetPin,
+} = useMapPin({
+    lat: form.latitude ? Number(form.latitude) : null,
+    lng: form.longitude ? Number(form.longitude) : null,
+    place: () => ({ city: form.city, state: form.state }),
+    address: () => form.address,
+    onChange: (lat, lng) => {
+        form.latitude = String(lat);
+        form.longitude = String(lng);
     },
-);
+});
+
+const mapNote = computed(() => {
+    if (locating.value) return t('jobForm.locating');
+    if (pinSource.value === 'city') return t('jobForm.pinCity', { city: form.city });
+    if (pinSource.value === 'address') return t('jobForm.pinAddress');
+    if (pinSource.value === 'manual' || pinSource.value === 'saved') return t('jobForm.pinSet');
+    return t('jobForm.mapHint');
+});
 
 // ── AI description drafts ───────────────────────────────────────────
 // The employer types a title, then lands in the description box — that is the
@@ -868,8 +873,7 @@ const restoreDraft = () => {
     extras.age = form.age_min !== '' || form.age_max !== '';
     extras.languages = form.languages.length > 0;
     extras.assets = form.assets.length > 0;
-    mapLat.value = form.latitude ? Number(form.latitude) : null;
-    mapLng.value = form.longitude ? Number(form.longitude) : null;
+    resetPin(form.latitude ? Number(form.latitude) : null, form.longitude ? Number(form.longitude) : null);
 
     savedDraft.value = null;
     autosave = true;
@@ -917,6 +921,7 @@ const checkStep = (s: Step): boolean => {
         if (!form.description.trim()) errors.description = t('jobForm.descriptionRequired');
         if (!!form.interview_start !== !!form.interview_end) errors.interview_end = t('jobForm.interviewHoursBoth');
         if (form.requires_worker_fee && !(Number(form.worker_fee_amount) > 0)) errors.worker_fee_amount = t('jobForm.feeAmountRequired');
+        if (coreHoursCheck.value) errors[coreHoursCheck.value.field] = coreHoursCheck.value.message;
     }
 
     form.clearErrors(...STEP_FIELDS[s]);
@@ -1280,10 +1285,13 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                         </div>
                         <div class="grid gap-2">
                             <Label for="city">{{ $t('jobs.filters.city') }}</Label>
-                            <select id="city" v-model="form.city" :disabled="!form.state" :class="selectClass" class="disabled:opacity-50">
-                                <option value="">{{ form.state ? $t('jobForm.selectCity') : $t('jobForm.selectStateFirst') }}</option>
-                                <option v-for="c in cities" :key="c" :value="c">{{ c }}</option>
-                            </select>
+                            <CitySelect
+                                id="city"
+                                v-model="form.city"
+                                :cities="cities"
+                                :disabled="!form.state"
+                                :placeholder="form.state ? $t('jobForm.selectCity') : $t('jobForm.selectStateFirst')"
+                            />
                             <InputError :message="form.errors.city" />
                         </div>
                     </div>
@@ -1297,10 +1305,8 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
 
                     <div class="mt-4 grid gap-2">
                         <Label>{{ $t('jobForm.locationOnMap') }}</Label>
-                        <p class="text-xs text-muted-foreground">
-                            {{ locating ? $t('jobForm.locating') : $t('jobForm.mapHint') }}
-                        </p>
-                        <JobMap :lat="mapLat" :lng="mapLng" editable height="300px" @move="setPoint" />
+                        <p class="text-xs text-muted-foreground" aria-live="polite">{{ mapNote }}</p>
+                        <JobMap :lat="mapLat" :lng="mapLng" editable height="300px" @move="moveByHand" />
                         <InputError :message="form.errors.latitude || form.errors.longitude" />
                     </div>
                 </section>
@@ -1630,7 +1636,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                             <option value="week">{{ $t('jobForm.perWeek') }}</option>
                                         </select>
                                     </div>
-                                    <InputError :message="form.errors.work_hours || form.errors.work_hours_period" />
+                                    <InputError :message="coreHoursError('work_hours') || form.errors.work_hours || form.errors.work_hours_period" />
                                 </div>
                                 <label class="flex items-center gap-2 text-sm">
                                     <input v-model="showCoreHours" type="checkbox" class="accent-orange-600" />
@@ -1648,7 +1654,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                             <Input id="core_end" v-model="form.core_end" type="time" />
                                         </div>
                                     </div>
-                                    <InputError :message="form.errors.core_start || form.errors.core_end" />
+                                    <InputError :message="coreHoursError('core_end') || form.errors.core_start || form.errors.core_end" />
                                 </template>
                             </template>
 

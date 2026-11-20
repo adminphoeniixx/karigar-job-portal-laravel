@@ -64,6 +64,16 @@ class KycSubmission
         foreach (array_keys(KycRequirements::DOCUMENTS) as $doc) {
             $column = KycDocument::pathColumn($doc);
 
+            // The residence proof: its kind and its file, nothing else.
+            if ($doc === 'address_proof') {
+                $asked = in_array($doc, $docs, true);
+                $kyc->address_proof_type = $asked ? $request->validated('address_proof_type') : null;
+                $kyc->address_proof_doc_path = $asked ? (self::store($request->file('address_proof_doc')) ?? $kyc->address_proof_doc_path) : null;
+                unset($missing[$doc]);
+
+                continue;
+            }
+
             if (! in_array($doc, $docs, true)) {
                 $kyc->{$column} = null;
                 unset($missing[$doc]);
@@ -139,6 +149,12 @@ class KycSubmission
 
         foreach ($docs as $doc) {
             $field = KycRequirements::DOCUMENTS[$doc]['number_field'];
+
+            // Nothing to look up for a document without a number (residence proof).
+            if ($field === null) {
+                continue;
+            }
+
             $number = $request->validated($field);
 
             if ($doc === 'aadhaar' || $request->isMissing($doc) || blank($number)) {
@@ -192,7 +208,7 @@ class KycSubmission
         $alternates = array_column($kyc->missing_documents ?? [], 'doc_path');
 
         return array_values(array_filter([
-            $kyc->aadhaar_doc_path, $kyc->pan_doc_path, $kyc->gst_doc_path, ...$alternates,
+            $kyc->aadhaar_doc_path, $kyc->pan_doc_path, $kyc->gst_doc_path, $kyc->address_proof_doc_path, ...$alternates,
         ]));
     }
 }

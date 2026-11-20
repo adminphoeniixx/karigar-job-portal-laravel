@@ -28,7 +28,7 @@ verification screen while it is off.
 
 | Business type (`business_type`) | Documents |
 | --- | --- |
-| `individual`: hiring for myself | `aadhaar`, `pan` (personal) |
+| `individual`: hiring for myself | `aadhaar`, `address_proof` (a residence proof; no PAN since 2026-11-20) |
 | `proprietorship`: sole proprietor | `aadhaar`, `pan` (owner's), `gst` |
 | `partnership`: partnership firm | `pan` (the firm's), `gst` |
 | `llp` | `pan`, `gst` |
@@ -44,7 +44,7 @@ verification screen while it is off.
 ```json
 "verification": {
   "business_types": [
-    { "key": "individual", "label": "Individual (hiring for myself)", "documents": ["aadhaar", "pan"] },
+    { "key": "individual", "label": "Individual (hiring for myself)", "documents": ["aadhaar", "address_proof"] },
     { "key": "proprietorship", "label": "Sole proprietorship", "documents": ["aadhaar", "pan", "gst"] },
     { "key": "partnership", "label": "Partnership firm", "documents": ["pan", "gst"] },
     { "key": "llp", "label": "LLP", "documents": ["pan", "gst"] },
@@ -56,8 +56,17 @@ verification screen while it is off.
     { "key": "aadhaar", "label": "Aadhaar card", "number_field": "aadhaar_number",
       "pattern": "^\\d{12}$", "hint": "12 digits",
       "alternates": [ { "key": "voter_id", "label": "Voter ID" }, { "key": "driving_licence", "label": "Driving licence" },
-                      { "key": "passport", "label": "Passport" }, { "key": "ration_card", "label": "Ration card" },
-                      { "key": "other", "label": "Other government ID" } ] },
+                      { "key": "passport", "label": "Passport" }, { "key": "pan", "label": "PAN card" },
+                      { "key": "ration_card", "label": "Ration card" }, { "key": "other", "label": "Other government ID" } ],
+      "proof_types": null },
+    // The residence proof: no number and no alternates. Pick one of proof_types, upload it.
+    { "key": "address_proof", "label": "Residence proof", "number_field": null, "pattern": null,
+      "hint": "A recent bill, rent agreement or an ID that shows your address", "alternates": [],
+      "proof_types": [ { "key": "aadhaar", "label": "Aadhaar card" }, { "key": "electricity_bill", "label": "Electricity bill" },
+                       { "key": "water_bill", "label": "Water bill" }, { "key": "gas_bill", "label": "Gas bill" },
+                       { "key": "rent_agreement", "label": "Rent agreement" }, { "key": "voter_id", "label": "Voter ID" },
+                       { "key": "passport", "label": "Passport" }, { "key": "ration_card", "label": "Ration card" },
+                       { "key": "bank_passbook", "label": "Bank passbook" } ] },
     { "key": "pan", "label": "PAN card", "number_field": "pan_number",
       "pattern": "^[A-Z]{5}[0-9]{4}[A-Z]$", "hint": "ABCDE1234F",
       "alternates": [ { "key": "form_60", "label": "Form 60 (no PAN declaration)" }, { "key": "voter_id", "label": "Voter ID" },
@@ -143,10 +152,23 @@ verification screen while it is off.
 | Field | Rule |
 | --- | --- |
 | `business_type` | required. A `key` from `business_types`. |
-| `legal_name` | required, ≤ 150. For `individual`, label it "Full name (as on PAN)". |
+| `legal_name` | required, ≤ 150. For `individual`, label it "Full name (as on Aadhaar)". |
 | `registered_address` | required, ≤ 500. For `individual`, label it "Address". Pre-fill it from the profile address. |
 
-### For each document of the chosen type, send **one** of these two shapes
+### The residence proof (`address_proof`, individuals only)
+
+It has no number and no "I don't have it". Show a picker of `proof_types` and an
+upload:
+
+| Field | Rule |
+| --- | --- |
+| `address_proof_type` | required. A `key` from `proof_types`. Error "Pick which residence proof you are sending." |
+| `address_proof_doc` | jpg / png / pdf, ≤ 5 MB. Required unless one is on record (leave it out on a resubmission to keep it). |
+
+A person checks it, so an individual's submission always waits for review
+(`kyc.status: "pending"`), DigiLocker or not.
+
+### For each other document of the chosen type, send **one** of these two shapes
 
 **A. "I have it"**
 

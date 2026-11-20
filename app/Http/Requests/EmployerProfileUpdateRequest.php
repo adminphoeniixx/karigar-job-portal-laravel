@@ -26,6 +26,48 @@ class EmployerProfileUpdateRequest extends FormRequest
     }
 
     /**
+     * Skills lose blanks and repeats (step 4's "+ Other" adds typed ones),
+     * and the words after "Other" go when another industry is picked.
+     */
+    protected function prepareForValidation(): void
+    {
+        $merge = [];
+
+        if (is_array($this->input('hiring_categories'))) {
+            $seen = [];
+            $merge['hiring_categories'] = collect($this->input('hiring_categories'))
+                ->map(fn ($skill) => is_string($skill) ? trim(preg_replace('/\s+/u', ' ', $skill) ?? '') : $skill)
+                ->filter(function ($skill) use (&$seen) {
+                    // A blank chip ("" arrives as null) is simply dropped.
+                    if ($skill === null) {
+                        return false;
+                    }
+                    if (! is_string($skill)) {
+                        return true;
+                    }
+                    $key = mb_strtolower($skill);
+                    if ($skill === '' || isset($seen[$key])) {
+                        return false;
+                    }
+
+                    return $seen[$key] = true;
+                })
+                ->values()
+                ->all();
+        }
+
+        if (is_string($this->input('industry_other'))) {
+            $merge['industry_other'] = trim($this->input('industry_other')) ?: null;
+        }
+
+        if ($this->exists('industry') && $this->input('industry') !== 'Other') {
+            $merge['industry_other'] = null;
+        }
+
+        $this->merge($merge);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function rules(): array
@@ -36,7 +78,12 @@ class EmployerProfileUpdateRequest extends FormRequest
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->user()->id)],
             'company_name' => ['nullable', 'string', 'max:255'],
             'hiring_as' => ['nullable', 'string', Rule::in(ReferenceData::HIRING_AS)],
+            // A business's industry or an individual's type of work (either list,
+            // free text kept for older builds).
             'industry' => ['nullable', 'string', 'max:120'],
+            'industry_other' => ['nullable', 'string', 'max:100'],
+            // Asked of individuals on step 2; the app makes it required there.
+            'hiring_frequency' => ['nullable', 'string', Rule::in(array_keys(ReferenceData::HIRING_FREQUENCIES))],
             'company_size' => ['nullable', 'string', Rule::in(ReferenceData::COMPANY_SIZES)],
             'hiring_categories' => ['nullable', 'array', 'max:20'],
             'hiring_categories.*' => ['string', 'max:100'],

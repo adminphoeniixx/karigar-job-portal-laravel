@@ -60,6 +60,17 @@ export const hoursLabel = (start?: string | null, end?: string | null): string |
     return `${time(start)} – ${time(end)}`;
 };
 
+/** Working days in a week, for a weekly total's hours a day (ReferenceData::WORK_DAYS_PER_WEEK). */
+export const WORK_DAYS_PER_WEEK = 6;
+
+/** Minutes from one "HH:MM" to the next, past midnight when the end comes earlier, as the server counts. */
+export const minutesBetween = (start: string, end: string): number => {
+    const [sh, sm] = start.split(':').map(Number);
+    const [eh, em] = end.split(':').map(Number);
+    const minutes = eh * 60 + em - (sh * 60 + sm);
+    return minutes <= 0 ? minutes + 24 * 60 : minutes;
+};
+
 /** "18–40", "18+", "up to 40", or null. */
 export const ageRange = (min?: number | string | null, max?: number | string | null): string | null => {
     const lo = min === '' || min === null || min === undefined ? null : Number(min);

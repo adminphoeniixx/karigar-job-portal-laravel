@@ -245,8 +245,9 @@ it('shows the admin full PAN and the alternate document, and tells the user the 
     Notification::fake();
     $admin = User::factory()->create(['role' => UserRole::Admin->value]);
 
+    // A proprietor: their own Aadhaar (here an alternate), PAN and the shop's GST.
     $this->actingAs($this->employer, 'sanctum')->post('/api/v1/employer/kyc', [
-        'business_type' => 'individual',
+        'business_type' => 'proprietorship',
         'legal_name' => 'Suresh Sharma',
         'registered_address' => 'Jaipur, Rajasthan',
         'aadhaar_missing' => '1',
@@ -255,6 +256,8 @@ it('shows the admin full PAN and the alternate document, and tells the user the 
         'aadhaar_alt_doc' => photo(),
         'pan_number' => 'ABCDE1234F',
         'pan_doc' => photo(),
+        'gstin' => '08ABCDE1234F1Z5',
+        'gst_doc' => photo(),
     ], ['Accept' => 'application/json'])->assertCreated();
 
     $kyc = KycDocument::first();
@@ -268,7 +271,8 @@ it('shows the admin full PAN and the alternate document, and tells the user the 
             ->where('documents.data.0.documents.1.number', 'ABCDE1234F'));
 
     $this->actingAs($admin)->get("/admin/kyc/{$kyc->id}/document/alt-aadhaar")->assertOk();
-    $this->actingAs($admin)->get("/admin/kyc/{$kyc->id}/document/gst")->assertNotFound();
+    // Not asked of a proprietor, so nothing to show.
+    $this->actingAs($admin)->get("/admin/kyc/{$kyc->id}/document/address_proof")->assertNotFound();
 
     $this->actingAs($admin)->post("/admin/kyc/{$kyc->id}/approve")->assertRedirect();
 

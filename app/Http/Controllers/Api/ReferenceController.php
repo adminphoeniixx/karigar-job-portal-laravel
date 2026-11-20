@@ -48,6 +48,18 @@ class ReferenceController extends Controller
             'industries' => ReferenceData::INDUSTRIES,
             'company_sizes' => ReferenceData::COMPANY_SIZES,
             'hiring_as' => ReferenceData::HIRING_AS,
+            // Sign-up step 2 for someone hiring for their own home: the type of
+            // work (each with the skills it covers, shown in brackets) and how
+            // often they hire.
+            'individual_work_types' => collect(ReferenceData::INDIVIDUAL_WORK_TYPES)
+                ->map(fn (string $type) => ['name' => $type, 'skills' => $type === 'Other' ? [] : ReferenceData::hiringSkillsFor($type)])
+                ->values(),
+            'hiring_frequencies' => collect(ReferenceData::HIRING_FREQUENCIES)
+                ->map(fn (string $label, string $key) => ['key' => $key, 'label' => $label])
+                ->values(),
+            // Sign-up step 4: the skills to offer for the industry or type of
+            // work picked on step 2 ("Other" = all of them), then "+ Other".
+            'hiring_skills' => ReferenceData::hiringSkills(),
             'interview_modes' => ReferenceData::INTERVIEW_MODES,
             'worker_sorts' => ReferenceData::WORKER_SORTS,
             // Verification screens: business types, the documents each needs,

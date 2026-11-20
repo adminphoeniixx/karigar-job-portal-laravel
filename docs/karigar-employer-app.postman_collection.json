@@ -2913,7 +2913,8 @@
                 {
                   "key": "legal_name",
                   "value": "Ramesh Kumar",
-                  "type": "text"
+                  "type": "text",
+                  "description": "Full name as on Aadhaar"
                 },
                 {
                   "key": "registered_address",
@@ -2921,9 +2922,16 @@
                   "type": "text"
                 },
                 {
-                  "key": "pan_number",
-                  "value": "ABCDE1234F",
-                  "type": "text"
+                  "key": "address_proof_type",
+                  "value": "electricity_bill",
+                  "type": "text",
+                  "description": "A key from reference verification.documents[address_proof].proof_types"
+                },
+                {
+                  "key": "address_proof_doc",
+                  "type": "file",
+                  "src": [],
+                  "description": "Photo / PDF of the residence proof (jpg, png, pdf, max 5 MB)"
                 }
               ]
             },
@@ -2939,11 +2947,11 @@
                 "kyc"
               ]
             },
-            "description": "An individual employer after **DigiLocker result** said `passed`: no `aadhaar_number`, just the PAN. `legal_name` is the full name as on the PAN. It, the PAN name and the Aadhaar name must agree for instant approval.\n\nThe saved examples were recorded against a test registry. The numbers in the bodies are placeholders, so the real registry answers `422 \"not found\"` to them: use real numbers to see a check pass."
+            "description": "An individual employer (hiring for their own home) after **DigiLocker result** said `passed`: no `aadhaar_number`, and a **residence proof** instead of a PAN (since 2026-11-20): `address_proof_type` + `address_proof_doc`. `legal_name` is the full name as on Aadhaar; it is compared with the Aadhaar name. A person always checks the residence proof, so the answer is `kyc.status: \"pending\"`.\n\nThe saved example was recorded from the server's own test run (DigiLocker faked)."
           },
           "response": [
             {
-              "name": "201 · verified on the spot",
+              "name": "201 · waiting for review",
               "originalRequest": {
                 "method": "POST",
                 "header": [
@@ -2967,7 +2975,8 @@
                     {
                       "key": "legal_name",
                       "value": "Ramesh Kumar",
-                      "type": "text"
+                      "type": "text",
+                      "description": "Full name as on Aadhaar"
                     },
                     {
                       "key": "registered_address",
@@ -2975,9 +2984,16 @@
                       "type": "text"
                     },
                     {
-                      "key": "pan_number",
-                      "value": "ABCDE1234F",
-                      "type": "text"
+                      "key": "address_proof_type",
+                      "value": "electricity_bill",
+                      "type": "text",
+                      "description": "A key from reference verification.documents[address_proof].proof_types"
+                    },
+                    {
+                      "key": "address_proof_doc",
+                      "type": "file",
+                      "src": [],
+                      "description": "Photo / PDF of the residence proof (jpg, png, pdf, max 5 MB)"
                     }
                   ]
                 },
@@ -3004,7 +3020,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"message\": \"Your business is verified. You can post jobs now.\",\n  \"business\": {\n    \"business_type\": \"individual\",\n    \"legal_name\": \"Ramesh Kumar\",\n    \"registered_address\": \"Plot 12, Sanganer, Jaipur 302029\",\n    \"company_name\": \"Ramesh Kumar\"\n  },\n  \"gstin\": null,\n  \"required_documents\": [\n    \"aadhaar\",\n    \"pan\"\n  ],\n  \"kyc\": {\n    \"status\": \"verified\",\n    \"status_label\": \"Verified\",\n    \"masked_pan\": \"ABXXXXXF\",\n    \"masked_aadhaar\": \"XXXX XXXX 4321\",\n    \"business_type\": \"individual\",\n    \"documents\": [\n      {\n        \"type\": \"aadhaar\",\n        \"label\": \"Aadhaar card\",\n        \"missing\": false,\n        \"number\": \"XXXX XXXX 4321\",\n        \"has_file\": false,\n        \"alternate\": null,\n        \"check\": {\n          \"status\": \"passed\",\n          \"via\": \"digilocker\",\n          \"verified\": true,\n          \"name_matches\": true,\n          \"message\": null,\n          \"checked_at\": \"2026-10-12T04:27:52+00:00\"\n        }\n      },\n      {\n        \"type\": \"pan\",\n        \"label\": \"PAN card\",\n        \"missing\": false,\n        \"number\": \"ABXXXXXF\",\n        \"has_file\": false,\n        \"alternate\": null,\n        \"check\": {\n          \"status\": \"passed\",\n          \"via\": \"registry\",\n          \"verified\": true,\n          \"name_matches\": true,\n          \"message\": null,\n          \"checked_at\": \"2026-10-12T04:27:52+00:00\"\n        }\n      }\n    ],\n    \"has_missing_documents\": false,\n    \"auto_verified\": true,\n    \"remarks\": null,\n    \"reviewed_at\": \"2026-10-12T04:27:52+00:00\",\n    \"submitted_at\": \"2026-10-12T04:27:52+00:00\"\n  },\n  \"verification\": {\n    \"required\": true,\n    \"status\": \"verified\",\n    \"can_post_jobs\": true,\n    \"message\": null\n  },\n  \"digilocker\": {\n    \"available\": true,\n    \"verified\": true,\n    \"name\": \"RAMESH KUMAR\",\n    \"masked_aadhaar\": \"XXXX XXXX 4321\",\n    \"verified_at\": \"2026-10-12T04:27:52+00:00\"\n  },\n  \"auto_verification_enabled\": true\n}"
+              "body": "{\n  \"message\": \"Business verification submitted for review.\",\n  \"business\": {\n    \"business_type\": \"individual\",\n    \"legal_name\": \"Ramesh Kumar\",\n    \"registered_address\": \"Plot 12, Sanganer, Jaipur 302029\",\n    \"company_name\": null\n  },\n  \"gstin\": null,\n  \"required_documents\": [\n    \"aadhaar\",\n    \"address_proof\"\n  ],\n  \"kyc\": {\n    \"status\": \"pending\",\n    \"status_label\": \"Pending review\",\n    \"masked_pan\": null,\n    \"masked_aadhaar\": \"XXXX XXXX 4321\",\n    \"business_type\": \"individual\",\n    \"documents\": [\n      {\n        \"type\": \"aadhaar\",\n        \"label\": \"Aadhaar card\",\n        \"missing\": false,\n        \"number\": \"XXXX XXXX 4321\",\n        \"has_file\": false,\n        \"alternate\": null,\n        \"check\": {\n          \"status\": \"passed\",\n          \"via\": \"digilocker\",\n          \"verified\": true,\n          \"name_matches\": true,\n          \"message\": null,\n          \"checked_at\": \"2026-11-20T04:12:15+00:00\"\n        }\n      },\n      {\n        \"type\": \"address_proof\",\n        \"label\": \"Residence proof\",\n        \"missing\": false,\n        \"number\": null,\n        \"proof_type\": \"electricity_bill\",\n        \"proof_type_label\": \"Electricity bill\",\n        \"has_file\": true,\n        \"alternate\": null,\n        \"check\": null\n      }\n    ],\n    \"has_missing_documents\": false,\n    \"auto_verified\": false,\n    \"remarks\": null,\n    \"reviewed_at\": null,\n    \"submitted_at\": \"2026-11-20T04:12:15+00:00\"\n  },\n  \"verification\": {\n    \"required\": false,\n    \"status\": \"pending\",\n    \"can_post_jobs\": true,\n    \"message\": null\n  },\n  \"digilocker\": {\n    \"available\": true,\n    \"verified\": true,\n    \"name\": \"RAMESH KUMAR\",\n    \"masked_aadhaar\": \"XXXX XXXX 4321\",\n    \"verified_at\": \"2026-11-20T04:12:15+00:00\"\n  },\n  \"auto_verification_enabled\": true\n}"
             }
           ]
         }

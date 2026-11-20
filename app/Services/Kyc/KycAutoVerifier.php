@@ -501,7 +501,9 @@ class KycAutoVerifier
         }
 
         return match ($businessType) {
-            'individual' => [['aadhaar', 'pan'], ['pan', 'legal_name']],
+            // Aadhaar and a residence proof, which only a person can check:
+            // the Aadhaar's name against the name given.
+            'individual' => [['aadhaar', 'legal_name']],
             'proprietorship' => [['aadhaar', 'pan'], ['gst', 'legal_name']],
             default => [['pan', 'legal_name'], ['gst', 'legal_name']],
         };
@@ -579,6 +581,7 @@ class KycAutoVerifier
         $dropped = array_filter([
             $kyc->pan_doc_path,
             $kyc->gst_doc_path,
+            $kyc->address_proof_doc_path,
             ...array_column($kyc->missing_documents ?? [], 'doc_path'),
         ]);
 
@@ -588,6 +591,8 @@ class KycAutoVerifier
         $kyc->pan_number = null;
         $kyc->pan_doc_path = null;
         $kyc->gst_doc_path = null;
+        $kyc->address_proof_type = null;
+        $kyc->address_proof_doc_path = null;
         $kyc->business_type = null;
         $kyc->missing_documents = null;
         $kyc->has_missing_documents = false;

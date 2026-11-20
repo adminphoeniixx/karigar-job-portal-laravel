@@ -7,7 +7,7 @@ import PageHeader from '@/components/PageHeader.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-type DocKey = 'aadhaar' | 'pan' | 'gst';
+type DocKey = 'aadhaar' | 'pan' | 'gst' | 'address_proof';
 
 interface DocCheck {
     status: 'passed' | 'invalid' | 'error';
@@ -25,6 +25,9 @@ interface DocSummary {
     has_file: boolean;
     alternate: { type: string; label: string; number: string | null; has_file: boolean; reason: string | null } | null;
     check: DocCheck | null;
+    // A residence proof: which kind was sent.
+    proof_type?: string | null;
+    proof_type_label?: string | null;
 }
 
 interface Kyc {
@@ -38,9 +41,11 @@ interface Kyc {
 interface DocSpec {
     key: DocKey;
     label: string;
-    number_field: string;
+    // Null for the residence proof, which is a kind of proof and its file.
+    number_field: string | null;
     hint: string;
     alternates: { key: string; label: string }[];
+    proof_types: { key: string; label: string }[] | null;
 }
 
 const props = defineProps<{
@@ -72,6 +77,8 @@ const form = useForm<Record<string, string | boolean | File | null>>({
     aadhaar_number: '',
     pan_number: '',
     gstin: '',
+    address_proof_type: props.kyc?.documents.find((d) => d.type === 'address_proof')?.proof_type ?? '',
+    address_proof_doc: null,
     ...Object.fromEntries(
         (['aadhaar', 'pan', 'gst'] as DocKey[]).flatMap((d) => {
             const previous = props.kyc?.documents.find((x) => x.type === d);
@@ -116,6 +123,9 @@ const hasStoredFile = (doc: DocKey, alt: boolean) => {
 };
 
 const err = (field: string) => (form.errors as Record<string, string | undefined>)[field];
+
+// Every document but the residence proof has a number field.
+const numberField = (spec: DocSpec) => spec.number_field ?? '';
 
 // DigiLocker: the server answers with a redirect to DigiLocker's sign-in.
 const openingDigilocker = ref(false);
@@ -192,6 +202,7 @@ const submit = () =>
                     <template v-if="d.missing && d.alternate">
                         not available — sent {{ d.alternate.label }}<span v-if="d.alternate.number" class="font-mono"> ({{ d.alternate.number }})</span>
                     </template>
+                    <template v-else-if="d.type === 'address_proof'">{{ d.proof_type_label ?? '—' }}</template>
                     <span v-else class="font-mono">{{ d.number ?? '—' }}</span>
                     <span
                         v-if="checkLine(d)"
@@ -265,7 +276,7 @@ const submit = () =>
                         <InputError :message="err('business_type')" />
                     </div>
                     <div class="grid gap-2">
-                        <Label for="legal_name">{{ form.business_type === 'individual' ? 'Full name (as on PAN)' : 'Legal business name' }}</Label>
+                        <Label for="legal_name">{{ form.business_type === 'individual' ? 'Full name (as on Aadhaar)' : 'Legal business name' }}</Label>
                         <Input id="legal_name" v-model="form.legal_name as string" />
                         <InputError :message="err('legal_name')" />
                     </div>
@@ -279,6 +290,32 @@ const submit = () =>
 
             <!-- One card per document -->
             <section v-for="spec in specs" :key="spec.key" class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
+                <!-- Residence proof: pick which proof, then its photo. No number, nothing in its place. -->
+                <template v-if="spec.key === 'address_proof'">
+                    <h2 class="mb-1 text-sm font-semibold">{{ spec.label }}</h2>
+                    <p class="mb-4 text-xs text-muted-foreground">{{ spec.hint }}</p>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="grid gap-2">
+                            <Label for="address_proof_type">Proof you are sending</Label>
+                            <select id="address_proof_type" v-model="form.address_proof_type" class="h-10 rounded-md border bg-background px-3 text-sm">
+                                <option value="" disabled>Select…</option>
+                                <option v-for="p in spec.proof_types ?? []" :key="p.key" :value="p.key">{{ p.label }}</option>
+                            </select>
+                            <InputError :message="err('address_proof_type')" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label>Photo / PDF</Label>
+                            <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed bg-muted/30 px-4 py-2.5 text-xs transition hover:border-orange-500/50">
+                                <Upload class="size-4 text-orange-500" />
+                                <span class="truncate">{{ fileName('address_proof_doc') ?? (hasStoredFile('address_proof', false) ? 'On file — upload to replace' : 'Upload image / PDF') }}</span>
+                                <input type="file" accept=".jpg,.jpeg,.png,.pdf" class="hidden" @change="onFile('address_proof_doc', $event)" />
+                            </label>
+                            <InputError :message="err('address_proof_doc')" />
+                        </div>
+                    </div>
+                </template>
+
+                <template v-else>
                 <div class="mb-4 flex items-center justify-between gap-3">
                     <h2 class="text-sm font-semibold">{{ spec.label }}</h2>
                     <label class="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
@@ -313,9 +350,9 @@ const submit = () =>
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
-                        <Label :for="spec.number_field">Number</Label>
-                        <Input :id="spec.number_field" v-model="form[spec.number_field] as string" :placeholder="spec.hint" class="uppercase" />
-                        <InputError :message="err(spec.number_field)" />
+                        <Label :for="numberField(spec)">Number</Label>
+                        <Input :id="numberField(spec)" v-model="form[numberField(spec)] as string" :placeholder="spec.hint" class="uppercase" />
+                        <InputError :message="err(numberField(spec))" />
                     </div>
                     <div class="grid gap-2">
                         <Label>Photo / PDF <span v-if="!isEmployer" class="font-normal text-muted-foreground">(optional)</span></Label>
@@ -359,6 +396,7 @@ const submit = () =>
                         <InputError :message="err(`${spec.key}_alt_doc`)" />
                     </div>
                 </div>
+                </template>
             </section>
 
             <div class="lg:col-span-2">

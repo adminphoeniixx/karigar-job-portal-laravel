@@ -2,11 +2,13 @@
 import { Head, useForm } from '@inertiajs/vue3';
 import { Building2, ImagePlus, MapPin } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import CitySelect from '@/components/CitySelect.vue';
 import InputError from '@/components/InputError.vue';
 import JobMap from '@/components/JobMap.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useMapPin } from '@/composables/useMapPin';
 import { citiesFor, indianStates } from '@/data/indianLocations';
 
 interface EmployerProfile {
@@ -75,40 +77,22 @@ watch(() => form.state, () => {
 });
 
 // ── Map (replaces manual lat/long inputs) ───────────────────────────
-const mapLat = ref<number | null>(form.latitude ? Number(form.latitude) : null);
-const mapLng = ref<number | null>(form.longitude ? Number(form.longitude) : null);
-const locating = ref(false);
-
-const setPoint = (lat: number, lng: number) => {
-    mapLat.value = lat;
-    mapLng.value = lng;
-    form.latitude = String(lat);
-    form.longitude = String(lng);
-};
-
-// Geocode the typed address (best-effort) so the pin lands nearby;
-// the user can always drag it to the exact spot.
-let geoTimer: ReturnType<typeof setTimeout> | undefined;
-watch([() => form.address, () => form.city, () => form.state], ([address, city, state]) => {
-    if (!city && !state && !address) return;
-    clearTimeout(geoTimer);
-    geoTimer = setTimeout(async () => {
-        locating.value = true;
-        try {
-            const q = new URLSearchParams({
-                format: 'json',
-                limit: '1',
-                q: [address, city, state, 'India'].filter(Boolean).join(', '),
-            });
-            const res = await fetch(`https://nominatim.openstreetmap.org/search?${q}`, { headers: { Accept: 'application/json' } });
-            const hits = await res.json();
-            if (hits[0]) setPoint(Number(hits[0].lat), Number(hits[0].lon));
-        } catch {
-            // best-effort only
-        } finally {
-            locating.value = false;
-        }
-    }, 800);
+// The pin follows the city, then the address once it is found; the
+// employer can always drag it to the exact spot.
+const {
+    lat: mapLat,
+    lng: mapLng,
+    locating,
+    moveByHand,
+} = useMapPin({
+    lat: form.latitude ? Number(form.latitude) : null,
+    lng: form.longitude ? Number(form.longitude) : null,
+    place: () => ({ city: form.city, state: form.state }),
+    address: () => form.address,
+    onChange: (lat, lng) => {
+        form.latitude = String(lat);
+        form.longitude = String(lng);
+    },
 });
 
 // File uploads don't survive a real PATCH, so spoof it over POST.
@@ -202,15 +186,13 @@ const submit = () =>
                         </div>
                         <div class="grid gap-2">
                             <Label for="city">{{ $t('jobs.filters.city') }}</Label>
-                            <select
+                            <CitySelect
                                 id="city"
                                 v-model="form.city"
+                                :cities="cities"
                                 :disabled="!form.state"
-                                class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/20 disabled:opacity-50"
-                            >
-                                <option value="">{{ form.state ? $t('jobForm.selectCity') : $t('jobForm.selectStateFirst') }}</option>
-                                <option v-for="c in cities" :key="c" :value="c">{{ c }}</option>
-                            </select>
+                                :placeholder="form.state ? $t('jobForm.selectCity') : $t('jobForm.selectStateFirst')"
+                            />
                             <InputError :message="form.errors.city" />
                         </div>
                     </div>
@@ -220,7 +202,7 @@ const submit = () =>
                         <p class="text-xs text-muted-foreground">
                             {{ locating ? $t('jobForm.locating') : $t('profile.addressMapHint') }}
                         </p>
-                        <JobMap :lat="mapLat" :lng="mapLng" editable height="280px" @move="setPoint" />
+                        <JobMap :lat="mapLat" :lng="mapLng" editable height="280px" @move="moveByHand" />
                         <InputError :message="form.errors.latitude || form.errors.longitude" />
                     </div>
                 </section>
