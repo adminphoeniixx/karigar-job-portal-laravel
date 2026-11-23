@@ -183,6 +183,7 @@ it('lets a subscribed employer post, edit and delete a job', function () {
         'state' => 'Maharashtra',
         'vacancies' => 3,
         'status' => 'active',
+        'contact_designation' => 'Owner',
     ])->assertRedirect(route('jobs.index'));
 
     $job = JobListing::firstWhere('title', 'Carpenter for furniture');
@@ -199,6 +200,7 @@ it('lets a subscribed employer post, edit and delete a job', function () {
         'description' => 'Build a wardrobe and a table',
         'vacancies' => 5,
         'status' => 'active',
+        'contact_designation' => 'Owner',
     ])->assertRedirect(route('jobs.index'));
     expect($job->fresh())->description->toBe('Build a wardrobe and a table')->vacancies->toBe(5);
 
@@ -223,7 +225,7 @@ it('enforces the plan job-post limit', function () {
     ]);
 
     $this->actingAs($this->employer)->post('/employer/jobs', [
-        'title' => 'Second', 'description' => 'y', 'vacancies' => 1, 'status' => 'active',
+        'title' => 'Second', 'description' => 'y', 'vacancies' => 1, 'status' => 'active', 'contact_designation' => 'Owner',
     ])->assertSessionHas('toast');
 
     expect($this->employer->jobListings()->count())->toBe(1);

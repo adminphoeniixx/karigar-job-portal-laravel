@@ -5,52 +5,31 @@ namespace App\Support;
 use Illuminate\Support\Carbon;
 
 /**
- * Labels for the job details added on 2026-11-19 (job type, education,
- * English, reach, fee purpose, documents, days, urgency), and the value +
- * label lists the job form and the employer app build their choices from.
+ * Labels for the job details (English, reach, fee purpose, documents, days,
+ * urgency), and the value + label lists the job form and the employer app
+ * build their choices from. Job type and minimum education left the job post
+ * on 2026-11-22.
  */
 final class JobDetailLabels
 {
-    public static function jobType(?string $type): ?string
+    /** Basic / Good / Fluent; the old "none" reads as Basic. */
+    public static function english(?string $level): ?string
     {
-        return match ($type) {
-            'full_time' => __('Full time'),
-            'part_time' => __('Part time'),
+        return match ($level) {
+            'basic', 'none' => __('Basic'),
+            'good' => __('Good'),
+            'fluent' => __('Fluent'),
             default => null,
         };
     }
 
     /**
-     * The lowest education a job takes, "or above".
+     * "Karigars within 15 km", "Karigars from anywhere in Jaipur".
      */
-    public static function education(?string $level): ?string
-    {
-        return match ($level) {
-            'Below 10th' => __('Below 10th pass is fine'),
-            '10th Pass' => __('10th pass or above'),
-            '12th Pass' => __('12th pass or above'),
-            'ITI / Diploma' => __('ITI / Diploma or above'),
-            'Graduate' => __('Graduate or above'),
-            'Post Graduate' => __('Post graduate'),
-            default => null,
-        };
-    }
-
-    public static function english(?string $level): ?string
-    {
-        return match ($level) {
-            'none' => __('No English needed'),
-            'basic' => __('Thoda English'),
-            'good' => __('Good English'),
-            'fluent' => __('Fluent English'),
-            default => null,
-        };
-    }
-
-    public static function reach(?string $reach, ?string $city = null): ?string
+    public static function reach(?string $reach, ?int $km = null, ?string $city = null): ?string
     {
         return match ($reach) {
-            'nearby' => __('Karigars within :km km', ['km' => ReferenceData::NEARBY_KM]),
+            'nearby' => __('Karigars within :km km', ['km' => $km ?? ReferenceData::NEARBY_KM]),
             'city' => filled($city) ? __('Karigars from anywhere in :city', ['city' => $city]) : __('Karigars from anywhere in the city'),
             default => null,
         };
@@ -70,6 +49,10 @@ final class JobDetailLabels
         };
     }
 
+    /**
+     * What a karigar must have: the usual ones by key, anything the employer
+     * added in their own words as written.
+     */
     public static function asset(string $asset): string
     {
         return match ($asset) {
@@ -84,6 +67,36 @@ final class JobDetailLabels
             default => $asset,
         };
     }
+
+    /**
+     * A "must have" item as stored: one of the usual ones by its key, even
+     * when sent as its English label ("Aadhaar card" → aadhaar), anything
+     * else as written.
+     */
+    public static function assetValue(string $item): string
+    {
+        $item = trim(preg_replace('/\s+/u', ' ', $item));
+
+        foreach (ReferenceData::JOB_ASSETS as $key) {
+            if (strcasecmp($item, $key) === 0 || strcasecmp($item, self::ASSET_NAMES[$key]) === 0) {
+                return $key;
+            }
+        }
+
+        return $item;
+    }
+
+    /** The usual "must have" items' English names, to recognise one sent as its name. */
+    private const ASSET_NAMES = [
+        'aadhaar' => 'Aadhaar card',
+        'pan' => 'PAN card',
+        'bank_account' => 'Bank account',
+        'smartphone' => 'Smartphone',
+        'bike' => 'Bike',
+        'driving_licence' => 'Driving licence',
+        'own_tools' => 'Own tools',
+        'certificate' => 'ITI / training certificate',
+    ];
 
     public static function urgency(?string $urgency): ?string
     {
@@ -177,10 +190,11 @@ final class JobDetailLabels
         $list = fn (array $values, callable $label) => array_map(fn ($v) => ['value' => $v, 'label' => (string) $label($v)], $values);
 
         return [
-            'job_types' => $list(ReferenceData::JOB_TYPES, self::jobType(...)),
-            'education_levels' => $list(ReferenceData::EDUCATION_LEVELS, self::education(...)),
             'english_levels' => $list(ReferenceData::ENGLISH_LEVELS, self::english(...)),
-            'reach' => $list(ReferenceData::JOB_REACH, fn ($v) => self::reach($v)),
+            'reach' => [
+                ['value' => 'nearby', 'label' => (string) __('Nearby')],
+                ['value' => 'city', 'label' => (string) __('From a city')],
+            ],
             'worker_fee_purposes' => $list(ReferenceData::WORKER_FEE_PURPOSES, self::feePurpose(...)),
             'assets' => $list(ReferenceData::JOB_ASSETS, self::asset(...)),
             'weekdays' => $list(ReferenceData::WEEKDAYS, self::weekday(...)),

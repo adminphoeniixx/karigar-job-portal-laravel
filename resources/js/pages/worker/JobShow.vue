@@ -2,12 +2,13 @@
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ArrowLeft, ArrowRight, BadgeCheck, Bookmark, Briefcase, Check, Clock, Gift, Handshake, House, IndianRupee, MapPin, Phone, Sun, Users, Video, Wallet } from '@lucide/vue';
 import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import ApplicationTracker from '@/components/ApplicationTracker.vue';
 import JobMap from '@/components/JobMap.vue';
 import JobRequirements, { type JobRequirementFields } from '@/components/JobRequirements.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ResumeUpload, { type Resume } from '@/components/ResumeUpload.vue';
-import { feePurposeKey, jobTypeKey } from '@/lib/jobDetails';
+import { feePurposeKey } from '@/lib/jobDetails';
 import { rupees, wageText } from '@/lib/utils';
 
 interface TrackStep { key: string; state: 'done' | 'current' | 'upcoming' | 'rejected' | 'skipped'; at: string | null; result: string | null }
@@ -125,7 +126,15 @@ const experienceRange = (() => {
 const freshersWelcome = props.job.experience_min === 0 && props.job.experience_max == null;
 
 // Who picks up when a karigar calls.
+const { t } = useI18n();
+
 const contactPerson = [props.job.contact_name, props.job.contact_designation].filter(Boolean).join(', ');
+
+// "Bonus up to ₹2,000 a month · Per-piece rate", under the pay.
+const bonus =
+    props.job.incentive_max && Number(props.job.incentive_max) > 0
+        ? [t('jobDetail.bonusLine', { amount: `₹${rupees(props.job.incentive_max)}` }), props.job.incentive_type].filter(Boolean).join(' · ')
+        : null;
 
 
 const fmtDate = (iso: string | null): string =>
@@ -159,7 +168,6 @@ const fmtDate = (iso: string | null): string =>
                     <div class="flex flex-wrap items-center gap-2">
                         <span v-if="job.hiring_urgency === 'immediate'" class="rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white">{{ $t('jobDetail.urgency.immediate') }}</span>
                         <span v-if="job.category" class="rounded-full bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-600 dark:text-orange-300">{{ job.category }}</span>
-                        <span v-if="job.job_type === 'part_time'" class="rounded-full bg-violet-500/10 px-3 py-1 text-xs font-semibold text-violet-700 dark:text-violet-300">{{ $t(jobTypeKey('part_time')) }}</span>
                         <span class="inline-flex items-center gap-1 text-sm text-muted-foreground"><MapPin class="size-4" /> {{ [job.city, job.state].filter(Boolean).join(', ') || 'Location N/A' }}</span>
                         <span class="inline-flex items-center gap-1 text-sm text-muted-foreground"><Clock class="size-4" /> {{ $t('jobs.posted') }} {{ fmtDate(job.created_at) }}</span>
                         <span class="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-3 py-1 text-xs font-semibold text-violet-700 dark:text-violet-300"><House class="size-3.5" /> {{ $t(workModeLabel[job.work_mode ?? 'on_site']) }}</span>
@@ -175,7 +183,12 @@ const fmtDate = (iso: string | null): string =>
                     <div class="mt-5 grid gap-3 sm:grid-cols-2">
                         <div class="flex items-center gap-3 rounded-xl border p-4">
                             <span class="flex size-10 items-center justify-center rounded-xl bg-orange-500/10 text-orange-600 dark:text-orange-300"><IndianRupee class="size-5" /></span>
-                            <div><div class="text-xs text-muted-foreground">{{ $t('jobs.wage') }}</div><div class="font-semibold">{{ wage }}</div></div>
+                            <div>
+                                <div class="text-xs text-muted-foreground">{{ $t('jobs.wage') }}</div>
+                                <div class="font-semibold">{{ wage }}</div>
+                                <!-- The bonus sits with the pay (2026-11-22) -->
+                                <div v-if="bonus" class="mt-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">+ {{ bonus }}</div>
+                            </div>
                         </div>
                         <div class="flex items-center gap-3 rounded-xl border p-4">
                             <span class="flex size-10 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-300"><Users class="size-5" /></span>
@@ -194,8 +207,8 @@ const fmtDate = (iso: string | null): string =>
                         </div>
                     </div>
 
-                    <!-- Job type, education, English, age, interview hours… (2026-11-19) -->
-                    <div v-if="job.job_type || job.education || job.english || job.interview_start || job.other_requirements || job.work_days?.length" class="mt-5 border-t pt-5">
+                    <!-- English, age, who it is open to, interview hours… -->
+                    <div v-if="job.english || job.interview_start || job.other_requirements || job.work_days?.length || job.reach || job.languages?.length || job.assets?.length" class="mt-5 border-t pt-5">
                         <h2 class="mb-3 text-sm font-semibold text-orange-600 dark:text-orange-300">{{ $t('jobDetail.sectionTitle') }}</h2>
                         <JobRequirements :job="job" />
                     </div>

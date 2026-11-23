@@ -219,32 +219,43 @@ class ReferenceData
     public const JOB_INTERVIEW_MODES = ['on_site', 'remote', 'both'];
 
     /**
-     * Full-time or part-time work.
+     * How much English a job needs: Basic, Good or Fluent (2026-11-22; the
+     * old "none" is taken as basic).
      *
      * @var list<string>
      */
-    public const JOB_TYPES = ['full_time', 'part_time'];
+    public const ENGLISH_LEVELS = ['basic', 'good', 'fluent'];
 
     /**
-     * How much English a job needs: none, a little ("thoda"), good, fluent.
-     *
-     * @var list<string>
-     */
-    public const ENGLISH_LEVELS = ['none', 'basic', 'good', 'fluent'];
-
-    /**
-     * Where the karigars a job wants live: near the job (NEARBY_KM) or
-     * anywhere in its city.
+     * Where the karigars a job wants live: within a range of the job's pin
+     * (`reach_km`), or in a city the employer picks (`reach_city`).
      *
      * @var list<string>
      */
     public const JOB_REACH = ['nearby', 'city'];
 
-    /** "Nearby" reach, in km from the job's map pin. */
+    /** "Nearby" reach when the job gives no range, in km from the job's map pin. */
     public const NEARBY_KM = 10;
 
-    /** How far "anywhere in the city" goes from the pin, for karigars whose city is spelt differently. */
+    /** The range a nearby job may give, in km. */
+    public const REACH_KM_MIN = 1;
+
+    public const REACH_KM_MAX = 50;
+
+    /**
+     * The ranges offered as one-tap chips under the slider.
+     *
+     * @var list<int>
+     */
+    public const REACH_KM_QUICK = [5, 10, 20, 30];
+
+    /** How far a city job reaches from its pin when the city is its own, for karigars whose city is spelt differently. */
     public const CITY_KM = 30;
+
+    /** Most languages, and most "must have" items, a job may list (the usual ones plus the employer's own). */
+    public const MAX_JOB_LANGUAGES = 15;
+
+    public const MAX_JOB_ASSETS = 15;
 
     /**
      * What a fee the karigar pays is for.

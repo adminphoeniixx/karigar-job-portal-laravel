@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// "Karigars matching this job" on the review step, as WorkIndia shows
-// "Candidates matching your job post" before posting: a count and the top
-// five, from GET /employer/jobs/matching-karigars. No phone numbers: the
+// "Karigars ready for this job" on the preview step: a count and the top
+// five, from GET /employer/jobs/matching-karigars, for where the job gets
+// its karigars from (a range around it, or a city). No phone numbers: the
 // Worker Database is where an employer unlocks those.
 import { BadgeCheck, MapPin, Users } from '@lucide/vue';
 import { ref, watch } from 'vue';
@@ -13,8 +13,10 @@ export interface MatchParams {
     longitude: string | number;
     city: string;
     reach: string;
+    reach_km: string | number;
+    reach_city: string;
+    reach_state: string;
     gender: string;
-    education: string;
     experience_level: string;
     experience_min: string | number;
 }
@@ -37,7 +39,8 @@ const props = defineProps<{ params: MatchParams }>();
 
 const loading = ref(false);
 const failed = ref(false);
-const result = ref<{ count: number; radius_km: number; karigars: Karigar[] } | null>(null);
+// radius_km: km around the job (none for a city job); reach_city: the city picked.
+const result = ref<{ count: number; radius_km: number | null; reach_city?: string | null; karigars: Karigar[] } | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined;
 let seq = 0;
 
@@ -89,7 +92,9 @@ const initials = (name: string) =>
             <div class="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1" :class="loading ? 'opacity-60' : ''">
                 <span class="text-4xl font-bold tracking-tight text-orange-600 dark:text-orange-400">{{ result.count }}</span>
                 <span class="text-sm font-medium">{{ $t('jobForm.matchingCount', { count: result.count }, result.count) }}</span>
-                <span class="text-xs text-muted-foreground">{{ $t('jobForm.matchingWithin', { km: result.radius_km }) }}</span>
+                <span class="text-xs text-muted-foreground">
+                    {{ result.reach_city ? $t('jobForm.matchingInCity', { city: result.reach_city }) : $t('jobForm.matchingWithin', { km: result.radius_km }) }}
+                </span>
             </div>
 
             <p v-if="result.count === 0" class="mt-3 text-sm text-muted-foreground">{{ $t('jobForm.matchingNone') }}</p>

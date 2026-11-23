@@ -77,7 +77,7 @@ it('lets a manager see and post jobs on the owner account', function () {
     // Posts a job that lands on the owner's account (owner's subscription applies)
     $this->actingAs($manager)->post('/employer/jobs', [
         'title' => 'Electrician wanted', 'description' => 'Wiring', 'vacancies' => 1,
-        'status' => 'active', 'contact_mode' => 'apply',
+        'status' => 'active', 'contact_mode' => 'apply', 'contact_designation' => 'Manager',
     ])->assertRedirect('/employer/jobs');
 
     expect($this->owner->jobListings()->count())->toBe(2)
@@ -98,10 +98,10 @@ it('lets a recruiter view applicants and shortlist but not post jobs', function 
 
     // But cannot post or edit jobs
     $this->actingAs($recruiter)->post('/employer/jobs', [
-        'title' => 'X', 'description' => 'Y', 'vacancies' => 1, 'status' => 'active', 'contact_mode' => 'apply',
+        'title' => 'X', 'description' => 'Y', 'vacancies' => 1, 'status' => 'active', 'contact_mode' => 'apply', 'contact_designation' => 'HR',
     ])->assertForbidden();
     $this->actingAs($recruiter)->patch("/employer/jobs/{$this->job->id}", [
-        'title' => 'Hacked', 'description' => 'Y', 'vacancies' => 1, 'status' => 'active', 'contact_mode' => 'apply',
+        'title' => 'Hacked', 'description' => 'Y', 'vacancies' => 1, 'status' => 'active', 'contact_mode' => 'apply', 'contact_designation' => 'HR',
     ])->assertForbidden();
 });
 

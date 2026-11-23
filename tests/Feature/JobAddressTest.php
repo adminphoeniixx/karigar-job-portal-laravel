@@ -41,6 +41,7 @@ function postJob(array $overrides = []): array
     return array_merge([
         'title' => 'Electrician for a showroom',
         'description' => 'Wiring and fittings for a new showroom floor.',
+        'contact_designation' => 'Owner',
         'category' => 'Electrician',
         'city' => 'Kanpur',
         'state' => 'Uttar Pradesh',

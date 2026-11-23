@@ -90,6 +90,8 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
     Route::prefix('reference')->group(function () {
         Route::get('/', [ReferenceController::class, 'index'])->name('api.reference');
         Route::get('cities', [ReferenceController::class, 'cities'])->name('api.reference.cities');
+        // Any state's cities matching ?q= ("Get karigars from → From a city").
+        Route::get('cities/search', [ReferenceController::class, 'citySearch'])->name('api.reference.cities.search');
         Route::get('job-categories', [ReferenceController::class, 'jobCategories'])->name('api.reference.categories');
     });
 

@@ -111,12 +111,12 @@ class AiMatcher
         // The requirements the employer set, only those it did.
         $asks = array_filter([
             'Experience' => $job->experienceLabel(),
-            'Education' => $labels['education_label'],
             'English' => $labels['english_label'],
             'Gender' => $job->genderLabel(),
             'Age' => $labels['age_label'],
             'Languages' => filled($job->languages) ? implode(', ', $job->languages) : null,
             'Must have' => $labels['asset_labels'] !== [] ? implode(', ', $labels['asset_labels']) : null,
+            'Karigars from' => $labels['reach_label'],
             'Other cities' => $job->relocation_allowed ? 'karigars ready to relocate may apply' : null,
             'Other requirements' => $job->other_requirements,
         ]);

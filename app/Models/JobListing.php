@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\JobStatus;
 use App\Support\JobDetailLabels;
+use App\Support\ReferenceData;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -70,7 +71,7 @@ class JobListing extends Model
         'requires_worker_fee', 'worker_fee_amount', 'worker_fee_purpose',
         // The WorkIndia-style details (2026-11-19).
         'job_type', 'education', 'english', 'age_min', 'age_max', 'languages', 'assets',
-        'reach', 'relocation_allowed', 'incentive_max', 'incentive_type', 'work_days',
+        'reach', 'reach_km', 'reach_city', 'reach_state', 'relocation_allowed', 'incentive_max', 'incentive_type', 'work_days',
         'interview_days', 'interview_start', 'interview_end', 'interview_address',
         'hiring_urgency', 'other_requirements',
         'ai_shortlist_enabled', 'ai_call_enabled',
@@ -95,6 +96,7 @@ class JobListing extends Model
             'work_days' => 'array',
             'interview_days' => 'array',
             'relocation_allowed' => 'boolean',
+            'reach_km' => 'integer',
             'age_min' => 'integer',
             'age_max' => 'integer',
             'incentive_max' => 'decimal:2',
@@ -281,6 +283,24 @@ class JobListing extends Model
     }
 
     /**
+     * How far a nearby job reaches from its pin, in km: the range the
+     * employer gave, else the old fixed 10 km. Null for any other reach.
+     */
+    public function reachKm(): ?int
+    {
+        return $this->reach === 'nearby' ? ($this->reach_km ?? ReferenceData::NEARBY_KM) : null;
+    }
+
+    /**
+     * The city a city job's karigars must live in: the one the employer
+     * picked, else (a job from before 2026-11-22) the job's own city.
+     */
+    public function reachCity(): ?string
+    {
+        return $this->reach === 'city' ? ($this->reach_city ?? $this->city) : null;
+    }
+
+    /**
      * The new details' labels in one place, for the resources and the web
      * pages: null for whatever the job does not say.
      *
@@ -289,11 +309,9 @@ class JobListing extends Model
     public function detailLabels(): array
     {
         return [
-            'job_type_label' => JobDetailLabels::jobType($this->job_type),
-            'education_label' => JobDetailLabels::education($this->education),
             'english_label' => JobDetailLabels::english($this->english),
             'age_label' => JobDetailLabels::age($this->age_min, $this->age_max),
-            'reach_label' => JobDetailLabels::reach($this->reach, $this->city),
+            'reach_label' => JobDetailLabels::reach($this->reach, $this->reachKm(), $this->reachCity()),
             'incentive_label' => JobDetailLabels::incentive($this->incentive_max, $this->incentive_type),
             'worker_fee_purpose_label' => $this->requires_worker_fee ? JobDetailLabels::feePurpose($this->worker_fee_purpose) : null,
             'asset_labels' => array_map(JobDetailLabels::asset(...), array_values($this->assets ?? [])),
@@ -313,20 +331,23 @@ class JobListing extends Model
     public function detailFields(): array
     {
         return [
-            // full_time | part_time
-            'job_type' => $this->job_type ?? 'full_time',
             // any | fresher | experienced, read from experience_min / max.
             'experience_level' => $this->experienceLevel(),
-            // The lowest education taken ("or above"), one of education_levels.
-            'education' => $this->education,
-            // none | basic | good | fluent
-            'english' => $this->english,
+            // basic | good | fluent
+            'english' => $this->english === 'none' ? 'basic' : $this->english,
             'age_min' => $this->age_min,
             'age_max' => $this->age_max,
+            // The usual ones and any the employer added in their own words.
             'languages' => array_values($this->languages ?? []),
+            // Keys of the usual items (aadhaar, pan…) and the employer's own items as written.
             'assets' => array_values($this->assets ?? []),
-            // nearby (within 10 km of the pin) | city; null = city.
+            // nearby | city; null = no limit (jobs from before 2026-11-19).
             'reach' => $this->reach,
+            // nearby: how far from the pin, in km.
+            'reach_km' => $this->reachKm(),
+            // city: the city (and state) the karigars must live in.
+            'reach_city' => $this->reachCity(),
+            'reach_state' => $this->reach === 'city' ? ($this->reach_city !== null ? $this->reach_state : $this->state) : null,
             'relocation_allowed' => (bool) $this->relocation_allowed,
             'incentive_max' => $this->incentive_max,
             'incentive_type' => $this->incentive_type,

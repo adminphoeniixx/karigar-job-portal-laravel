@@ -276,6 +276,87 @@
   .aiscore.good{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}
   .aiscore.maybe{background:var(--amber-bg);color:var(--amber-fg);border-color:#fde68a}
   .aiscore.weak{background:#f1f3f5;color:#667085;border-color:var(--line)}
+
+  /* ===== Post a job, 4 steps (2026-11-22) ===== */
+  .pj-steps{display:flex;gap:6px;padding:10px 14px 11px;background:var(--card);border-bottom:1px solid var(--line)}
+  .pj-steps button{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;border:none;background:none;padding:0;font-family:inherit;
+    font-size:10.5px;font-weight:600;line-height:1.25;color:var(--muted2);text-align:left;cursor:pointer}
+  .pj-steps .bar{display:block;height:4px;border-radius:3px;background:var(--line2)}
+  .pj-steps button.done{color:var(--brand-700)}
+  .pj-steps button.done .bar{background:var(--brand-300)}
+  .pj-steps button.cur{color:var(--fg)}
+  .pj-steps button.cur .bar{background:var(--primary)}
+  .pj-steps button:disabled{cursor:default}
+  .pj-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:15px;margin-bottom:12px}
+  .pj-card h3{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14.5px;font-weight:700}
+  .pj-card h3 svg{stroke:var(--primary)}
+  .pj-card .field:last-child{margin-bottom:0}
+  .lbl{display:block;font-size:13px;font-weight:600;margin-bottom:7px;color:var(--fg)}
+  .req{color:var(--rose-fg)}
+  .opt{font-weight:500;color:var(--muted2);font-size:12px}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chips>span{cursor:pointer;font-size:13px;padding:7px 12px}
+  .chips.sm>span{font-size:12px;padding:5px 10px}
+  .pop{font-style:normal;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;background:var(--green-bg);color:var(--green-fg);
+    border-radius:8px;padding:1px 6px;margin-left:2px;vertical-align:1px}
+  .choice{display:flex;gap:11px;align-items:flex-start;padding:12px 13px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;cursor:pointer;background:var(--card)}
+  .choice:last-child{margin-bottom:0}
+  .choice.sel{border-color:var(--primary);background:var(--brand-50)}
+  .choice .rd{width:20px;height:20px;border-radius:50%;border:2px solid var(--line);flex:0 0 auto;display:grid;place-items:center;margin-top:1px}
+  .choice.sel .rd{border-color:var(--primary)}
+  .choice.sel .rd::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--primary)}
+  .choice .t{font-weight:600;font-size:14px}
+  .choice .d{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.4}
+  .days{display:flex;gap:5px}
+  .days span{flex:1;text-align:center;padding:9px 0;border-radius:10px;border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;background:var(--card)}
+  .days span.on{background:var(--primary);border-color:var(--primary);color:#fff}
+  .stepper{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .stepper button{width:44px;height:44px;border:none;background:var(--line2);font-size:20px;font-weight:600;cursor:pointer;color:var(--fg);font-family:inherit}
+  .stepper input{width:64px;height:44px;text-align:center;border:none;font-size:16px;font-weight:700;background:var(--card);font-family:inherit;color:var(--fg);outline:none}
+  .stepper input.bad{color:var(--rose-fg)}
+  .money{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--card)}
+  .money:focus-within{border-color:var(--brand-400);box-shadow:0 0 0 3px var(--brand-50)}
+  .money input{flex:1;min-width:0;border:none;outline:none;background:transparent;padding:12px 6px;font-size:15px;font-family:inherit;color:var(--fg)}
+  .money.bad,.select.bad,.textarea.bad{border-color:var(--rose-fg)}
+  .switchrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .sub{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+  .ta-list{position:absolute;left:0;right:0;z-index:30;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:var(--shadow);margin-top:4px;max-height:230px;overflow-y:auto}
+  .ta-list div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 13px;font-size:14px;cursor:pointer;border-bottom:1px solid var(--line2)}
+  .ta-list div:last-child{border-bottom:none}
+  .ta-list div:active{background:var(--brand-50)}
+  .ta-list small{color:var(--muted2);font-size:11.5px;text-align:right}
+  .ta-list .add{color:var(--brand-700);font-weight:600}
+  .ta-list .none{color:var(--muted);cursor:default}
+  .note{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:12px;font-size:12.5px;line-height:1.45}
+  .note svg{margin-top:1px}
+  .note.green{background:var(--green-bg);color:var(--green-fg)}
+  .note.amber{background:var(--amber-bg);color:var(--amber-fg)}
+  .note.rose{background:var(--rose-bg);color:var(--rose-fg)}
+  .linkbtn{border:none;background:none;color:var(--brand-700);font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit;padding:4px 0;display:inline-flex;align-items:center;gap:4px}
+  .xbtn{border:none;background:none;color:var(--muted);cursor:pointer;padding:2px;display:grid;place-items:center}
+  input[type=range].range{width:100%;accent-color:var(--primary);margin:10px 0 4px}
+  .rangeval{font-size:13px;color:var(--muted)}
+  .rangeval span{font-size:20px;font-weight:700;color:var(--fg);letter-spacing:-.3px}
+  .time2{display:flex;gap:10px}
+  .time2>.field{flex:1;min-width:0}
+  .time2>input{flex:1;min-width:0}
+  .pv-title{font-size:21px;font-weight:700;letter-spacing:-.4px;line-height:1.2;margin-bottom:3px}
+  .pv-pay{font-size:17px;font-weight:700;margin-top:10px}
+  .pv-pay span{font-size:12.5px;font-weight:500;color:var(--muted)}
+  .pv-bonus{display:inline-flex;align-items:center;gap:5px;margin-top:6px;font-size:12.5px;font-weight:600;color:var(--green-fg);background:var(--green-bg);padding:4px 10px;border-radius:20px}
+  .pv-dl{display:grid;grid-template-columns:108px 1fr;gap:7px 10px;margin:10px 0 0;font-size:13px}
+  .pv-dl dt{color:var(--muted)}
+  .pv-dl dd{margin:0;font-weight:600;word-break:break-word}
+  .mk{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line2)}
+  .mk:last-of-type{border-bottom:none}
+  .mk .av{width:38px;height:38px;border-radius:50%;background:var(--brand-100);color:var(--brand-700);display:grid;place-items:center;font-weight:700;font-size:13px;flex:0 0 auto}
+  .pj-foot{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px 22px;display:flex;gap:10px;z-index:20}
+  .ai-draft{display:block;width:100%;text-align:left;border:1px dashed var(--line);background:var(--bg);border-radius:12px;padding:11px 12px;font-size:13px;line-height:1.45;
+    color:var(--muted);cursor:pointer;font-family:inherit;margin-top:8px}
+  .ai-draft:active{border-color:var(--brand-300);color:var(--fg)}
+  .seg2{display:inline-flex;background:var(--line2);border-radius:9px;padding:3px;gap:2px}
+  .seg2 button{border:none;background:none;padding:4px 9px;border-radius:7px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;font-family:inherit}
+  .seg2 button.on{background:var(--card);color:var(--brand-700)}
 </style>
 </head>
 <body>
@@ -463,7 +544,7 @@
               <div style="font-weight:700;font-size:16px">Hiring today?</div>
               <div class="tiny" style="opacity:.92;margin-top:2px">Post a job free — reach workers instantly</div>
             </div>
-            <button class="btn" style="background:#fff;color:var(--primary);width:auto;padding:11px 16px" onclick="go('s-postjob')">
+            <button class="btn" style="background:#fff;color:var(--primary);width:auto;padding:11px 16px" onclick="openPostJob()">
               <svg class="ic ic-lg" style="stroke:var(--primary)" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Post Job
             </button>
           </div>
@@ -533,7 +614,7 @@
     <section class="screen tab" id="s-jobs">
       <div class="appbar">
         <h1>My Jobs</h1>
-        <button class="iconbtn" onclick="go('s-postjob')">
+        <button class="iconbtn" onclick="openPostJob()">
           <svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
         </button>
       </div>
@@ -547,87 +628,428 @@
       <div class="scroll pad pb-nav" id="myJobsList"></div>
     </section>
 
-    <!-- ========================= POST JOB ========================= -->
+    <!-- ========================= POST A JOB (4 steps) ========================= -->
+    <!-- 2026-11-22: steps with names of our own (1 Work & pay · 2 Karigar profile ·
+         3 Shift & interview · 4 Preview & publish). No job type (full / part time)
+         and no minimum education; the bonus sits with the pay; English is Basic /
+         Good / Fluent; the contact person's designation is required; "Get karigars
+         from" takes a km range (Nearby) or a city that must be picked; languages and
+         "must have" are tags the employer can add to; the interview no longer asks
+         "How will you take the interview?". The designation is required on a job
+         that takes calls (Call me directly / Both), optional on Apply in the app. -->
     <section class="screen" id="s-postjob">
       <div class="appbar">
-        <button class="backbtn" onclick="back()"><svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+        <button class="backbtn" onclick="pjBack()" aria-label="Back"><svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
         <h1 style="font-size:16px">Post a Job</h1>
+        <span class="tiny muted" id="pjCounter" style="font-weight:600">1/4</span>
       </div>
-      <div class="scroll pad" style="padding-bottom:100px">
-        <div class="field"><label>Job title</label><input class="input" placeholder="e.g. Plumber for apartment project" /></div>
-        <div class="field"><label>Category</label>
-          <select class="select"><option value="">Select category</option><option>Plumbing</option><option>Electrical</option><option>Carpentry</option><option>Painting</option><option>Masonry</option><option>AC Repair</option><option>Driving</option><option>Housekeeping</option></select>
-        </div>
-        <div class="field"><label>Skills required</label>
-          <div class="row" style="flex-wrap:wrap;gap:8px" id="postSkills"></div>
-          <p class="hint">Tap to add. Workers with these skills are matched first.</p>
-        </div>
-
-        <div class="row" style="gap:12px">
-          <div class="field" style="flex:1"><label>Openings</label>
-            <input class="input" placeholder="3" inputmode="numeric" />
-          </div>
-          <div class="field" style="flex:1"><label>Min experience</label>
-            <div class="row" style="border:1px solid var(--line);border-radius:12px;padding:0 12px">
-              <input class="input" style="border:none;padding:12px 4px" placeholder="1" inputmode="numeric" /><span class="muted tiny">yrs</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="sec-title" style="margin-top:6px">Wage</div>
-        <div class="row" style="gap:12px">
-          <div class="field" style="flex:1"><label>Min ₹</label>
-            <div class="row" style="border:1px solid var(--line);border-radius:12px;padding:0 12px">
-              <span class="muted">₹</span><input class="input" style="border:none;padding:12px 6px" placeholder="20000" inputmode="numeric" />
-            </div>
-          </div>
-          <div class="field" style="flex:1"><label>Max ₹</label>
-            <div class="row" style="border:1px solid var(--line);border-radius:12px;padding:0 12px">
-              <span class="muted">₹</span><input class="input" style="border:none;padding:12px 6px" placeholder="26000" inputmode="numeric" />
-            </div>
-          </div>
-          <div class="field" style="flex:0 0 92px"><label>Per</label>
-            <select class="select" style="padding:12px 8px"><option>month</option></select>
-          </div>
-        </div>
-
-        <div class="field"><label>Shift</label>
-          <div class="row" style="gap:8px;flex-wrap:wrap" id="postShift">
-            <span class="chip" onclick="pickOne(this,'#postShift')">Day</span>
-            <span class="chip-line" onclick="pickOne(this,'#postShift')">Night</span>
-            <span class="chip-line" onclick="pickOne(this,'#postShift')">Rotational</span>
-            <span class="chip-line" onclick="pickOne(this,'#postShift')">Flexible</span>
-          </div>
-        </div>
-
-        <div class="field"><label>Perks &amp; benefits</label>
-          <div class="row" style="flex-wrap:wrap;gap:8px" id="postPerks"></div>
-        </div>
-
-        <div class="field"><label>Job description</label>
-          <textarea class="textarea" placeholder="Describe the work, site details, duration, tools provided…"></textarea>
-        </div>
-
-        <div class="sec-title">Location</div>
-        <div class="row" style="gap:12px">
-          <div class="field" style="flex:1"><label>State</label><select class="select"><option>Tamil Nadu</option><option>Kerala</option><option>Karnataka</option></select></div>
-          <div class="field" style="flex:1"><label>City</label><select class="select"><option>Chennai</option><option>Coimbatore</option><option>Madurai</option></select></div>
-        </div>
-        <div class="field"><label>Pin the job location</label><div class="map"></div></div>
-
-        <div class="field"><label>How should workers reach you?</label>
-          <div class="row" style="gap:8px;flex-wrap:wrap" id="postContact">
-            <span class="chip" onclick="pickOne(this,'#postContact')">Apply + Call</span>
-            <span class="chip-line" onclick="pickOne(this,'#postContact')">Apply only</span>
-            <span class="chip-line" onclick="pickOne(this,'#postContact')">Call only</span>
-          </div>
-        </div>
+      <div class="pj-steps" id="pjSteps">
+        <button type="button" data-step="1" onclick="pjOpen(1)"><span class="bar"></span>Work &amp; pay</button>
+        <button type="button" data-step="2" onclick="pjOpen(2)"><span class="bar"></span>Karigar profile</button>
+        <button type="button" data-step="3" onclick="pjOpen(3)"><span class="bar"></span>Shift &amp; interview</button>
+        <button type="button" data-step="4" onclick="pjOpen(4)"><span class="bar"></span>Preview &amp; publish</button>
       </div>
 
-      <!-- sticky footer -->
-      <div style="position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px 22px;display:flex;gap:10px;z-index:20">
-        <button class="btn btn-outline" style="flex:1" onclick="back();toast('Saved to drafts')">Save draft</button>
-        <button class="btn btn-primary" style="flex:2" onclick="publishJob()">Publish Job</button>
+      <div class="scroll pad" id="pjScroll" style="padding-bottom:110px">
+        <div class="note rose" id="pjStepErr" style="display:none;margin-bottom:12px" role="alert">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+          <span>Fill in the fields marked in red to go on.</span>
+        </div>
+
+        <!-- ── Step 1: Work & pay ─────────────────────────── -->
+        <div class="pj-step" id="pj-1">
+          <!-- An unfinished job, kept on the phone -->
+          <div class="card" id="pjRestore" style="padding:12px 14px;margin-bottom:12px;border-color:var(--brand-200);background:var(--brand-50);box-shadow:none">
+            <div class="row" style="gap:10px;align-items:flex-start">
+              <svg class="ic ic-lg" style="stroke:var(--primary);margin-top:1px" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              <div style="flex:1;min-width:0">
+                <div style="font-weight:700;font-size:14px">Finish your saved job “Darzi”?</div>
+                <div class="tiny muted">₹12,000 – ₹18,000 · Jaipur · 3 karigars</div>
+              </div>
+            </div>
+            <div class="row" style="gap:8px;margin-top:10px">
+              <button class="btn btn-primary btn-sm" onclick="pjRestore()">Continue it</button>
+              <button class="btn btn-sm" style="background:transparent;color:var(--muted)" onclick="pjDismissRestore()">Start fresh</button>
+            </div>
+          </div>
+
+          <p class="tiny muted" style="margin:0 2px 10px;text-align:right">Need help? <b style="color:var(--fg)">Call 98765 00000</b> · 10 AM – 7 PM</p>
+
+          <div class="pj-card">
+            <div class="field" style="position:relative">
+              <label for="pjTitle">Job title <span class="req">*</span></label>
+              <input class="input" id="pjTitle" placeholder="e.g. Darzi, Zardozi Karigar" autocomplete="off" oninput="pjTitleTyped()" onfocus="pjTitleTyped()" onblur="setTimeout(pjTitleBlur,150)" />
+              <div class="ta-list" id="pjTitleList" style="display:none"></div>
+              <p class="hint">Pick from the list, or add your own title.</p>
+              <div class="field-err" id="pjTitleErr"></div>
+            </div>
+            <div class="field">
+              <label for="pjCat">Craft / category <span class="req">*</span></label>
+              <select class="select" id="pjCat" onchange="pjCatPicked()"></select>
+              <p class="hint" id="pjCatHint" style="display:none"></p>
+              <div class="field-err" id="pjCatErr"></div>
+            </div>
+            <div class="field">
+              <label for="pjOpenings">How many karigars do you need? <span class="req">*</span></label>
+              <div class="stepper">
+                <button type="button" onclick="pjOpenings(-1)" aria-label="Fewer">−</button>
+                <input id="pjOpenings" value="1" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,3);pjErr('pjOpenings',null)" />
+                <button type="button" onclick="pjOpenings(1)" aria-label="More">+</button>
+              </div>
+              <div class="field-err" id="pjOpeningsErr"></div>
+            </div>
+          </div>
+
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M21 10c0 7-9 12-9 12s-9-5-9-12a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Where is the work?</h3>
+            <div class="row" style="gap:10px;align-items:flex-start">
+              <div class="field" style="flex:1;min-width:0">
+                <label for="pjState">State <span class="req">*</span></label>
+                <select class="select" id="pjState" onchange="pjStatePicked()"></select>
+                <div class="field-err" id="pjStateErr"></div>
+              </div>
+              <div class="field" style="flex:1;min-width:0;position:relative">
+                <label for="pjCity">City <span class="req">*</span></label>
+                <input class="input" id="pjCity" placeholder="Pick state first" autocomplete="off" disabled oninput="pjCityTyped('job')" onfocus="pjCityTyped('job')" onblur="setTimeout(function(){pjCityBlur('job')},150)" />
+                <div class="ta-list" id="pjCityList" style="display:none"></div>
+                <div class="field-err" id="pjCityErr"></div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="pjAddress">Address</label>
+              <input class="input" id="pjAddress" placeholder="Shop / building, street, area" oninput="pjAddressTyped()" />
+              <p class="hint">Where the karigar comes to work. The map pin follows it.</p>
+            </div>
+            <div class="field">
+              <label>Pin on the map</label>
+              <div class="map"></div>
+              <p class="hint" id="pjMapNote">Pick the state and city to place the pin, then drag it to the exact spot.</p>
+            </div>
+          </div>
+
+          <!-- Pay: the monthly amount, and any bonus right under it -->
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M6 3h12M6 8h12M6 13l8.5 8M6 13h3a5 5 0 0 0 0-10"/></svg> Pay</h3>
+            <span class="lbl">Monthly pay (₹)</span>
+            <div class="row" style="gap:10px;align-items:flex-start">
+              <div class="field" style="flex:1;min-width:0"><div class="money" id="pjWageMinBox"><span class="muted">₹</span><input id="pjWageMin" placeholder="From" inputmode="numeric" aria-label="Monthly pay from" oninput="pjDigits(this);pjErr('pjWageMax',null)" /></div></div>
+              <div class="field" style="flex:1;min-width:0"><div class="money" id="pjWageMaxBox"><span class="muted">₹</span><input id="pjWageMax" placeholder="To" inputmode="numeric" aria-label="Monthly pay to" oninput="pjDigits(this);pjErr('pjWageMax',null)" /></div><div class="field-err" id="pjWageMaxErr"></div></div>
+            </div>
+            <p class="hint" style="margin-top:-6px">The fixed amount the karigar gets every month.</p>
+
+            <div class="switchrow" style="margin-top:14px">
+              <div>
+                <div style="font-weight:600;font-size:14px">Bonus / incentive on top</div>
+                <div class="tiny muted">Per-piece rate, overtime, festival bonus…</div>
+              </div>
+              <button type="button" class="toggle" id="pjBonusToggle" onclick="pjBonus()" aria-pressed="false" aria-label="Bonus or incentive on top of the pay"></button>
+            </div>
+            <div class="sub" id="pjBonusBox" style="display:none">
+              <div class="row" style="gap:10px;align-items:flex-start">
+                <div class="field" style="flex:1;min-width:0">
+                  <label for="pjBonusMax">Up to (₹ a month) <span class="req">*</span></label>
+                  <div class="money" id="pjBonusMaxBox"><span class="muted">₹</span><input id="pjBonusMax" placeholder="2000" inputmode="numeric" oninput="pjDigits(this);pjErr('pjBonusMax',null)" /></div>
+                  <div class="field-err" id="pjBonusMaxErr"></div>
+                </div>
+                <div class="field" style="flex:1.25;min-width:0">
+                  <label for="pjBonusFor">For</label>
+                  <input class="input" id="pjBonusFor" maxlength="100" placeholder="e.g. Per-piece rate" oninput="pjRenderBonusChips()" />
+                </div>
+              </div>
+              <div class="chips sm" id="pjBonusChips"></div>
+            </div>
+          </div>
+
+          <div class="pj-card">
+            <div class="field">
+              <label for="pjNote">Note for karigars <span class="opt">(optional)</span></label>
+              <textarea class="textarea" id="pjNote" maxlength="500" placeholder="e.g. Must know silk embroidery. Bring your own scissors." oninput="document.getElementById('pjNoteCount').textContent=this.value.length"></textarea>
+              <div class="tiny muted" style="text-align:right;margin-top:4px"><span id="pjNoteCount">0</span>/500</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Step 2: Karigar profile ────────────────────── -->
+        <div class="pj-step" id="pj-2" style="display:none">
+          <div class="note green" style="margin-bottom:12px">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+            <span id="pjAutoNote"></span>
+          </div>
+
+          <div class="pj-card">
+            <div class="field">
+              <span class="lbl">Experience</span>
+              <div class="chips" id="pjExp"></div>
+              <div class="row" id="pjExpYears" style="gap:10px;margin-top:10px;align-items:flex-start;display:none">
+                <div style="flex:1;min-width:0"><label class="tiny muted" for="pjExpMin" style="font-weight:600">Min years <span class="req">*</span></label><input class="input" id="pjExpMin" inputmode="numeric" placeholder="1" oninput="pjDigits(this);pjErr('pjExpMin',null)" /></div>
+                <div style="flex:1;min-width:0"><label class="tiny muted" for="pjExpMax" style="font-weight:600">Max years</label><input class="input" id="pjExpMax" inputmode="numeric" placeholder="5" oninput="pjDigits(this);pjErr('pjExpMin',null)" /></div>
+              </div>
+              <div class="field-err" id="pjExpMinErr"></div>
+            </div>
+            <div class="field">
+              <span class="lbl">Who can apply</span>
+              <div class="chips" id="pjGender"></div>
+            </div>
+            <div class="field">
+              <span class="lbl">English</span>
+              <div class="chips" id="pjEnglish"></div>
+              <p class="hint">Most craft jobs need only Basic.</p>
+            </div>
+          </div>
+
+          <!-- Get karigars from: a km range around the job, or a city to pick -->
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg> Get karigars from</h3>
+            <div id="pjReach"></div>
+
+            <div class="sub" id="pjRangeBox" style="display:none">
+              <div class="between"><span class="lbl" style="margin:0">Range</span><span class="rangeval">within <span id="pjRangeVal">10</span> km</span></div>
+              <input type="range" class="range" id="pjRange" min="1" max="50" step="1" value="10" oninput="pjRangeMoved(this.value)" aria-label="Range in km" />
+              <div class="between tiny muted"><span>1 km</span><span>25 km</span><span>50 km</span></div>
+              <div class="chips sm" id="pjRangeChips" style="margin-top:10px"></div>
+              <p class="hint" id="pjRangeHint"></p>
+            </div>
+
+            <div class="sub" id="pjReachCityWrap" style="display:none">
+              <div class="field" style="position:relative;margin-bottom:8px">
+                <label for="pjReachCity">Which city? <span class="req">*</span></label>
+                <input class="input" id="pjReachCity" placeholder="Type a city name" autocomplete="off" oninput="pjCityTyped('reach')" onfocus="pjCityTyped('reach')" onblur="setTimeout(function(){pjCityBlur('reach')},150)" />
+                <div class="ta-list" id="pjReachCityList" style="display:none"></div>
+                <div class="field-err" id="pjReachCityErr"></div>
+              </div>
+              <div class="chips sm" id="pjReachCityQuick"></div>
+              <p class="hint">Karigars living anywhere in this city see the job and get its alert.</p>
+            </div>
+
+            <div class="field" style="margin:14px 0 0">
+              <span class="lbl" id="pjRelocLabel">Karigars from other cities who will move here?</span>
+              <div class="chips" id="pjReloc"></div>
+            </div>
+          </div>
+
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg> Skills</h3>
+            <div class="chips" id="pjSkills"></div>
+            <div class="row" style="gap:8px;margin-top:10px">
+              <input class="input" style="flex:1;min-width:0" id="pjSkillNew" placeholder="Add a skill" maxlength="40" onkeydown="if(event.key==='Enter'){pjAddTag('skills','pjSkillNew')}" />
+              <button class="btn btn-ghost btn-sm" type="button" onclick="pjAddTag('skills','pjSkillNew')">Add</button>
+            </div>
+            <p class="hint" id="pjSkillHint"></p>
+          </div>
+
+          <!-- More filters: age, languages, must have -->
+          <div class="pj-card">
+            <h3 style="margin-bottom:4px"><svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg> More filters <span class="opt">(optional)</span></h3>
+            <p class="hint" style="margin:0 0 12px">Add these only if they really matter — each one leaves some karigars out.</p>
+            <div class="chips" id="pjExtraChips"></div>
+
+            <div class="sub" id="pjExtra-age" style="display:none">
+              <div class="between"><span class="lbl" style="margin:0">Age</span><button class="xbtn" type="button" onclick="pjCloseExtra('age')" aria-label="Remove age"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+              <div class="row" style="gap:10px;margin-top:8px;align-items:flex-start">
+                <div style="flex:1;min-width:0"><label class="tiny muted" for="pjAgeMin" style="font-weight:600">Min age</label><input class="input" id="pjAgeMin" inputmode="numeric" placeholder="18" oninput="pjDigits(this);pjErr('pjAgeMax',null)" /></div>
+                <div style="flex:1;min-width:0"><label class="tiny muted" for="pjAgeMax" style="font-weight:600">Max age</label><input class="input" id="pjAgeMax" inputmode="numeric" placeholder="40" oninput="pjDigits(this);pjErr('pjAgeMax',null)" /></div>
+              </div>
+              <div class="field-err" id="pjAgeMaxErr"></div>
+              <p class="hint">Never under 18.</p>
+            </div>
+
+            <div class="sub" id="pjExtra-langs" style="display:none">
+              <div class="between"><span class="lbl" style="margin:0">Languages they speak</span><button class="xbtn" type="button" onclick="pjCloseExtra('langs')" aria-label="Remove languages"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+              <div class="chips sm" id="pjLangs" style="margin-top:8px"></div>
+              <div class="row" style="gap:8px;margin-top:10px">
+                <input class="input" style="flex:1;min-width:0" id="pjLangNew" placeholder="Add another language" maxlength="30" onkeydown="if(event.key==='Enter'){pjAddTag('langs','pjLangNew')}" />
+                <button class="btn btn-ghost btn-sm" type="button" onclick="pjAddTag('langs','pjLangNew')">Add</button>
+              </div>
+            </div>
+
+            <div class="sub" id="pjExtra-assets" style="display:none">
+              <div class="between"><span class="lbl" style="margin:0">Must have</span><button class="xbtn" type="button" onclick="pjCloseExtra('assets')" aria-label="Remove must have"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+              <div class="chips sm" id="pjAssets" style="margin-top:8px"></div>
+              <div class="row" style="gap:8px;margin-top:10px">
+                <input class="input" style="flex:1;min-width:0" id="pjAssetNew" placeholder="Add your own, e.g. Sewing machine" maxlength="40" onkeydown="if(event.key==='Enter'){pjAddTag('assets','pjAssetNew')}" />
+                <button class="btn btn-ghost btn-sm" type="button" onclick="pjAddTag('assets','pjAssetNew')">Add</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Step 3: Shift & interview ──────────────────── -->
+        <div class="pj-step" id="pj-3" style="display:none">
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> Working hours</h3>
+            <div class="field">
+              <span class="lbl">Shift</span>
+              <div class="chips" id="pjShift"></div>
+            </div>
+            <!-- Day / night: one pair of times, filled in with the usual hours -->
+            <div class="time2" id="pjShiftTimes">
+              <div class="field"><label class="tiny muted" for="pjShiftStart" style="font-weight:600">From</label><input class="input" type="time" id="pjShiftStart" value="09:00" /></div>
+              <div class="field"><label class="tiny muted" for="pjShiftEnd" style="font-weight:600">To</label><input class="input" type="time" id="pjShiftEnd" value="18:00" /></div>
+            </div>
+            <!-- Rotational: one row per shift -->
+            <div id="pjRotBox" style="display:none">
+              <div id="pjRotRows"></div>
+              <button class="linkbtn" type="button" id="pjRotAdd" onclick="pjRotAdd()">+ Add another shift</button>
+            </div>
+            <!-- Flexible: hours a day or a week, and optional core hours -->
+            <div id="pjFlexBox" style="display:none">
+              <div class="row" style="gap:10px;align-items:flex-start">
+                <div class="field" style="flex:1;min-width:0"><label class="tiny muted" for="pjFlexHours" style="font-weight:600">Working hours</label><input class="input" id="pjFlexHours" inputmode="numeric" placeholder="8" oninput="pjDigits(this);pjCoreCheck()" /></div>
+                <div class="field" style="flex:1;min-width:0"><label class="tiny muted" for="pjFlexPer" style="font-weight:600">Per</label><select class="select" id="pjFlexPer" onchange="pjCoreCheck()"><option value="day">hours / day</option><option value="week">hours / week</option></select></div>
+              </div>
+              <label class="row" style="gap:8px;font-size:14px;margin-bottom:10px;cursor:pointer"><input type="checkbox" id="pjCore" style="accent-color:var(--primary);width:18px;height:18px" onchange="pjCoreToggled()" /> Add core hours (when they must be there)</label>
+              <div class="time2" id="pjCoreBox" style="display:none">
+                <div class="field"><label class="tiny muted" for="pjCoreStart" style="font-weight:600">Core from</label><input class="input" type="time" id="pjCoreStart" onchange="pjCoreCheck()" /></div>
+                <div class="field"><label class="tiny muted" for="pjCoreEnd" style="font-weight:600">Core to</label><input class="input" type="time" id="pjCoreEnd" onchange="pjCoreCheck()" /></div>
+              </div>
+              <div class="field-err" id="pjCoreErr" style="margin:-6px 0 10px"></div>
+            </div>
+            <div class="field">
+              <span class="lbl">Working days</span>
+              <div class="days" id="pjWorkDays"></div>
+              <p class="hint">Give the real timings and days, or karigars may not join.</p>
+            </div>
+          </div>
+
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/></svg> Where will the karigar work?</h3>
+            <div id="pjWorkMode"></div>
+          </div>
+
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg> Interview</h3>
+            <div class="field">
+              <span class="lbl">Interview days</span>
+              <div class="days" id="pjIvDays"></div>
+            </div>
+            <div class="time2">
+              <div class="field"><label class="tiny muted" for="pjIvStart" style="font-weight:600">From</label><input class="input" type="time" id="pjIvStart" value="11:00" oninput="pjErr('pjIvEnd',null)" /></div>
+              <div class="field"><label class="tiny muted" for="pjIvEnd" style="font-weight:600">To</label><input class="input" type="time" id="pjIvEnd" value="16:00" oninput="pjErr('pjIvEnd',null)" /><div class="field-err" id="pjIvEndErr"></div></div>
+            </div>
+            <div id="pjIvPlace">
+              <label class="row" style="gap:8px;font-size:14px;cursor:pointer"><input type="checkbox" id="pjIvAtJob" checked style="accent-color:var(--primary);width:18px;height:18px" onchange="pjRender3()" /> The interview is at the work address</label>
+              <div class="field" id="pjIvAddressBox" style="display:none;margin-top:10px">
+                <label for="pjIvAddress">Interview address</label>
+                <input class="input" id="pjIvAddress" maxlength="255" placeholder="Office / shop address, with a landmark" />
+              </div>
+            </div>
+          </div>
+
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg> Perks</h3>
+            <div class="chips sm" id="pjPerks"></div>
+            <div class="row" style="gap:8px;margin-top:10px">
+              <input class="input" style="flex:1;min-width:0" id="pjPerkNew" placeholder="Add your own, e.g. ESI" maxlength="40" onkeydown="if(event.key==='Enter'){pjAddTag('perks','pjPerkNew')}" />
+              <button class="btn btn-ghost btn-sm" type="button" onclick="pjAddTag('perks','pjPerkNew')">Add</button>
+            </div>
+          </div>
+
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M20 12V8H6a2 2 0 0 1 0-4h12v4"/><path d="M4 6v12a2 2 0 0 0 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></svg> Does the karigar pay anything?</h3>
+            <div id="pjFee"></div>
+            <div class="sub" id="pjFeeBox" style="display:none">
+              <div class="field">
+                <label for="pjFeeAmt">Fee amount (₹) <span class="req">*</span></label>
+                <div class="money" id="pjFeeAmtBox"><span class="muted">₹</span><input id="pjFeeAmt" inputmode="numeric" placeholder="500" oninput="pjDigits(this);pjErr('pjFeeAmt',null)" /></div>
+                <div class="field-err" id="pjFeeAmtErr"></div>
+              </div>
+              <span class="lbl">What is it for?</span>
+              <div class="chips sm" id="pjFeeFor"></div>
+            </div>
+          </div>
+
+          <div class="pj-card">
+            <div class="between" style="margin-bottom:8px;align-items:center">
+              <label for="pjDesc" style="font-size:13px;font-weight:600;margin:0">Job description <span class="req">*</span></label>
+              <div class="seg2" id="pjAiLang">
+                <button type="button" class="on" onclick="pjAiLang('en')">English</button>
+                <button type="button" onclick="pjAiLang('hi')">हिंदी</button>
+              </div>
+            </div>
+            <textarea class="textarea" id="pjDesc" style="min-height:120px" placeholder="What the work is, what the karigar must know, anything they should bring…" oninput="pjErr('pjDesc',null)"></textarea>
+            <div class="field-err" id="pjDescErr"></div>
+            <button class="btn btn-ghost btn-sm" type="button" style="margin-top:10px" id="pjAiBtn" onclick="pjAiWrite()">
+              <svg class="ic" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg> Write with AI
+            </button>
+            <div id="pjAiDrafts"></div>
+          </div>
+        </div>
+
+        <!-- ── Step 4: Preview & publish ──────────────────── -->
+        <div class="pj-step" id="pj-4" style="display:none">
+          <p class="tiny muted" style="margin:0 2px 10px">This is how karigars will see your job. Tap <b>Edit</b> to change a part.</p>
+          <div id="pjPreview"></div>
+
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><path d="m16 11 2 2 4-4"/></svg> Karigars ready for this job</h3>
+            <div id="pjMatch"></div>
+          </div>
+
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg> How should karigars reach you?</h3>
+            <div id="pjContact"></div>
+          </div>
+
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg> Contact person</h3>
+            <div class="field">
+              <label for="pjCName">Name <span class="opt">(optional)</span></label>
+              <input class="input" id="pjCName" maxlength="100" placeholder="e.g. Ramesh Kumar" />
+            </div>
+            <div class="field">
+              <label for="pjDesig">Designation <span class="req" id="pjDesigReq">*</span><span class="opt" id="pjDesigOpt" style="display:none">(optional)</span></label>
+              <input class="input" id="pjDesig" maxlength="100" placeholder="e.g. Supervisor" oninput="pjErr('pjDesig',null);pjRenderDesig()" />
+              <div class="chips sm" id="pjDesigChips" style="margin-top:8px"></div>
+              <div class="field-err" id="pjDesigErr"></div>
+            </div>
+            <div class="field" id="pjPhoneField">
+              <label for="pjPhone">Number karigars will call <span class="req">*</span></label>
+              <input class="input" id="pjPhone" type="tel" inputmode="numeric" value="98765 43210" oninput="pjErr('pjPhone',null)" />
+              <p class="hint">This number shows on the job post.</p>
+              <div class="field-err" id="pjPhoneErr"></div>
+            </div>
+          </div>
+
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3.3.5 1 1.6 2.3 2.5 2.8z"/></svg> When should they join?</h3>
+            <div id="pjUrgency"></div>
+          </div>
+
+          <div class="pj-card">
+            <div class="field">
+              <label for="pjExpires">Job stays live till</label>
+              <input class="input" type="date" id="pjExpires" />
+              <p class="hint">You can close it earlier from My Jobs.</p>
+            </div>
+          </div>
+
+          <div class="pj-card">
+            <h3><svg class="ic ic-lg" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4M8 14h.01M16 14h.01"/></svg> AI help</h3>
+            <div class="switchrow" style="align-items:flex-start">
+              <div><div style="font-weight:600;font-size:14px">AI shortlist</div><div class="tiny muted" style="line-height:1.4">AI scores every applicant and shortlists the strong matches for you.</div></div>
+              <button type="button" class="toggle on" id="pjAiShort" onclick="pjAiToggle('short')" aria-pressed="true" aria-label="AI shortlist"></button>
+            </div>
+            <div class="switchrow" style="align-items:flex-start;margin-top:14px">
+              <div><div style="font-weight:600;font-size:14px">AI screening call</div><div class="tiny muted" style="line-height:1.4">An AI agent calls shortlisted karigars, checks they are interested and books the interview.</div></div>
+              <button type="button" class="toggle on" id="pjAiCall" onclick="pjAiToggle('call')" aria-pressed="true" aria-label="AI screening call"></button>
+            </div>
+            <div class="between tiny" style="margin-top:12px;background:var(--line2);border-radius:10px;padding:9px 12px">
+              <span class="muted">AI call credits: <b style="color:var(--fg)">196</b></span>
+              <b style="color:var(--brand-700);cursor:pointer" onclick="toast('Opens AI call credits')">Recharge</b>
+            </div>
+          </div>
+
+          <div class="note amber">
+            <svg class="ic" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+            <span>Never ask a karigar for money that is not written on this job. Jobs that do are taken down.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- sticky footer: Save draft on every step, Next / Post job -->
+      <div class="pj-foot">
+        <button class="btn btn-outline" style="flex:1" onclick="pjSaveDraft()">Save draft</button>
+        <button class="btn btn-primary" style="flex:1.6" id="pjNextBtn" onclick="pjNext()">Next</button>
       </div>
     </section>
 
@@ -978,7 +1400,7 @@
     <button class="navitem" data-tab="s-jobs" onclick="switchTab('s-jobs')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>My Jobs
     </button>
-    <button class="navpost" onclick="go('s-postjob')">
+    <button class="navpost" onclick="openPostJob()">
       <span class="fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span>
       Post
     </button>
@@ -1016,7 +1438,7 @@
       <div class="grip"></div>
       <h3>Job actions</h3>
       <div style="margin-top:10px">
-        <div class="listrow" onclick="closeSheet('sheet-jobactions');go('s-postjob')"><div class="ib"><svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg></div><div class="g"><div class="t">Edit job</div></div></div>
+        <div class="listrow" onclick="closeSheet('sheet-jobactions');openPostJob()"><div class="ib"><svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg></div><div class="g"><div class="t">Edit job</div></div></div>
         <div class="listrow" onclick="closeSheet('sheet-jobactions');toast('Share link copied')"><div class="ib"><svg class="ic ic-lg" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></div><div class="g"><div class="t">Share job</div></div></div>
         <div class="listrow" onclick="closeSheet('sheet-jobactions');toast('Job closed')"><div class="ib" style="background:var(--rose-bg);color:var(--rose-fg)"><svg class="ic ic-lg" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></div><div class="g"><div class="t" style="color:var(--rose-fg)">Close job</div><div class="tiny muted">Stop receiving applications</div></div></div>
       </div>
@@ -1184,8 +1606,6 @@ const REVIEWS = [
 const CATS = ["All","Plumbing","Electrical","Carpentry","Painting","Masonry","AC Repair"];
 const LANGS = [["en","English","English"],["hi","हिन्दी","Hindi"],["ta","தமிழ்","Tamil"],["te","తెలుగు","Telugu"],["bn","বাংলা","Bengali"],["mr","मराठी","Marathi"]];
 const REG_CATS = ["Plumbing","Electrical","Carpentry","Painting","Masonry","AC Repair","Welding","Driving","Housekeeping","Helper","Fabrication","Tiling"];
-const POST_SKILLS = ["Plumbing","Pipe Fitting","Waterproofing","Tiling","Electrical Wiring","Carpentry","Painting","Masonry","Plastering","AC Repair","Welding","Helper"];
-const POST_PERKS = ["Food","Accommodation","Travel","Incentives","PF / ESI","Weekly pay","Tools provided","Overtime"];
 
 /* ============================ WORKER DATABASE ============================ */
 // No credits: a database plan opens N contacts and allows M unlocks a month.
@@ -1485,12 +1905,594 @@ document.querySelectorAll('#otpBoxes input').forEach((b,i,arr)=>{
   b.addEventListener('keydown',e=>{ if(e.key==='Backspace'&&!b.value&&arr[i-1]) arr[i-1].focus(); });
 });
 
-/* ============================ POST JOB chips ============================ */
-function renderPostChips(){
-  document.getElementById('postSkills').innerHTML = POST_SKILLS.map(s=>`<span class="chip-line" onclick="toggleSel(this)">${s}</span>`).join('');
-  document.getElementById('postPerks').innerHTML = POST_PERKS.map(p=>`<span class="chip-line" onclick="toggleSel(this)">${p}</span>`).join('');
+/* ============================ POST A JOB (4 steps) ============================ */
+// 2026-11-22, see the comment on #s-postjob. Work & pay → Karigar profile →
+// Shift & interview → Preview & publish. Each step checks its own fields
+// before the next one opens; Post job checks them all.
+const PJ_CATS = ["Bunai / Knitting","Weaving","Kadhai / Embroidery","Painting & Coloring","Pottery / Handmade Pots","Wood Carving","Basket / Cane Work","Tailoring","Decorative Handicrafts","Clay Work","Traditional / Artisan Crafts","Crochet","Handmade Jewellery","Handmade Bags / Accessories","Electrician"];
+const PJ_OTHER = '__other__';
+// Job titles per craft (Admin → Categories), for the title box.
+const PJ_TITLES = {
+  "Bunai / Knitting":["Knitter","Hand Knitter","Knitting Machine Operator","Sweater Maker"],
+  "Weaving":["Weaver","Handloom Weaver","Powerloom Operator","Carpet Weaver","Saree Weaver","Bunkar"],
+  "Kadhai / Embroidery":["Embroiderer","Hand Embroiderer","Zardozi Karigar","Aari Karigar","Chikankari Karigar","Embroidery Machine Operator"],
+  "Painting & Coloring":["Painting Artist","Fabric Painter","Block Printer","Madhubani Artist","Wall Artist"],
+  "Pottery / Handmade Pots":["Potter","Kumhar","Pottery Artisan","Glaze Artist"],
+  "Wood Carving":["Wood Carver","Furniture Carver","Wood Polisher","Inlay Artisan"],
+  "Basket / Cane Work":["Cane Weaver","Basket Maker","Bamboo Craftsman"],
+  "Tailoring":["Tailor","Darzi","Ladies Tailor","Gents Tailor","Blouse Tailor","Cutting Master","Alteration Tailor","Sewing Machine Operator"],
+  "Decorative Handicrafts":["Handicraft Artisan","Brass Craftsman","Metal Craftsman","Candle Maker"],
+  "Clay Work":["Idol Maker","Murti Karigar","Clay Modeller"],
+  "Traditional / Artisan Crafts":["Artisan","Block Print Karigar","Bandhani Karigar","Leather Craftsman","Stone Carver"],
+  "Crochet":["Crochet Artisan","Crochet Maker"],
+  "Handmade Jewellery":["Jewellery Maker","Beadwork Artisan","Kundan Karigar","Silversmith"],
+  "Handmade Bags / Accessories":["Bag Maker","Bag Stitcher","Leather Goods Maker","Jute Bag Maker"],
+  "Electrician":["Electrician","House Wiring Electrician","Industrial Electrician","Electrician Helper","Solar Technician"]
+};
+const PJ_SKILLS = {
+  "Bunai / Knitting":["Hand knitting","Machine knitting","Sweater making","Woollen caps & mufflers","Pattern knitting","Finishing & stitching"],
+  "Weaving":["Handloom weaving","Powerloom operation","Warping","Dyeing","Carpet weaving","Saree weaving","Jacquard weaving"],
+  "Kadhai / Embroidery":["Zardozi","Chikankari","Aari work","Hand embroidery","Machine embroidery","Phulkari","Mirror work","Sequin work"],
+  "Painting & Coloring":["Madhubani","Warli","Pattachitra","Fabric painting","Block printing","Wall art","Colour mixing"],
+  "Pottery / Handmade Pots":["Wheel throwing","Terracotta","Glazing","Kiln firing","Blue pottery","Pot finishing"],
+  "Wood Carving":["Hand carving","Furniture carving","Inlay work","Lacquer work","Wood polishing","Wooden toy making"],
+  "Basket / Cane Work":["Cane weaving","Bamboo craft","Basket making","Chair caning","Jute craft"],
+  "Tailoring":["Cutting","Stitching","Blouse stitching","Kurti / suit stitching","Alteration","Pattern making","Machine operation"],
+  "Decorative Handicrafts":["Brass work","Metal craft","Home decor","Candle making","Glass painting","Paper craft"],
+  "Clay Work":["Idol making","Clay modelling","Terracotta","Mould making","Clay toys"],
+  "Traditional / Artisan Crafts":["Block printing","Bandhani / tie-dye","Kantha stitch","Leather craft","Stone carving","Dokra metal casting"],
+  "Crochet":["Crochet toys","Crochet bags","Doilies & lace","Crochet garments","Pattern reading"],
+  "Handmade Jewellery":["Beadwork","Thread jewellery","Kundan work","Silver work","Terracotta jewellery","Stone setting"],
+  "Handmade Bags / Accessories":["Jute bags","Leather goods","Embroidered bags","Potli bags","Bag stitching","Finishing"],
+  "Electrician":["House wiring","DB board","Fault finding","Earthing","Solar fitting"]
+};
+const PJ_PLACES = {
+  "Rajasthan":["Jaipur","Jodhpur","Udaipur","Ajmer","Bikaner","Kota","Barmer"],
+  "Uttar Pradesh":["Lucknow","Kanpur Nagar","Varanasi","Agra","Moradabad","Bareilly","Bhadohi"],
+  "Tamil Nadu":["Chennai","Coimbatore","Madurai","Kanchipuram","Salem","Tiruppur"],
+  "Gujarat":["Ahmedabad","Surat","Rajkot","Kutch","Vadodara"],
+  "West Bengal":["Kolkata","Howrah","Murshidabad","Nadia"],
+  "Delhi":["New Delhi","North Delhi","South Delhi","East Delhi"]
+};
+// What most jobs of a craft ask ('' = what craft jobs usually ask). `from`
+// names the answers that came from real jobs ("Popular"); the rest are "Usual".
+const PJ_DEFAULTS = {
+  "": {exp:'any',gender:'both',english:'basic',reach:'city',jobs:0,from:[]},
+  "Tailoring": {exp:'experienced',gender:'both',english:'basic',reach:'nearby',jobs:12,from:['exp','reach']},
+  "Kadhai / Embroidery": {exp:'experienced',gender:'both',english:'basic',reach:'city',jobs:7,from:['exp']}
+};
+const PJ_BONUS_TYPES = ['Per-piece rate','Overtime','Performance bonus','Festival bonus','Commission'];
+const PJ_PERKS = ['Food','Stay / room','Travel allowance','PF / ESI','Weekly off','Overtime pay','Tools given','Uniform given'];
+const PJ_LANGS = ['Hindi','English','Tamil','Telugu','Kannada','Malayalam','Marathi','Bengali','Gujarati','Punjabi','Odia','Urdu'];
+const PJ_ASSETS = ['Aadhaar card','PAN card','Bank account','Smartphone','Bike','Driving licence','Own tools','ITI / training certificate'];
+const PJ_FEE_FOR = ['Uniform / T-shirt / bag','Tools / kit','Security deposit','Training fee','Exam fee','Documentation','Other'];
+const PJ_DAYS = [['mon','Mon'],['tue','Tue'],['wed','Wed'],['thu','Thu'],['fri','Fri'],['sat','Sat'],['sun','Sun']];
+const PJ_DESIGNATIONS = ['Owner','Manager','Supervisor','HR'];
+const PJ_SHIFT_DEFAULTS = {day:['09:00','18:00'], night:['21:00','06:00']};
+const PJ_RANGE_QUICK = [5,10,20,30];
+// Karigars the preview shows as matching: first name and initial, never a phone number.
+const PJ_KARIGARS = [
+  {n:'Vimla Y.',g:'female',exp:25,km:3.2,area:'Sanganer'},
+  {n:'Rekha S.',g:'female',exp:6,km:4.1,area:'Malviya Nagar'},
+  {n:'Mohd. Arif',g:'male',exp:9,km:5.6,area:'Ramganj'},
+  {n:'Sunita D.',g:'female',exp:0,km:6.3,area:'Jhotwara'},
+  {n:'Rakesh M.',g:'male',exp:3,km:7.9,area:'Mansarovar'},
+  {n:'Salma B.',g:'female',exp:12,km:8.8,area:'Pratap Nagar'},
+  {n:'Kailash P.',g:'male',exp:0,km:12.5,area:'Vaishali Nagar'},
+  {n:'Pooja K.',g:'female',exp:4,km:14.2,area:'Bagru'},
+  {n:'Imran K.',g:'male',exp:15,km:18.6,area:'Chomu'},
+  {n:'Meena R.',g:'female',exp:2,km:22.4,area:'Amer'},
+  {n:'Gopal S.',g:'male',exp:7,km:27.1,area:'Phagi'},
+  {n:'Anita V.',g:'female',exp:10,km:33.0,area:'Dudu'}
+];
+
+const pjFresh = () => ({
+  step:1, reached:1, catAuto:null, autoSkills:null, bonus:false,
+  exp:'any', gender:'both', english:'basic', reach:'city', range:10, reloc:false, touched:{},
+  skills:[], extras:{age:false,langs:false,assets:false}, langs:[], assets:[],
+  shift:'day', rot:[{s:'',e:''}], workDays:['mon','tue','wed','thu','fri','sat'], workMode:'on_site',
+  ivDays:['mon','tue','wed','thu','fri','sat'], perks:[], fee:false, feeFor:'',
+  contact:'both', urgency:'', aiShort:true, aiCall:true, aiLang:'en', drafts:null
+});
+let PJ = pjFresh();
+let pjRestoreSeen = false;
+
+const $pj = id => document.getElementById(id);
+const pjVal = id => $pj(id).value.trim();
+function pjHtml(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function pjMark(t,q){ const i=q?t.toLowerCase().indexOf(q):-1; return i<0 ? pjHtml(t) : pjHtml(t.slice(0,i))+'<b>'+pjHtml(t.slice(i,i+q.length))+'</b>'+pjHtml(t.slice(i+q.length)); }
+function pjDigits(el){ const v=el.value.replace(/\D/g,'').slice(0,7); if(v!==el.value) el.value=v; }
+// A field's message under it, and its box in red.
+function pjErr(id, msg){
+  const err=$pj(id+'Err'); if(err){ err.textContent=msg||''; err.classList.toggle('show',!!msg); }
+  const box=$pj(id+'Box')||$pj(id); if(box) box.classList.toggle('bad',!!msg);
 }
-function publishJob(){ switchTab('s-jobs'); toast('Job published! Workers are being notified 🎉'); }
+function pjMoney(v){ return '₹'+(+v).toLocaleString('en-IN'); }
+function pjTime(t){ if(!t) return ''; let [h,m]=t.split(':').map(Number); const ap=h>=12?'PM':'AM'; h=h%12||12; return `${h}:${String(m).padStart(2,'0')} ${ap}`; }
+function pjHours(a,b){ return a&&b ? `${pjTime(a)} – ${pjTime(b)}` : ''; }
+function pjMins(a,b){ const [h1,m1]=a.split(':').map(Number),[h2,m2]=b.split(':').map(Number); let d=(h2*60+m2)-(h1*60+m1); if(d<=0) d+=1440; return d; }
+function pjDaysLabel(list){
+  const order=PJ_DAYS.map(d=>d[0]), idx=list.map(d=>order.indexOf(d)).sort((a,b)=>a-b);
+  if(!idx.length) return '';
+  if(idx.length===7) return 'Every day';
+  const run=idx.every((v,i)=>i===0||v===idx[i-1]+1), name=i=>PJ_DAYS[i][1];
+  return run && idx.length>2 ? `${name(idx[0])}–${name(idx[idx.length-1])}` : idx.map(name).join(', ');
+}
+function pjDatePlus(days){ const d=new Date(); d.setDate(d.getDate()+days); return d.toISOString().slice(0,10); }
+
+/* ---- steps ---- */
+function openPostJob(){
+  $pj('pjRestore').style.display = pjRestoreSeen ? 'none' : 'block';
+  go('s-postjob');
+  pjOpen(1, true);
+}
+function pjOpen(n, force){
+  if(!force && n>PJ.reached) return;
+  PJ.step=n; PJ.reached=Math.max(PJ.reached,n);
+  document.querySelectorAll('.pj-step').forEach((s,i)=>s.style.display = i===n-1 ? 'block' : 'none');
+  document.querySelectorAll('#pjSteps button').forEach(b=>{
+    const s=+b.dataset.step;
+    b.classList.toggle('cur', s===n);
+    b.classList.toggle('done', s!==n && s<=PJ.reached);
+    b.disabled = s>PJ.reached;
+  });
+  $pj('pjCounter').textContent = n+'/4';
+  $pj('pjNextBtn').textContent = n===4 ? 'Post job' : 'Next';
+  $pj('pjStepErr').style.display='none';
+  if(n===2) pjRender2(); else if(n===3) pjRender3(); else if(n===4) pjRender4();
+  $pj('pjScroll').scrollTop=0;
+}
+function pjBack(){ if(PJ.step>1) pjOpen(PJ.step-1); else back(); }
+function pjShowStepErr(){ $pj('pjStepErr').style.display='flex'; $pj('pjScroll').scrollTop=0; }
+function pjNext(){
+  if(PJ.step===4){ pjPost(); return; }
+  if(!pjCheck(PJ.step)){ pjShowStepErr(); return; }
+  PJ.reached=Math.max(PJ.reached,PJ.step+1);
+  pjOpen(PJ.step+1);
+}
+// What each step needs (the server checks the same).
+function pjCheck(s){
+  let ok=true; const bad=(id,msg)=>{ pjErr(id,msg); ok=false; };
+  if(s===1){
+    ['pjTitle','pjCat','pjState','pjCity','pjOpenings','pjWageMax','pjBonusMax'].forEach(id=>pjErr(id,null));
+    if(!pjVal('pjTitle')) bad('pjTitle','Enter the job title.');
+    if(!$pj('pjCat').value) bad('pjCat','Pick the craft, or “Other”.');
+    if(!$pj('pjState').value) bad('pjState','Pick the state.');
+    if(!pjVal('pjCity')) bad('pjCity','Pick the city.');
+    if(!(parseInt(pjVal('pjOpenings'))>=1)) bad('pjOpenings','Enter how many karigars you need.');
+    const lo=+pjVal('pjWageMin')||0, hi=+pjVal('pjWageMax')||0;
+    if(lo && hi && hi<lo) bad('pjWageMax','“To” can’t be less than “From”.');
+    if(PJ.bonus && !(+pjVal('pjBonusMax')>0)) bad('pjBonusMax','Enter the most it comes to in a month.');
+  }
+  if(s===2){
+    ['pjExpMin','pjReachCity','pjAgeMax'].forEach(id=>pjErr(id,null));
+    if(PJ.exp==='experienced'){
+      if(pjVal('pjExpMin')==='') bad('pjExpMin','Enter the minimum years.');
+      else if(pjVal('pjExpMax')!=='' && +pjVal('pjExpMax') < +pjVal('pjExpMin')) bad('pjExpMin','Max years can’t be less than min years.');
+    }
+    if(PJ.reach==='city' && !pjVal('pjReachCity')) bad('pjReachCity','Pick the city the karigars should come from.');
+    if(PJ.extras.age){
+      const a=+pjVal('pjAgeMin')||0, b=+pjVal('pjAgeMax')||0;
+      if(a && a<18) bad('pjAgeMax','Min age can’t be under 18.');
+      else if(a && b && b<a) bad('pjAgeMax','Max age can’t be less than min age.');
+    }
+  }
+  if(s===3){
+    ['pjDesc','pjIvEnd','pjFeeAmt'].forEach(id=>pjErr(id,null));
+    if(!pjVal('pjDesc')) bad('pjDesc','Write a short description, or tap “Write with AI”.');
+    const a=pjVal('pjIvStart'), b=pjVal('pjIvEnd');
+    if(!!a!==!!b) bad('pjIvEnd','Give both times, or neither.');
+    else if(a && b && b<=a) bad('pjIvEnd','The end time must be after the start.');
+    if(PJ.fee && !(+pjVal('pjFeeAmt')>0)) bad('pjFeeAmt','Enter the fee amount.');
+    if(!pjCoreCheck()) ok=false;
+  }
+  if(s===4){
+    // A job that takes calls needs the number and who picks up (designation).
+    ['pjDesig','pjPhone'].forEach(id=>pjErr(id,null));
+    if(PJ.contact!=='apply' && !pjVal('pjDesig')) bad('pjDesig','Enter the contact person’s designation, e.g. Owner or Supervisor.');
+    if(PJ.contact!=='apply' && pjVal('pjPhone').replace(/\D/g,'').length!==10) bad('pjPhone','Enter a 10-digit mobile number.');
+  }
+  return ok;
+}
+
+/* ---- chips, choice cards, days, tags ---- */
+function pjArg(v){ return typeof v==='string' ? `'${v}'` : String(v); }
+function pjDefaults(){ return PJ_DEFAULTS[$pj('pjCat').value] || PJ_DEFAULTS['']; }
+function pjTag(k){ const d=pjDefaults(); return {value:d[k], label:d.from.includes(k)?'Popular':'Usual'}; }
+function pjApplyDefaults(){ const d=pjDefaults(); ['exp','gender','english','reach'].forEach(k=>{ if(!PJ.touched[k]) PJ[k]=d[k]; }); }
+function pjChips(id, key, opts, withTag){
+  const tag=withTag?pjTag(key):null;
+  $pj(id).innerHTML = opts.map(([v,l])=>`<span class="${PJ[key]===v?'chip':'chip-line'}" role="radio" aria-checked="${PJ[key]===v}" onclick="pjSet('${key}',${pjArg(v)})">${l}${tag&&tag.value===v?` <em class="pop">${tag.label}</em>`:''}</span>`).join('');
+}
+function pjChoices(id, key, opts, withTag){
+  const tag=withTag?pjTag(key):null;
+  $pj(id).innerHTML = opts.map(([v,t,d])=>`<div class="choice${PJ[key]===v?' sel':''}" role="radio" aria-checked="${PJ[key]===v}" onclick="pjSet('${key}',${pjArg(v)})"><span class="rd"></span><div><div class="t">${t}${tag&&tag.value===v?` <em class="pop">${tag.label}</em>`:''}</div>${d?`<div class="d">${d}</div>`:''}</div></div>`).join('');
+}
+function pjSet(key, v){
+  if(key==='shift'){
+    // Day and night start on the usual hours, unless the employer set their own.
+    const d=PJ_SHIFT_DEFAULTS[v], s=$pj('pjShiftStart'), e=$pj('pjShiftEnd');
+    const untouched=!s.value || Object.values(PJ_SHIFT_DEFAULTS).some(([a,b])=>s.value===a&&e.value===b);
+    if(d && untouched){ s.value=d[0]; e.value=d[1]; }
+  }
+  PJ[key]=v; PJ.touched[key]=true;
+  if(PJ.step===2) pjRender2(); else if(PJ.step===3) pjRender3(); else if(PJ.step===4) pjRender4();
+}
+function pjDaysHtml(key){ return PJ_DAYS.map(([v,l])=>`<span class="${PJ[key].includes(v)?'on':''}" role="checkbox" aria-checked="${PJ[key].includes(v)}" onclick="pjDay('${key}','${v}')">${l}</span>`).join(''); }
+function pjDay(key,v){ const has=PJ[key].includes(v); PJ[key]=PJ_DAYS.map(d=>d[0]).filter(d=>d===v ? !has : PJ[key].includes(d)); pjRender3(); }
+// Tags: the usual options, plus any the employer added. Tapping a tag picks it
+// or drops it; a tag the employer added goes when dropped.
+function pjTagOptions(key){
+  const base = key==='skills' ? (PJ_SKILLS[$pj('pjCat').value]||[]) : key==='langs' ? PJ_LANGS : key==='assets' ? PJ_ASSETS : PJ_PERKS;
+  const seen=new Set(base.map(x=>x.toLowerCase()));
+  return [...base, ...PJ[key].filter(x=>!seen.has(x.toLowerCase()))];
+}
+function pjRenderTags(key){
+  const id={skills:'pjSkills',langs:'pjLangs',assets:'pjAssets',perks:'pjPerks'}[key];
+  $pj(id).innerHTML = pjTagOptions(key).map((x,i)=>{ const on=PJ[key].some(y=>y.toLowerCase()===x.toLowerCase()); return `<span class="${on?'chip':'chip-line'}" role="checkbox" aria-checked="${on}" onclick="pjToggleTag('${key}',${i})">${on?'✓ ':''}${pjHtml(x)}</span>`; }).join('');
+  if(key==='skills') $pj('pjSkillHint').textContent = $pj('pjCat').value && $pj('pjCat').value!==PJ_OTHER ? 'Tap the skills the karigar must know, or add your own.' : 'Pick the craft on step 1 to see its skills, or add your own.';
+}
+function pjToggleTag(key,i){
+  const x=pjTagOptions(key)[i], on=PJ[key].some(y=>y.toLowerCase()===x.toLowerCase());
+  PJ[key] = on ? PJ[key].filter(y=>y.toLowerCase()!==x.toLowerCase()) : [...PJ[key], x];
+  if(key==='skills') PJ.autoSkills=null;
+  pjRenderTags(key);
+}
+function pjAddTag(key, inputId){
+  const box=$pj(inputId), v=box.value.trim().replace(/\s+/g,' ');
+  box.value='';
+  if(!v) return;
+  const val=pjTagOptions(key).find(x=>x.toLowerCase()===v.toLowerCase()) || v;
+  if(!PJ[key].some(y=>y.toLowerCase()===val.toLowerCase())) PJ[key]=[...PJ[key], val];
+  if(key==='skills') PJ.autoSkills=null;
+  pjRenderTags(key);
+  box.focus();
+}
+
+/* ---- step 1: title, craft, place, pay ---- */
+let pjTitleHits=[];
+function pjAllTitles(){ return Object.entries(PJ_TITLES).flatMap(([c,ts])=>ts.map(t=>({t,c}))); }
+function pjTitleTyped(){
+  pjErr('pjTitle',null);
+  const typed=pjVal('pjTitle'), q=typed.toLowerCase(), list=$pj('pjTitleList');
+  if(!q){ list.style.display='none'; return; }
+  const all=pjAllTitles();
+  const rank=x=>{ const t=x.t.toLowerCase(); if(t.startsWith(q)) return 0; if(t.split(/\s+/).some(w=>w.startsWith(q))) return 1; return t.includes(q)?2:9; };
+  pjTitleHits=all.map(x=>({...x,r:rank(x)})).filter(x=>x.r<9).sort((a,b)=>a.r-b.r).slice(0,6);
+  const exact=all.some(x=>x.t.toLowerCase()===q);
+  list.innerHTML = pjTitleHits.map((x,i)=>`<div onmousedown="pjPickTitle(${i})"><span>${pjMark(x.t,q)}</span><small>${pjHtml(x.c)}</small></div>`).join('')
+    + (exact ? '' : `<div class="add" onmousedown="pjPickTitle(-1)">+ Add “${pjHtml(typed)}”</div>`);
+  list.style.display='block';
+}
+function pjPickTitle(i){
+  $pj('pjTitleList').style.display='none';
+  if(i>=0){ const x=pjTitleHits[i]; $pj('pjTitle').value=x.t; pjSuggestCat(x.c); }
+  else pjTitleBlur();
+}
+// A title from the list names its craft; an own title gets the craft whose
+// titles share a word with it, when just one does.
+function pjTitleBlur(){
+  $pj('pjTitleList').style.display='none';
+  const t=pjVal('pjTitle').toLowerCase(); if(t.length<3) return;
+  const exact=pjAllTitles().find(x=>x.t.toLowerCase()===t);
+  if(exact){ pjSuggestCat(exact.c); return; }
+  const common=['karigar','helper','operator','machine','maker','artisan','master','work','worker'];
+  const words=t.split(/\s+/).filter(w=>w.length>2 && !common.includes(w));
+  const cats=[...new Set(pjAllTitles().filter(x=>x.t.toLowerCase().split(/\s+/).some(w=>words.includes(w))).map(x=>x.c))];
+  const sel=$pj('pjCat');
+  if(cats.length===1) pjSuggestCat(cats[0]);
+  else if(sel.value && sel.value===PJ.catAuto){ sel.value=''; PJ.catAuto=null; pjCatHint('pick'); pjCatChanged(); }
+  else if(!sel.value) pjCatHint('pick');
+}
+function pjSuggestCat(c){ const sel=$pj('pjCat'); if(!sel.value || sel.value===PJ.catAuto){ sel.value=c; PJ.catAuto=c; pjCatHint('suggested'); pjCatChanged(); } }
+function pjCatPicked(){ PJ.catAuto=null; const v=$pj('pjCat').value; pjCatHint(v===PJ_OTHER?'other':(v?null:'pick')); pjCatChanged(); }
+function pjCatChanged(){
+  pjErr('pjCat',null);
+  pjApplyDefaults();
+  const top=(PJ_SKILLS[$pj('pjCat').value]||[]).slice(0,3);
+  if(!PJ.skills.length || (PJ.autoSkills && PJ.skills.join('|')===PJ.autoSkills.join('|'))){ PJ.skills=[...top]; PJ.autoSkills=top.length?[...top]:null; }
+}
+function pjCatHint(kind){
+  const h=$pj('pjCatHint');
+  const msg={suggested:'✨ Filled from the title — change it if it is wrong.', other:'Karigars find this job only by searching: feeds and alerts go by craft.', pick:'Pick the craft this job belongs to.'}[kind];
+  h.style.display=msg?'block':'none'; h.textContent=msg||''; h.style.color = kind==='other' ? 'var(--muted)' : 'var(--brand-700)';
+}
+function pjOpenings(d){ const b=$pj('pjOpenings'); b.value=Math.max(1,(parseInt(b.value)||1)+d); pjErr('pjOpenings',null); }
+function pjStatePicked(){
+  pjErr('pjState',null);
+  const st=$pj('pjState').value, box=$pj('pjCity');
+  box.disabled=!st; box.placeholder = st ? 'Type a city' : 'Pick state first';
+  if(box.dataset.picked && !(PJ_PLACES[st]||[]).includes(box.dataset.picked)){ box.value=''; box.dataset.picked=''; }
+  pjMapNote();
+}
+// City boxes: only a city from the list counts (the job's, from its state; the
+// "Get karigars from" one, from any state).
+const pjCityHits={job:[],reach:[]};
+function pjCityIds(w){ return w==='job' ? ['pjCity','pjCityList'] : ['pjReachCity','pjReachCityList']; }
+function pjCityPool(w){ return w==='job' ? (PJ_PLACES[$pj('pjState').value]||[]).map(c=>({c,s:''})) : Object.entries(PJ_PLACES).flatMap(([s,cs])=>cs.map(c=>({c,s}))); }
+function pjCityTyped(w){
+  const [boxId,listId]=pjCityIds(w), box=$pj(boxId), list=$pj(listId);
+  pjErr(boxId,null);
+  const q=box.value.trim().toLowerCase();
+  const rank=x=>{ const t=x.c.toLowerCase(); if(!q||t.startsWith(q)) return 0; if(t.split(/\s+/).some(v=>v.startsWith(q))) return 1; return t.includes(q)?2:9; };
+  pjCityHits[w]=pjCityPool(w).map(x=>({...x,r:rank(x)})).filter(x=>x.r<9).sort((a,b)=>a.r-b.r).slice(0,7);
+  list.innerHTML = pjCityHits[w].length
+    ? pjCityHits[w].map((x,i)=>`<div onmousedown="pjPickCity('${w}',${i})"><span>${pjMark(x.c,q)}</span>${x.s?`<small>${pjHtml(x.s)}</small>`:''}</div>`).join('')
+    : `<div class="none">No city called “${pjHtml(box.value.trim())}”${w==='job'?' in this state':''}</div>`;
+  list.style.display='block';
+}
+function pjPickCity(w,i){
+  const [boxId,listId]=pjCityIds(w), x=pjCityHits[w][i];
+  $pj(boxId).value=x.c; $pj(boxId).dataset.picked=x.c; $pj(listId).style.display='none';
+  pjErr(boxId,null);
+  if(w==='job') pjMapNote(); else pjRender2();
+}
+function pjCityBlur(w){
+  const [boxId,listId]=pjCityIds(w), box=$pj(boxId);
+  $pj(listId).style.display='none';
+  const typed=box.value.trim().toLowerCase(), hit=pjCityPool(w).find(x=>x.c.toLowerCase()===typed);
+  if(hit){
+    box.value=hit.c;
+    if(box.dataset.picked!==hit.c){ box.dataset.picked=hit.c; if(w==='job') pjMapNote(); else pjRender2(); }
+  } else box.value=box.dataset.picked||'';
+}
+function pjMapNote(){
+  const c=pjVal('pjCity'), a=pjVal('pjAddress');
+  $pj('pjMapNote').textContent = !c ? 'Pick the state and city to place the pin, then drag it to the exact spot.'
+    : a.length>5 ? 'Pin placed from the address. Drag it if it is off.'
+    : `The pin is on the centre of ${c}. Drag it, or tap the map, to the exact spot.`;
+}
+let pjAddrTimer;
+function pjAddressTyped(){ clearTimeout(pjAddrTimer); pjAddrTimer=setTimeout(pjMapNote,600); }
+function pjBonus(){
+  PJ.bonus=!PJ.bonus;
+  const t=$pj('pjBonusToggle'); t.classList.toggle('on',PJ.bonus); t.setAttribute('aria-pressed',PJ.bonus);
+  $pj('pjBonusBox').style.display=PJ.bonus?'block':'none';
+  if(!PJ.bonus) pjErr('pjBonusMax',null);
+  pjRenderBonusChips();
+}
+function pjRenderBonusChips(){ const cur=pjVal('pjBonusFor'); $pj('pjBonusChips').innerHTML=PJ_BONUS_TYPES.map((b,i)=>`<span class="${cur===b?'chip':'chip-line'}" onclick="pjBonusFor(${i})">${b}</span>`).join(''); }
+function pjBonusFor(i){ $pj('pjBonusFor').value=PJ_BONUS_TYPES[i]; pjRenderBonusChips(); }
+function pjRestore(){ pjFill(); pjRestoreSeen=true; $pj('pjRestore').style.display='none'; PJ.reached=2; pjOpen(2,true); toast('Saved job restored'); }
+function pjDismissRestore(){ pjRestoreSeen=true; $pj('pjRestore').style.display='none'; }
+
+/* ---- step 2: karigar profile ---- */
+function pjRender2(){
+  const d=pjDefaults(), cat=$pj('pjCat').value, city=pjVal('pjCity');
+  $pj('pjAutoNote').textContent = d.jobs ? `Filled in from ${d.jobs} recent ${cat} jobs. Change anything that doesn’t fit.` : 'Filled in with what most craft jobs ask. Change anything that doesn’t fit.';
+  pjChips('pjExp','exp',[['any','Anyone'],['fresher','Freshers'],['experienced','Experienced']],true);
+  $pj('pjExpYears').style.display = PJ.exp==='experienced' ? 'flex' : 'none';
+  if(PJ.exp!=='experienced') pjErr('pjExpMin',null);
+  pjChips('pjGender','gender',[['both','Men & women'],['male','Men'],['female','Women']],true);
+  pjChips('pjEnglish','english',[['basic','Basic'],['good','Good'],['fluent','Fluent']],true);
+  pjChoices('pjReach','reach',[['nearby','Nearby','Karigars living close to the work. You set the range.'],['city','From a city','Karigars living in the city you pick.']],true);
+  $pj('pjRangeBox').style.display = PJ.reach==='nearby' ? 'block' : 'none';
+  $pj('pjReachCityWrap').style.display = PJ.reach==='city' ? 'block' : 'none';
+  if(PJ.reach!=='city') pjErr('pjReachCity',null);
+  pjRenderRange();
+  $pj('pjReachCityQuick').innerHTML = city ? `<span class="${pjVal('pjReachCity')===city?'chip':'chip-line'}" onclick="pjReachSame()">Same as the job: ${pjHtml(city)}</span>` : '';
+  $pj('pjRelocLabel').textContent = `Karigars from other cities who will move to ${city||'the job city'}?`;
+  pjChips('pjReloc','reloc',[[true,'Yes, allow'],[false,'No, local only']],false);
+  pjRenderTags('skills');
+  pjRenderExtras();
+}
+function pjRangeMoved(v){ PJ.range=+v; pjRenderRange(); }
+function pjRangeQuick(v){ PJ.range=v; pjRenderRange(); }
+function pjRenderRange(){
+  $pj('pjRange').value=PJ.range; $pj('pjRangeVal').textContent=PJ.range;
+  $pj('pjRangeChips').innerHTML = PJ_RANGE_QUICK.map(k=>`<span class="${PJ.range===k?'chip':'chip-line'}" onclick="pjRangeQuick(${k})">${k} km</span>`).join('');
+  $pj('pjRangeHint').textContent = `Karigars living within ${PJ.range} km of the job pin see this job and get its alert.`;
+}
+function pjReachSame(){ const c=pjVal('pjCity'), box=$pj('pjReachCity'); box.value=c; box.dataset.picked=c; pjErr('pjReachCity',null); pjRender2(); }
+function pjRenderExtras(){
+  const L={age:'Age',langs:'Languages',assets:'Must have'};
+  $pj('pjExtraChips').innerHTML = Object.keys(L).map(k=>`<span class="${PJ.extras[k]?'chip':'chip-line'}" onclick="pjOpenExtra('${k}')">${PJ.extras[k]?'✓':'+'} ${L[k]}</span>`).join('');
+  Object.keys(L).forEach(k=>$pj('pjExtra-'+k).style.display = PJ.extras[k] ? 'block' : 'none');
+  pjRenderTags('langs'); pjRenderTags('assets');
+}
+function pjOpenExtra(k){ PJ.extras[k]=true; pjRenderExtras(); }
+function pjCloseExtra(k){
+  PJ.extras[k]=false;
+  if(k==='age'){ $pj('pjAgeMin').value=''; $pj('pjAgeMax').value=''; pjErr('pjAgeMax',null); } else PJ[k]=[];
+  pjRenderExtras();
+}
+
+/* ---- step 3: shift & interview ---- */
+function pjRender3(){
+  pjChips('pjShift','shift',[['day','Day'],['night','Night'],['rotational','Rotational'],['flexible','Flexible']],false);
+  $pj('pjShiftTimes').style.display = (PJ.shift==='day'||PJ.shift==='night') ? 'flex' : 'none';
+  $pj('pjRotBox').style.display = PJ.shift==='rotational' ? 'block' : 'none';
+  $pj('pjFlexBox').style.display = PJ.shift==='flexible' ? 'block' : 'none';
+  pjRenderRot();
+  $pj('pjWorkDays').innerHTML = pjDaysHtml('workDays');
+  pjChoices('pjWorkMode','workMode',[['on_site','At workplace / Site','Comes to your workshop or site'],['remote','Work from home','Works from their own home'],['both','Both (Site & Home)','Either: the karigar chooses']],false);
+  $pj('pjIvDays').innerHTML = pjDaysHtml('ivDays');
+  $pj('pjIvAddressBox').style.display = $pj('pjIvAtJob').checked ? 'none' : 'block';
+  pjRenderTags('perks');
+  pjChoices('pjFee','fee',[[false,'No — free to join','The job shows a “No fee” badge. Karigars trust these more.'],[true,'Yes — the karigar pays a fee','e.g. a security deposit or uniform charge. The amount shows on the job.']],false);
+  $pj('pjFeeBox').style.display = PJ.fee ? 'block' : 'none';
+  if(!PJ.fee) pjErr('pjFeeAmt',null);
+  $pj('pjFeeFor').innerHTML = PJ_FEE_FOR.map((f,i)=>`<span class="${PJ.feeFor===f?'chip':'chip-line'}" onclick="pjSetFeeFor(${i})">${f}</span>`).join('');
+}
+function pjRenderRot(){
+  $pj('pjRotRows').innerHTML = PJ.rot.map((r,i)=>`<div class="field"><div class="between" style="margin-bottom:6px"><span class="tiny muted" style="font-weight:600">Shift ${i+1}</span>${PJ.rot.length>1?`<button class="linkbtn" style="color:var(--muted);padding:0" type="button" onclick="pjRotRemove(${i})">Remove</button>`:''}</div><div class="time2"><input class="input" type="time" value="${r.s}" aria-label="Shift ${i+1} from" onchange="PJ.rot[${i}].s=this.value" /><input class="input" type="time" value="${r.e}" aria-label="Shift ${i+1} to" onchange="PJ.rot[${i}].e=this.value" /></div></div>`).join('');
+  $pj('pjRotAdd').style.display = PJ.rot.length<6 ? 'inline-flex' : 'none';
+}
+function pjRotAdd(){ PJ.rot.push({s:'',e:''}); pjRenderRot(); }
+function pjRotRemove(i){ PJ.rot.splice(i,1); pjRenderRot(); }
+function pjCoreToggled(){ $pj('pjCoreBox').style.display = $pj('pjCore').checked ? 'flex' : 'none'; pjCoreCheck(); }
+// The core window has to fit in a day's hours (a week's hours ÷ 6 work days).
+function pjCoreCheck(){
+  pjErr('pjCore',null);
+  if(PJ.shift!=='flexible' || !$pj('pjCore').checked) return true;
+  const s=pjVal('pjCoreStart'), e=pjVal('pjCoreEnd'); if(!s||!e) return true;
+  const h=+pjVal('pjFlexHours');
+  if(!(h>0)){ pjErr('pjCore','Enter the total working hours first.'); return false; }
+  const perDay = $pj('pjFlexPer').value==='week' ? h/6 : h, core=pjMins(s,e)/60, r=n=>Math.round(n*10)/10;
+  if(core>perDay+1e-9){ pjErr('pjCore',`Core hours (${r(core)} hrs) can’t be more than the working hours in a day (${r(perDay)} hrs).`); return false; }
+  return true;
+}
+function pjSetFeeFor(i){ PJ.feeFor = PJ.feeFor===PJ_FEE_FOR[i] ? '' : PJ_FEE_FOR[i]; pjRender3(); }
+function pjAiLang(l){
+  PJ.aiLang=l;
+  document.querySelectorAll('#pjAiLang button').forEach((b,i)=>b.classList.toggle('on',(i===0)===(l==='en')));
+  if(PJ.drafts) pjAiWrite();
+}
+function pjAiWrite(){
+  const title=pjVal('pjTitle');
+  if(title.length<3){ toast('Type the job title first (step 1)'); return; }
+  const btn=$pj('pjAiBtn'); btn.disabled=true; btn.lastChild.textContent=' Writing…';
+  $pj('pjAiDrafts').innerHTML='<p class="hint" style="margin-top:10px">Reading your job and writing a description…</p>';
+  setTimeout(()=>{
+    btn.disabled=false; btn.lastChild.textContent=' Write with AI';
+    const en=PJ.aiLang==='en', city=pjVal('pjCity')||(en?'your city':'आपके शहर'), n=parseInt(pjVal('pjOpenings'))||1;
+    const sk=PJ.skills.slice(0,2).join(en?' and ':' और ')||(en?'the daily work':'रोज़ का काम'), days=pjDaysLabel(PJ.workDays)||'Mon–Sat';
+    PJ.drafts = en ? [
+      `We need ${n} skilled ${title} for our work in ${city}. Steady work all year, pay on time every month, and a friendly team. Bring a few samples of your work to the interview.`,
+      `${title} wanted in ${city}. You will handle ${sk} with care and finish on time. ${PJ.shift==='night'?'Night':'Day'} shift, ${days}. Freshers who learn fast can also apply.`
+    ] : [
+      `हमें ${city} में ${n} कुशल ${title} चाहिए। पूरे साल पक्का काम, हर महीने समय पर पैसा और अच्छी टीम। इंटरव्यू में अपने काम के कुछ सैंपल साथ लाएँ।`,
+      `${city} में ${title} की ज़रूरत है। ${sk} का काम ध्यान से और समय पर करना होगा। ${PJ.shift==='night'?'रात':'दिन'} की शिफ़्ट, ${days}। जल्दी सीखने वाले फ्रेशर भी अप्लाई कर सकते हैं।`
+    ];
+    $pj('pjAiDrafts').innerHTML='<p class="hint" style="margin-top:12px">Tap a draft to use it, then change what you like.</p>'+PJ.drafts.map((d,i)=>`<button type="button" class="ai-draft" onclick="pjUseDraft(${i})">${pjHtml(d)}</button>`).join('');
+  },900);
+}
+function pjUseDraft(i){ $pj('pjDesc').value=PJ.drafts[i]; pjErr('pjDesc',null); $pj('pjAiDrafts').innerHTML=''; PJ.drafts=null; }
+
+/* ---- step 4: preview & publish ---- */
+function pjRender4(){
+  $pj('pjPreview').innerHTML=pjPreviewHtml();
+  pjRenderMatch();
+  pjChoices('pjContact','contact',[['apply','Apply in the app','Karigars apply here; you check them in Applicants.'],['call','Call me directly','Your number shows on the job. Karigars call you.'],['both','Both','Karigars can apply in the app or call you.']],false);
+  $pj('pjPhoneField').style.display = PJ.contact==='apply' ? 'none' : 'block';
+  $pj('pjDesigReq').style.display = PJ.contact==='apply' ? 'none' : 'inline';
+  $pj('pjDesigOpt').style.display = PJ.contact==='apply' ? 'inline' : 'none';
+  if(PJ.contact==='apply'){ pjErr('pjPhone',null); pjErr('pjDesig',null); }
+  pjRenderDesig();
+  pjChoices('pjUrgency','urgency',[['immediate','Urgent — within 1–2 weeks','Your job shows an “Urgent” tag.'],['can_wait','No rush','Finding the right karigar matters more.']],false);
+  if(!$pj('pjExpires').value) $pj('pjExpires').value=pjDatePlus(15);
+}
+function pjRenderDesig(){ const cur=pjVal('pjDesig').toLowerCase(); $pj('pjDesigChips').innerHTML=PJ_DESIGNATIONS.map((d,i)=>`<span class="${cur===d.toLowerCase()?'chip':'chip-line'}" onclick="pjPickDesig(${i})">${d}</span>`).join(''); }
+function pjPickDesig(i){ $pj('pjDesig').value=PJ_DESIGNATIONS[i]; pjErr('pjDesig',null); pjRenderDesig(); }
+function pjPayText(){ const a=pjVal('pjWageMin'), b=pjVal('pjWageMax'); return a||b ? [a,b].filter(Boolean).map(pjMoney).join(' – ') : ''; }
+function pjShiftText(){
+  if(PJ.shift==='rotational') return PJ.rot.filter(r=>r.s&&r.e).map((r,i)=>`Shift ${i+1}: ${pjHours(r.s,r.e)}`).join(' · ') || 'Rotational shifts';
+  if(PJ.shift==='flexible'){ const h=pjVal('pjFlexHours'); return ['Flexible', h?`${h} hrs a ${$pj('pjFlexPer').value}`:'', $pj('pjCore').checked&&pjVal('pjCoreStart')&&pjVal('pjCoreEnd')?`core ${pjHours(pjVal('pjCoreStart'),pjVal('pjCoreEnd'))}`:''].filter(Boolean).join(' · '); }
+  return [`${PJ.shift==='night'?'Night':'Day'} shift`, pjHours(pjVal('pjShiftStart'),pjVal('pjShiftEnd'))].filter(Boolean).join(' · ');
+}
+function pjBlock(n,title,rows){
+  return `<div class="pj-card"><div class="between"><h3 style="margin:0">${title}</h3><button class="linkbtn" type="button" onclick="pjOpen(${n})"><svg class="ic" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg> Edit</button></div>`
+    + '<dl class="pv-dl">'+rows.filter(r=>r[1]).map(([k,v])=>`<dt>${k}</dt><dd>${pjHtml(v)}</dd>`).join('')+'</dl></div>';
+}
+function pjPreviewHtml(){
+  const cat=$pj('pjCat').value, catLabel = cat===PJ_OTHER ? 'Other' : cat;
+  const city=pjVal('pjCity'), state=$pj('pjState').value, n=parseInt(pjVal('pjOpenings'))||1, pay=pjPayText();
+  const bonus = PJ.bonus && +pjVal('pjBonusMax')>0 ? `Bonus up to ${pjMoney(pjVal('pjBonusMax'))} a month${pjVal('pjBonusFor')?' · '+pjVal('pjBonusFor'):''}` : '';
+  const a=pjVal('pjExpMin'), b=pjVal('pjExpMax');
+  const exp = PJ.exp==='any' ? 'Anyone' : PJ.exp==='fresher' ? 'Freshers' : (a ? (b ? `${a}–${b} yrs` : `${a}+ yrs`) : 'Experienced');
+  const reach = PJ.reach==='nearby' ? `Within ${PJ.range} km of the job` : (pjVal('pjReachCity') ? `Anywhere in ${pjVal('pjReachCity')}` : '');
+  const age = PJ.extras.age ? [pjVal('pjAgeMin'),pjVal('pjAgeMax')].filter(Boolean).join('–') : '';
+  const iv = [pjDaysLabel(PJ.ivDays), pjHours(pjVal('pjIvStart'),pjVal('pjIvEnd'))].filter(Boolean).join(' · ');
+  const fee = PJ.fee ? [pjVal('pjFeeAmt')?pjMoney(pjVal('pjFeeAmt')):'', PJ.feeFor].filter(Boolean).join(' · ') : 'No fee — free to join';
+  const desc=pjVal('pjDesc');
+  const ic = p => `<svg class="ic" viewBox="0 0 24 24">${p}</svg>`;
+  return `<div class="card" style="padding:16px;margin-bottom:12px">
+      <div class="between" style="align-items:flex-start"><div class="pv-title">${pjHtml(pjVal('pjTitle')||'Job title')}</div>${PJ.urgency==='immediate'?'<span class="pill rejected" style="flex:0 0 auto">Urgent</span>':''}</div>
+      <div class="tiny muted">Sri Sai Constructions · ${pjHtml([city,state].filter(Boolean).join(', ')||'Location')}</div>
+      <div class="row" style="margin-top:9px"><span class="chip">${pjHtml(catLabel||'No craft picked')}</span></div>
+      <div class="pv-pay">${pay?pjHtml(pay)+' <span>a month</span>':'<span>Pay not shown</span>'}</div>
+      ${bonus?`<div class="pv-bonus">+ ${pjHtml(bonus)}</div>`:''}
+      <div class="jobcard" style="padding:0"><div class="meta">
+        <span class="metaitem">${ic('<circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/>')} ${n} ${n===1?'opening':'openings'}</span>
+        <span class="metaitem">${ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')} ${pjHtml(pjShiftText())}</span>
+        <span class="metaitem">${ic('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>')} ${pjHtml(pjDaysLabel(PJ.workDays)||'—')}</span>
+      </div></div>
+    </div>`
+    + pjBlock(1,'Work &amp; pay',[['Craft',catLabel],['Openings',String(n)],['Address',[pjVal('pjAddress'),city,state].filter(Boolean).join(', ')],['Pay',pay?pay+' a month':'Not shown'],['Bonus / incentive',bonus],['Note',pjVal('pjNote')]])
+    + pjBlock(2,'Karigar profile',[['Experience',exp],['Who can apply',{both:'Men & women',male:'Men',female:'Women'}[PJ.gender]],['English',{basic:'Basic',good:'Good',fluent:'Fluent'}[PJ.english]],['Karigars from',reach],['Other cities',PJ.reloc?'Yes, if they move here':'No, local only'],['Skills',PJ.skills.join(', ')],['Age',age?age+' yrs':''],['Languages',PJ.langs.join(', ')],['Must have',PJ.assets.join(', ')]])
+    + pjBlock(3,'Shift &amp; interview',[['Shift',pjShiftText()],['Working days',pjDaysLabel(PJ.workDays)],['Work place',{on_site:'At workplace / Site',remote:'Work from home',both:'Both (Site & Home)'}[PJ.workMode]],['Interview',iv],['Interview at',$pj('pjIvAtJob').checked?'The work address':pjVal('pjIvAddress')],['Perks',PJ.perks.join(', ')],['Fee from karigar',fee],['Description',desc.length>180?desc.slice(0,180)+'…':desc]]);
+}
+function pjRenderMatch(){
+  const jobCity=pjVal('pjCity'), city = PJ.reach==='city' ? pjVal('pjReachCity') : jobCity;
+  let list=PJ_KARIGARS.filter(k=>PJ.gender==='both' || k.g===PJ.gender);
+  if(PJ.exp==='fresher') list=list.filter(k=>k.exp===0);
+  if(PJ.exp==='experienced') list=list.filter(k=>k.exp>=(+pjVal('pjExpMin')||1));
+  if(PJ.reach==='nearby') list=list.filter(k=>k.km<=PJ.range);
+  const where = PJ.reach==='nearby' ? `within ${PJ.range} km of the job` : (city ? `in ${city}` : 'in the city you pick');
+  const cat=$pj('pjCat').value, skill = PJ.skills[0] || (cat && cat!==PJ_OTHER ? cat : 'Craft work');
+  const place = k => PJ.reach==='nearby' ? `${k.km} km<br>${jobCity==='Jaipur'?k.area:pjHtml(jobCity)}` : (city==='Jaipur' ? k.area : pjHtml(city));
+  $pj('pjMatch').innerHTML = list.length
+    ? `<p class="tiny muted" style="margin:-4px 0 4px"><b style="color:var(--fg);font-size:15px">${list.length}</b> karigars match, ${pjHtml(where)}.</p>`
+      + list.slice(0,5).map(k=>`<div class="mk"><div class="av">${k.n.split(/[\s.]+/).filter(Boolean).map(w=>w[0]).join('').slice(0,2)}</div><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px">${k.n}</div><div class="tiny muted">${k.exp?k.exp+' yrs exp':'Fresher'} · ${pjHtml(skill)}</div></div><div class="tiny muted" style="text-align:right">${place(k)}</div></div>`).join('')
+      + '<p class="hint">These karigars get your job in their feed and alerts once it is live.</p>'
+    : '<p class="tiny muted" style="margin:0">No karigars match yet. Try a bigger range, or ask for less.</p>';
+}
+function pjAiToggle(which){
+  if(which==='short'){ PJ.aiShort=!PJ.aiShort; if(!PJ.aiShort) PJ.aiCall=false; }
+  else { if(!PJ.aiShort){ toast('Turn on AI shortlist first'); return; } PJ.aiCall=!PJ.aiCall; }
+  [['pjAiShort',PJ.aiShort],['pjAiCall',PJ.aiCall]].forEach(([id,on])=>{ $pj(id).classList.toggle('on',on); $pj(id).setAttribute('aria-pressed',on); });
+}
+function pjPost(){
+  for(const s of [1,2,3,4]){
+    if(!pjCheck(s)){ pjOpen(s,true); pjShowStepErr(); return; }
+  }
+  const cat=$pj('pjCat').value;
+  MYJOBS.unshift({id:Date.now(),title:pjVal('pjTitle'),cat:cat===PJ_OTHER?'Other':cat,city:pjVal('pjCity'),state:$pj('pjState').value,min:+pjVal('pjWageMin')||0,max:+pjVal('pjWageMax')||0,type:'month',vac:parseInt(pjVal('pjOpenings'))||1,shift:PJ.shift,status:'active',posted:'Just now',applicants:0,shortlisted:0,hired:0,views:0,skills:[...PJ.skills],perks:[...PJ.perks],desc:pjVal('pjDesc')});
+  renderMyJobs('active'); renderHomeJobs();
+  pjReset();
+  switchTab('s-jobs');
+  toast('Job posted! Karigars are being told 🎉');
+}
+function pjSaveDraft(){
+  if(!pjVal('pjTitle')){ pjOpen(1,true); pjErr('pjTitle','Enter the job title to save a draft.'); pjShowStepErr(); return; }
+  back(); toast('Saved as draft — finish it any time');
+}
+// Everything back to a new, empty job.
+function pjReset(){
+  PJ=pjFresh();
+  document.querySelectorAll('#s-postjob input, #s-postjob textarea').forEach(el=>{ if(el.type==='checkbox') el.checked=el.defaultChecked; else el.value=el.defaultValue; delete el.dataset.picked; });
+  document.querySelectorAll('#s-postjob select').forEach(el=>{ el.selectedIndex=0; });
+  document.querySelectorAll('#s-postjob .field-err').forEach(el=>{ el.textContent=''; el.classList.remove('show'); });
+  document.querySelectorAll('#s-postjob .bad').forEach(el=>el.classList.remove('bad'));
+  $pj('pjBonusToggle').classList.remove('on'); $pj('pjBonusBox').style.display='none';
+  ['pjAiShort','pjAiCall'].forEach(id=>$pj(id).classList.add('on'));
+  $pj('pjCity').disabled=true; $pj('pjCity').placeholder='Pick state first';
+  $pj('pjCoreBox').style.display='none';
+  $pj('pjNoteCount').textContent='0'; $pj('pjAiDrafts').innerHTML='';
+  pjCatHint(null); pjMapNote(); pjRenderBonusChips(); pjAiLang('en');
+}
+// The demo job behind "Continue it" and the #post2–#post4 links.
+function pjFill(){
+  const set=(id,v)=>{ $pj(id).value=v; };
+  set('pjTitle','Darzi'); $pj('pjCat').value='Tailoring'; PJ.catAuto='Tailoring'; pjCatHint('suggested');
+  set('pjOpenings','3'); $pj('pjState').value='Rajasthan'; pjStatePicked();
+  set('pjCity','Jaipur'); $pj('pjCity').dataset.picked='Jaipur';
+  set('pjAddress','B-12, Sanganer Industrial Area'); pjMapNote();
+  set('pjWageMin','12000'); set('pjWageMax','18000');
+  if(!PJ.bonus) pjBonus();
+  set('pjBonusMax','2000'); set('pjBonusFor','Per-piece rate'); pjRenderBonusChips();
+  set('pjNote','Must know blouse and kurti cutting. Bring your own scissors.'); $pj('pjNoteCount').textContent=pjVal('pjNote').length;
+  Object.assign(PJ,{exp:'experienced',gender:'both',english:'basic',reach:'nearby',range:10,reloc:false,touched:{exp:true,gender:true,english:true,reach:true}});
+  set('pjExpMin','2'); set('pjExpMax','8');
+  PJ.skills=['Cutting','Blouse stitching','Kurti / suit stitching']; PJ.autoSkills=null;
+  PJ.extras.langs=true; PJ.langs=['Hindi'];
+  PJ.extras.assets=true; PJ.assets=['Aadhaar card'];
+  PJ.shift='day'; set('pjShiftStart','09:30'); set('pjShiftEnd','18:30');
+  PJ.perks=['Food','Weekly off'];
+  set('pjDesc','We need 3 skilled tailors for blouse and kurti work at our Sanganer workshop. Steady work all year and pay on time every month. Bring a few samples of your stitching to the interview.');
+  PJ.urgency='immediate'; set('pjCName','Ramesh Kumar');
+}
+function pjDeepLink(n){
+  if(n>1){ pjFill(); pjRestoreSeen=true; PJ.reached=4; }
+  $pj('pjRestore').style.display = pjRestoreSeen ? 'none' : 'block';
+  go('s-postjob'); pjOpen(n,true);
+}
+function pjInit(){
+  $pj('pjCat').innerHTML = '<option value="">Select a craft</option>' + PJ_CATS.map(c=>`<option>${pjHtml(c)}</option>`).join('') + `<option value="${PJ_OTHER}">Other (not in the list)</option>`;
+  $pj('pjState').innerHTML = '<option value="">Select state</option>' + Object.keys(PJ_PLACES).map(s=>`<option>${s}</option>`).join('');
+  pjRenderBonusChips();
+  pjOpen(1,true);
+}
 
 /* ============================ MY JOBS ============================ */
 function wageStr(j){ if(!j.min&&!j.max) return "Not disclosed"; return "₹"+[j.min,j.max].filter(Boolean).map(n=>n.toLocaleString("en-IN")).join("–")+(j.type?" / "+j.type:""); }
@@ -1762,7 +2764,7 @@ function toast(msg){ const t=document.getElementById('toast'); t.innerHTML='<svg
 function emptyHtml(t,s){ return `<div class="empty"><svg fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg><div style="font-weight:600;color:var(--fg)">${t}</div>${s?`<div class="tiny" style="margin-top:4px">${s}</div>`:''}</div>`; }
 
 /* ============================ INIT ============================ */
-renderRegChips(); renderPostChips();
+renderRegChips(); pjInit();
 renderMyJobs('active'); renderHomeJobs(); renderHomeApplicants();
 renderWCatChips(); renderWorkers(WORKERS);
 renderNotis(); renderReviews(); renderLangs();
@@ -1776,6 +2778,7 @@ renderConvList(); refreshCredits();
   if(h.startsWith('manage')){ stack=['s-jobs']; openManage(parseInt(h.slice(6))||1); }
   else if(h.startsWith('worker')){ stack=['s-workers']; openWorker(parseInt(h.slice(6))||1); }
   else if(h.startsWith('chat')){ stack=['s-home']; openChat(parseInt(h.slice(4))||1); }
+  else if(h.startsWith('post')){ stack=['s-home']; pjDeepLink(parseInt(h.slice(4))||1); }
   else if(h.startsWith('reg')){ document.getElementById('bnav').classList.add('hidden'); stack=['s-otp']; go('s-register'); regStep(parseInt(h.slice(3))||1); }
   else if(TABS.includes(h)){ switchTab(h); }
   else if(document.getElementById(h)){ stack=['s-home']; go(h); }

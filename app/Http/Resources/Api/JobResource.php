@@ -33,9 +33,8 @@ class JobResource extends JsonResource
             // on_site | remote | both: a "Work from home" chip on the card.
             'work_mode' => $this->work_mode,
             'work_mode_label' => $this->resource->workModeLabel(),
-            // full_time | part_time: a "Part time" chip on the card.
-            'job_type' => $this->job_type ?? 'full_time',
-            'job_type_label' => JobDetailLabels::jobType($this->job_type ?? 'full_time'),
+            // Bonus on top of the pay, for a line under the wage: "Up to ₹2,000 a month · Per-piece rate".
+            'incentive_label' => JobDetailLabels::incentive($this->incentive_max, $this->incentive_type),
             // An "Urgent" chip when the employer is hiring immediately.
             'urgent' => $this->hiring_urgency === 'immediate',
             'vacancies' => $this->vacancies,

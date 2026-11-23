@@ -1,11 +1,10 @@
-// The job details added on 2026-11-19 (WorkIndia-style job form): their
-// values, as the server takes them, and the i18n keys that label each one on
-// the job form and the job pages. Mirrors App\Support\ReferenceData.
+// The job details (2026-11-19, redone 2026-11-22): their values, as the
+// server takes them, and the i18n keys that label each one on the job form
+// and the job pages. Mirrors App\Support\ReferenceData. Job type and minimum
+// education left the job post on 2026-11-22.
 
-export const JOB_TYPES = ['full_time', 'part_time'] as const;
 export const EXPERIENCE_LEVELS = ['any', 'fresher', 'experienced'] as const;
-export const EDUCATION_LEVELS = ['Below 10th', '10th Pass', '12th Pass', 'ITI / Diploma', 'Graduate', 'Post Graduate'] as const;
-export const ENGLISH_LEVELS = ['none', 'basic', 'good', 'fluent'] as const;
+export const ENGLISH_LEVELS = ['basic', 'good', 'fluent'] as const;
 export const REACH = ['nearby', 'city'] as const;
 export const FEE_PURPOSES = ['uniform', 'tools', 'security_deposit', 'training', 'exam', 'documentation', 'other'] as const;
 export const ASSETS = ['aadhaar', 'pan', 'bank_account', 'smartphone', 'bike', 'driving_licence', 'own_tools', 'certificate'] as const;
@@ -15,25 +14,17 @@ export const DEFAULT_WORK_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 export type ExperienceLevel = (typeof EXPERIENCE_LEVELS)[number];
 
-// Education values carry spaces and slashes, which i18n paths cannot.
-const EDUCATION_KEYS: Record<string, string> = {
-    'Below 10th': 'below10',
-    '10th Pass': 'tenth',
-    '12th Pass': 'twelfth',
-    'ITI / Diploma': 'iti',
-    Graduate: 'graduate',
-    'Post Graduate': 'postGraduate',
-};
-
-export const educationKey = (level: string) => `jobDetail.education.${EDUCATION_KEYS[level] ?? 'below10'}`;
-export const jobTypeKey = (type: string) => `jobDetail.jobType.${type}`;
-export const englishKey = (level: string) => `jobDetail.english.${level}`;
+// The old "none" (no English needed) reads as Basic.
+export const englishKey = (level: string) => `jobDetail.english.${level === 'none' ? 'basic' : level}`;
 export const feePurposeKey = (purpose: string) => `jobDetail.feePurpose.${purpose}`;
 export const assetKey = (asset: string) => `jobDetail.assets.${asset}`;
 export const urgencyKey = (urgency: string) => `jobDetail.urgency.${urgency}`;
 export const weekdayKey = (day: string) => `jobDetail.days.${day}`;
 
 type Translate = (key: string, named?: Record<string, unknown>) => string;
+
+/** A "must have" item: one of the usual ones by its name, the employer's own as written. */
+export const assetLabel = (asset: string, t: Translate): string => ((ASSETS as readonly string[]).includes(asset) ? t(assetKey(asset)) : asset);
 
 /** Days as people say them: "Every day", "Mon–Sat", "Mon, Wed, Fri". */
 export const daysLabel = (days: string[] | null | undefined, t: Translate): string | null => {

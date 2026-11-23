@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\JobListing;
 use App\Services\Geocoder;
+use App\Support\JobDetailLabels;
 use App\Support\ReferenceData;
 use App\Support\Wage;
 use Illuminate\Contracts\Validation\Validator;
@@ -37,14 +38,27 @@ class JobListingRequest extends FormRequest
         }
 
         // Older app builds send neither: their jobs are on-site, as every job
-        // was before. A remote job's interview defaults to remote too.
-        if (! $this->filled('work_mode')) {
+        // was before, and an edit keeps what the job had.
+        $workModeSent = $this->filled('work_mode');
+
+        if (! $workModeSent) {
             $this->merge(['work_mode' => $this->route('job')?->work_mode ?? 'on_site']);
         }
 
+        // The job post no longer asks how the interview is held (2026-11-22):
+        // it follows where the work is done (in person, phone / video, or the
+        // karigar's choice). An older app build that still sends it keeps its
+        // answer, and an edit that sends neither keeps the job's.
         if (! $this->filled('interview_mode')) {
-            $this->merge(['interview_mode' => $this->route('job')?->interview_mode
-                ?? ($this->input('work_mode') === 'remote' ? 'remote' : 'on_site')]);
+            $job = $this->route('job');
+
+            $this->merge(['interview_mode' => ! $workModeSent && $job?->interview_mode
+                ? $job->interview_mode
+                : match ($this->input('work_mode')) {
+                    'remote' => 'remote',
+                    'both' => 'both',
+                    default => 'on_site',
+                }]);
         }
 
         if (! $this->has('requires_worker_fee')) {
@@ -69,6 +83,13 @@ class JobListingRequest extends FormRequest
         }
 
         $this->prepareDetails();
+        $this->prepareReach();
+
+        foreach (['contact_name', 'contact_designation'] as $field) {
+            if (is_string($this->input($field))) {
+                $this->merge([$field => trim($this->input($field)) ?: null]);
+            }
+        }
 
         if (is_array($this->input('perks'))) {
             $this->merge(['perks' => collect($this->input('perks'))
@@ -159,20 +180,27 @@ class JobListingRequest extends FormRequest
             'worker_fee_amount' => ['nullable', 'numeric', 'min:1', 'max:1000000', 'required_if:requires_worker_fee,true'],
             // What the fee is for: uniform, tools, security_deposit…
             'worker_fee_purpose' => ['nullable', 'string', Rule::in(ReferenceData::WORKER_FEE_PURPOSES)],
-            // The details WorkIndia asks for (2026-11-19). All optional: an
-            // older app build leaves them out, and an edit then keeps them.
-            'job_type' => ['sometimes', 'required', 'string', Rule::in(ReferenceData::JOB_TYPES)],
-            // The lowest education taken, "or above".
-            'education' => ['nullable', 'string', Rule::in(ReferenceData::EDUCATION_LEVELS)],
+            // The job details (2026-11-19, redone 2026-11-22). All optional:
+            // an older app build leaves them out, and an edit then keeps them.
+            // Job type and minimum education are no longer asked; sent anyway,
+            // they are ignored.
             'english' => ['nullable', 'string', Rule::in(ReferenceData::ENGLISH_LEVELS)],
             'age_min' => ['nullable', 'integer', 'min:'.ReferenceData::JOB_AGE_MIN, 'max:'.ReferenceData::JOB_AGE_MAX],
             'age_max' => ['nullable', 'integer', 'min:'.ReferenceData::JOB_AGE_MIN, 'max:'.ReferenceData::JOB_AGE_MAX, 'gte:age_min'],
-            'languages' => ['nullable', 'array', 'max:'.count(ReferenceData::SPOKEN_LANGUAGES)],
-            'languages.*' => ['string', Rule::in(ReferenceData::SPOKEN_LANGUAGES)],
-            'assets' => ['nullable', 'array', 'max:'.count(ReferenceData::JOB_ASSETS)],
-            'assets.*' => ['string', Rule::in(ReferenceData::JOB_ASSETS)],
-            // nearby (within NEARBY_KM of the pin) | city
+            // The usual languages, and any the employer adds in their own words.
+            'languages' => ['nullable', 'array', 'max:'.ReferenceData::MAX_JOB_LANGUAGES],
+            'languages.*' => ['string', 'max:30'],
+            // The usual items by key (ReferenceData::JOB_ASSETS), and any the employer adds.
+            'assets' => ['nullable', 'array', 'max:'.ReferenceData::MAX_JOB_ASSETS],
+            'assets.*' => ['string', 'max:40'],
+            // Get karigars from: nearby (within reach_km of the pin) | city (reach_city).
             'reach' => ['nullable', 'string', Rule::in(ReferenceData::JOB_REACH)],
+            'reach_km' => ['nullable', 'integer', 'min:'.ReferenceData::REACH_KM_MIN, 'max:'.ReferenceData::REACH_KM_MAX],
+            'reach_city' => [
+                Rule::requiredIf(fn () => $this->input('reach') === 'city' && $this->input('status') !== 'draft'),
+                'nullable', 'string', 'max:100',
+            ],
+            'reach_state' => ['nullable', 'string', 'max:100'],
             'relocation_allowed' => ['sometimes', 'boolean'],
             // Pay on top of the salary: up to this much a month, and what it is.
             'incentive_max' => ['nullable', 'numeric', 'min:1', 'max:10000000'],
@@ -189,15 +217,32 @@ class JobListingRequest extends FormRequest
             'other_requirements' => ['nullable', 'string', 'max:500'],
             'contact_mode' => ['required', 'string', 'in:apply,call,both'],
             'contact_phone' => ['nullable', 'string', 'max:20', 'required_if:contact_mode,call', 'required_if:contact_mode,both'],
-            // Who picks up when a karigar calls.
+            // The contact person: who the karigar meets, and who picks up a call.
             'contact_name' => ['nullable', 'string', 'max:100'],
-            'contact_designation' => ['nullable', 'string', 'max:100'],
+            // Required on a job that takes calls (call / both) going live or
+            // being saved live, from the website and the app alike
+            // (2026-11-22). Optional on an apply-only job; a draft can wait.
+            'contact_designation' => [
+                Rule::requiredIf(fn () => $this->input('status') !== 'draft' && in_array($this->input('contact_mode'), ['call', 'both'], true)),
+                'nullable', 'string', 'max:100',
+            ],
             // The employer's AI switches for this job. Optional: left out, a
             // new job gets both on and an edit keeps what it had.
             'ai_shortlist_enabled' => ['sometimes', 'boolean'],
             'ai_call_enabled' => ['sometimes', 'boolean'],
             'status' => ['required', 'string', 'in:draft,active,closed'],
             'expires_at' => ['nullable', 'date', 'after:today'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'contact_designation.required' => __('Enter the contact person’s designation, e.g. Owner or Supervisor.'),
+            'reach_city.required' => __('Pick the city the karigars should come from.'),
         ];
     }
 
@@ -262,18 +307,26 @@ class JobListingRequest extends FormRequest
     }
 
     /**
-     * Tidies the details added on 2026-11-19: lists lose blanks and repeats,
-     * a remote interview has no address, and no incentive amount means no
-     * incentive type. A new job is full time unless it says otherwise.
+     * Tidies the job details: lists lose blanks and repeats (in any case), a
+     * usual language or "must have" item is stored as the usual one even when
+     * typed ("hindi", "Aadhaar card" → aadhaar), a remote interview has no
+     * address, and no incentive amount means no incentive type. English "none",
+     * from an older build, is Basic now.
      */
     private function prepareDetails(): void
     {
         foreach (['languages', 'assets', 'work_days', 'interview_days'] as $field) {
             if (is_array($this->input($field))) {
                 $list = collect($this->input($field))
-                    ->map(fn ($v) => is_string($v) ? trim($v) : $v)
+                    ->map(fn ($v) => is_string($v) ? trim(preg_replace('/\s+/u', ' ', $v)) : $v)
                     ->filter(fn ($v) => $v !== '' && $v !== null)
-                    ->unique()
+                    ->map(fn ($v) => match (true) {
+                        ! is_string($v) => $v,
+                        $field === 'assets' => JobDetailLabels::assetValue($v),
+                        $field === 'languages' => self::languageName($v),
+                        default => $v,
+                    })
+                    ->unique(fn ($v) => is_string($v) ? mb_strtolower($v) : $v)
                     ->values()
                     ->all();
 
@@ -281,8 +334,8 @@ class JobListingRequest extends FormRequest
             }
         }
 
-        if ($this->route('job') === null && ! $this->filled('job_type')) {
-            $this->merge(['job_type' => 'full_time']);
+        if ($this->input('english') === 'none') {
+            $this->merge(['english' => 'basic']);
         }
 
         if ($this->has('incentive_max') && ! $this->filled('incentive_max')) {
@@ -298,6 +351,91 @@ class JobListingRequest extends FormRequest
                 $this->merge([$field => trim($this->input($field)) ?: null]);
             }
         }
+    }
+
+    /**
+     * "Get karigars from" (2026-11-22). Nearby takes a range, 10 km when none
+     * is sent; a city job names the city, which the employer must pick. An
+     * older app build sends neither: its nearby job keeps the range it had
+     * (else 10 km) and its city job reaches the job's own city, as before.
+     * The other reach's fields are cleared. Without `reach`, nothing changes.
+     */
+    private function prepareReach(): void
+    {
+        if (! $this->has('reach')) {
+            return;
+        }
+
+        $job = $this->route('job');
+        $reach = $this->input('reach');
+
+        if ($reach === 'nearby') {
+            if (! $this->filled('reach_km')) {
+                $this->merge(['reach_km' => $job?->reach === 'nearby' && $job->reach_km ? $job->reach_km : ReferenceData::NEARBY_KM]);
+            }
+            $this->merge(['reach_city' => null, 'reach_state' => null]);
+
+            return;
+        }
+
+        if ($reach === 'city') {
+            if (! $this->has('reach_city')) {
+                $kept = $job?->reach === 'city' && filled($job->reach_city);
+                $this->merge([
+                    'reach_city' => $kept ? $job->reach_city : $this->input('city', $job?->city),
+                    'reach_state' => $kept ? $job->reach_state : $this->input('state', $job?->state),
+                ]);
+            }
+            $this->merge(['reach_km' => null, ...self::placeNames($this->input('reach_city'), $this->input('reach_state'))]);
+
+            return;
+        }
+
+        $this->merge(['reach_km' => null, 'reach_city' => null, 'reach_state' => null]);
+    }
+
+    /**
+     * A city and state as the city list spells them ("jaipur" → Jaipur), so
+     * karigars' cities match; anything not on the list stays as typed.
+     *
+     * @return array{reach_city: mixed, reach_state: mixed}
+     */
+    private static function placeNames(mixed $city, mixed $state): array
+    {
+        if (! is_string($city) || trim($city) === '') {
+            return ['reach_city' => $city, 'reach_state' => is_string($state) ? (trim($state) ?: null) : $state];
+        }
+
+        $city = trim($city);
+        $state = is_string($state) ? trim($state) : null;
+
+        foreach (ReferenceData::states() as $known) {
+            if ($state !== null && mb_strtolower($known) === mb_strtolower($state)) {
+                $state = $known;
+                break;
+            }
+        }
+
+        foreach (ReferenceData::citiesFor($state) as $known) {
+            if (mb_strtolower($known) === mb_strtolower($city)) {
+                $city = $known;
+                break;
+            }
+        }
+
+        return ['reach_city' => $city, 'reach_state' => $state ?: null];
+    }
+
+    /** A usual language as the list spells it ("hindi" → Hindi); any other as typed. */
+    private static function languageName(string $language): string
+    {
+        foreach (ReferenceData::SPOKEN_LANGUAGES as $known) {
+            if (mb_strtolower($known) === mb_strtolower($language)) {
+                return $known;
+            }
+        }
+
+        return $language;
     }
 
     /**

@@ -132,6 +132,10 @@ One call the app can cache on first launch:
 ```
 
 ### `GET /reference/cities?state=Tamil%20Nadu` → `{ "cities": [...] }`
+### `GET /reference/cities/search?q=kanpur` → `{ "cities": [ { "city": "Kanpur", "state": "Uttar Pradesh" }, ... ] }`
+Cities of every state matching `q` (required, ≤50), up to 8, best match
+first and bigger places first among equals. For the job post's "Get karigars
+from → From a city" box (2026-11-22).
 ### `GET /reference/job-categories` → `{ "job_categories": [...] }`
 
 ---
@@ -331,7 +335,7 @@ and emails the employer a confirmation.
   "wage_min": 20000, "wage_max": 26000, "wage_type": "monthly",
   "state": "Rajasthan", "city": "Jaipur", "address": "Plot 12, Sanganer",
   "latitude": 26.8, "longitude": 75.8,          // optional: placed from the address when missing
-  "work_mode": "both", "interview_mode": "remote",
+  "work_mode": "both",                          // the interview follows it (no interview_mode since 2026-11-22)
   "vacancies": 3, "experience_min": 1, "experience_max": 5,
   "shift": "day", "shift_start": "09:00", "shift_end": "18:00",
   // rotational instead: "shift_timings": [{ "start": "06:00", "end": "14:00" }, …] (1–6)
@@ -342,13 +346,13 @@ and emails the employer a confirmation.
   "contact_name": "Ramesh Kumar", "contact_designation": "Supervisor",
   "requires_worker_fee": false,
   // "worker_fee_purpose": "uniform",           // with a fee: uniform | tools | security_deposit | training | exam | documentation | other
-  // The WorkIndia-style details (2026-11-19), all optional:
-  "job_type": "full_time",                      // full_time (default) | part_time
-  "education": "10th Pass",                     // the lowest taken, "or above": one of education_levels
-  "english": "basic",                           // none | basic | good | fluent
+  // The job details (2026-11-19, redone 2026-11-22), all optional:
+  "english": "basic",                           // basic | good | fluent
   "age_min": 18, "age_max": 40,                 // 18–70
-  "languages": ["Hindi"], "assets": ["aadhaar", "own_tools"],
-  "reach": "nearby",                            // nearby (within 10 km) | city
+  "languages": ["Hindi", "Marwari"],            // the usual ones and the employer's own
+  "assets": ["aadhaar", "Sewing machine"],      // usual items by value, the employer's own as typed
+  "reach": "nearby", "reach_km": 15,            // nearby: 1–50 km (10 when left out)
+  // or: "reach": "city", "reach_city": "Kanpur", "reach_state": "Uttar Pradesh",
   "relocation_allowed": false,
   "incentive_max": 2000, "incentive_type": "Per-piece rate",
   "work_days": ["mon","tue","wed","thu","fri","sat"],
@@ -378,11 +382,16 @@ previous type's fields · `gender` in male/female/both · `perks.*` any text
 ≤40 chars, ≤15 perks (trimmed, repeats dropped) · `skills.*` ≤30 items ·
 `address` ≤255 · `work_mode` in on_site/remote/both (where the karigar works:
 the employer's place, their own home, or either; left out → `on_site`, or what
-the job had on an edit) · `interview_mode` in on_site/remote/both (in person,
-on phone/video, or the karigar chooses on the AI call; left out → `remote` for
-a remote job, else `on_site`, or what the job had on an edit) · `contact_mode` in apply/call/both (defaults to `apply`;
+the job had on an edit) · `interview_mode`: **not asked since 2026-11-22**, set
+from `work_mode` (on_site → in person, remote → phone/video, both → the
+karigar chooses on the AI call); an older build that sends it (on_site/remote/
+both) keeps its answer, and an edit that sends neither mode keeps the job's ·
+`contact_mode` in apply/call/both (defaults to `apply`;
 `contact_phone` required for call/both; `contact_name` and
-`contact_designation` ≤100, shown to karigars next to the number) ·
+`contact_designation` ≤100, shown to karigars next to the number on a job that
+takes calls; the designation is **required on a call / both job** going live
+or saved live (`422`, app and website alike), optional for apply, see
+[2026-11-22](app-updates/2026-11-22/employer-job-post-redo.md)) ·
 `requires_worker_fee` boolean (defaults false;
 `worker_fee_amount` required when true) · `expires_at` optional, after today ·
 `ai_shortlist_enabled` / `ai_call_enabled` optional booleans (a new job gets
@@ -391,13 +400,18 @@ paid for with AI call credits (§6c): a new job that leaves `ai_call_enabled`
 out while the account is short of credits gets it **switched off** rather than
 refused.
 
-The details added on 2026-11-19 (see
-[`app-updates/2026-11-19/employer-job-post-steps-like-workindia.md`](app-updates/2026-11-19/employer-job-post-steps-like-workindia.md)):
-`job_type` in full_time/part_time (a new job left without it is full time) ·
-`education` one of `education_levels` (`/reference`) · `english` in
-none/basic/good/fluent · `age_min` / `age_max` 18–70, max ≥ min · `languages.*`
-from `spoken_languages` · `assets.*` from `details.assets` in form-options ·
-`reach` in nearby/city · `relocation_allowed` boolean · `incentive_max` 1–1 crore
+The job details (2026-11-19, redone 2026-11-22: see
+[`app-updates/2026-11-22/employer-job-post-redo.md`](app-updates/2026-11-22/employer-job-post-redo.md)):
+`job_type` and `education` are **no longer asked** (sent anyway, ignored) ·
+`english` in basic/good/fluent (`none` from an older build is stored as
+`basic`) · `age_min` / `age_max` 18–70, max ≥ min · `languages.*` any text ≤30,
+≤15 of them (a usual language is stored as listed) · `assets.*` the usual
+values from `details.assets` or the employer's own text ≤40, ≤15 of them ("Aadhaar
+card" is stored as `aadhaar`) · `reach` in nearby/city · `reach_km` 1–50 with
+nearby (left out → the job's range, else 10) · `reach_city` + `reach_state`
+≤100 with city (empty on a job going live → `422`; left out entirely → the
+job's own city, as before) · switching reach clears the other's fields ·
+`relocation_allowed` boolean · `incentive_max` 1–1 crore
 (no amount clears `incentive_type`), `incentive_type` ≤100 ·
 `worker_fee_purpose` from `details.worker_fee_purposes`, cleared when there is
 no fee · `work_days.*` / `interview_days.*` in mon…sun · `interview_start` +
@@ -405,8 +419,9 @@ no fee · `work_days.*` / `interview_days.*` in mon…sun · `interview_start` +
 `interview_address` ≤255 (dropped for a remote interview) · `hiring_urgency` in
 immediate/can_wait · `other_requirements` ≤500. All optional, and an edit that
 leaves them out keeps them. `other_requirements`, `incentive_type`,
-`interview_address` and the fee purpose go through the job safety check with the
-title and description.
+`interview_address`, the fee purpose, the employer's own languages and
+must-have items, and the contact person go through the job safety check with
+the title and description.
 
 **Title lock**: once a job has been live (`title_locked: true`), its title
 cannot change. Sending a different title gets `422` with `errors.title`. Case
@@ -441,35 +456,36 @@ What the Post Job form offers:
   "max_shift_timings": 6,
   "work_hours_periods": ["day", "week"],
   "genders": [ { "value": "male", "label": "Male" }, { "value": "female", "label": "Female" },
-               { "value": "both", "label": "Male & female" } ],
+               { "value": "both", "label": "Male & female" } ],   // the job post shows "Men", "Women", "Men & women"
   "work_modes": [ { "value": "on_site", "label": "At workplace / Site" },  // "Work location"
                   { "value": "remote", "label": "Work from home" },
                   { "value": "both", "label": "Both (Site & Home)" } ],
-  "interview_modes": [ { "value": "on_site", "label": "Interview in person" },
+  "interview_modes": [ { "value": "on_site", "label": "Interview in person" },   // for older builds only (not asked since 2026-11-22)
                        { "value": "remote", "label": "Interview on phone / video" },
                        { "value": "both", "label": "Interview in person or on phone / video" } ],
   "ai": { "shortlist_available": true, "call_available": false,
           "credits": { "enabled": true, "balance": 4, "min_for_job": 10, "can_enable": false } },
-  // 2026-11-19: the choices for the new details, each { value, label }, and limits.
+  // The choices for the job details, each { value, label }, and limits
+  // (2026-11-19; job_types and education_levels removed 2026-11-22).
   "details": {
-    "job_types": [ { "value": "full_time", "label": "Full time" }, { "value": "part_time", "label": "Part time" } ],
-    "education_levels": [ { "value": "Below 10th", "label": "Below 10th pass is fine" }, { "value": "10th Pass", "label": "10th pass or above" }, ... ],
-    "english_levels": [ { "value": "none", "label": "No English needed" }, { "value": "basic", "label": "Thoda English" }, ... ],
-    "reach": [ { "value": "nearby", "label": "Karigars within 10 km" }, { "value": "city", "label": "Karigars from anywhere in the city" } ],
+    "english_levels": [ { "value": "basic", "label": "Basic" }, { "value": "good", "label": "Good" }, { "value": "fluent", "label": "Fluent" } ],
+    "reach": [ { "value": "nearby", "label": "Nearby" }, { "value": "city", "label": "From a city" } ],
     "worker_fee_purposes": [ { "value": "uniform", "label": "Uniform / T-shirt / bag" }, ... ],
     "assets": [ { "value": "aadhaar", "label": "Aadhaar card" }, ... ],
     "weekdays": [ { "value": "mon", "label": "Mon" }, ... ],
     "hiring_urgencies": [ { "value": "immediate", "label": "Hiring immediately" }, { "value": "can_wait", "label": "Can wait" } ],
     "spoken_languages": ["Hindi", "English", ...],
+    "max_languages": 15, "max_assets": 15,
     "default_work_days": ["mon","tue","wed","thu","fri","sat"],
-    "age_min": 18, "age_max": 70, "nearby_km": 10 },
+    "age_min": 18, "age_max": 70,
+    "nearby_km": 10, "reach_km_min": 1, "reach_km_max": 50, "reach_km_quick": [5, 10, 20, 30] },
   // Per category, what most of its jobs ask; "" = the usual values for craft work.
   "requirement_defaults": {
-    "": { "values": { "experience_level": "any", "education": "Below 10th", "english": "none", "gender": "both", "reach": "city" }, "jobs": 0, "from_jobs": [] },
+    "": { "values": { "experience_level": "any", "english": "basic", "gender": "both", "reach": "city" }, "jobs": 0, "from_jobs": [] },
     "Tailoring": { "values": { ... }, "jobs": 10, "from_jobs": ["experience_level"] } } }
 ```
 `requirement_defaults`: fill these in on a new job once its category is picked,
-for whatever the employer has not chosen, and tag each chip "Most chosen" when
+for whatever the employer has not chosen, and tag each chip "Popular" when
 its field is in `from_jobs`, else "Usual". `experience_level` any / fresher /
 experienced maps to `experience_min` / `experience_max`: any = both null,
 fresher = 0 and 0, experienced = min (≥1) and an optional max.
@@ -485,21 +501,24 @@ picked; the employer may still type others. `perks` are the usual ones plus this
 employer's own from earlier jobs.
 
 ### `GET /employer/jobs/matching-karigars`
-Karigars who fit the job as the form has it, for the review step before
-posting (WorkIndia's "Candidates matching your job post"). Query: `category`,
-`skills[]`, `latitude`, `longitude`, `city`, `reach`, `gender`, `education`,
-`experience_level`, `experience_min` (all optional). 30 a minute.
+"Karigars ready for this job" on the Preview & publish step. Query:
+`category`, `skills[]`, `latitude`, `longitude`, `city`, `reach`, `reach_km`
+(nearby), `reach_city` + `reach_state` (city), `gender`, `experience_level`,
+`experience_min` (all optional; `education` is no longer read). 30 a minute.
 ```json
-{ "count": 8, "radius_km": 10,
+{ "count": 8, "radius_km": 10, "reach_city": null,
   "karigars": [ { "id": 41, "name": "Vimla Y.", "avatar_url": null, "gender": "female",
                   "experience_years": 25, "education": "Below 10th", "languages": ["Hindi"],
                   "skills": ["Tailoring"], "verified": false,
                   "distance_km": 3.2, "distance_label": "3.2 km", "location_label": "Sanganer, Jaipur" } ] }
 ```
 A karigar counts when one of their skills is the category or a job skill, they
-are available, within `radius_km` of the pin (10 for `reach: nearby`, else 30)
-or in the same city without a pin, and meet the gender, education and
-experience asked (what they never filled in does not count against them).
+are available, they live where the job gets its karigars from — nearby: within
+`radius_km` of the pin (`reach_km`, 10 when not sent) or in the job's city
+without a pin; a city job with a city: in `reach_city` (and its state), and
+then `radius_km` is `null`; no reach or no city picked yet: within 30 km of the
+pin or in the job's city — and they meet the gender and experience asked
+(what they never filled in does not count against them).
 Karigars this employer rejected in the Worker Database are left out. At most
 five come back, first name and initial only, never a phone number. No category
 or no place yet → `count: 0`.
@@ -1527,7 +1546,7 @@ Content is English only for now.
 | --- | --- | --- |
 | POST | `/auth/otp/send` · `/auth/otp/verify` | 1 |
 | GET/POST | `/auth/me` · `/auth/logout` · `/locale` · `GET /account/deletion` · `DELETE /account` | 1 |
-| GET | `/reference` · `/reference/cities` · `/reference/job-categories` | 2 |
+| GET | `/reference` · `/reference/cities` · `/reference/cities/search` · `/reference/job-categories` | 2 |
 | GET | `/employer/dashboard` | 3 |
 | GET/PUT/PATCH/POST | `/employer/profile` · `/employer/profile/logo` | 4 |
 | GET/POST/PATCH/DELETE | `/employer/jobs`, `/employer/jobs/{job}`, `/close`, `/matches`, `/invite`, `/employer/jobs/suggest-description` | 5 |

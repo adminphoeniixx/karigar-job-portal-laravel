@@ -262,7 +262,7 @@ it('blocks the web job form too, with the reason on the AI call switch', functio
     $this->actingAs($this->employer)->post('/employer/jobs', [
         'title' => 'Electrician', 'description' => 'Wiring work', 'category' => 'Electrical',
         'city' => 'Gurugram', 'state' => 'Haryana', 'vacancies' => 1, 'status' => 'active',
-        'ai_call_enabled' => true,
+        'contact_designation' => 'Owner', 'ai_call_enabled' => true,
     ])->assertSessionHasErrors('ai_call_enabled');
 });
 

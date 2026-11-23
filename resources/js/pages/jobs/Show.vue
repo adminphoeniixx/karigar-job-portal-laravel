@@ -2,13 +2,14 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, ArrowRight, BadgeCheck, Bookmark, Briefcase, Check, Clock, Gift, IndianRupee, MapPin, Phone, Sun, UserPlus, Users, Wallet } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import BrandWordmark from '@/components/BrandWordmark.vue';
 import CompanyDetails from '@/components/CompanyDetails.vue';
 import JobMap from '@/components/JobMap.vue';
 import JobRequirements, { type JobRequirementFields } from '@/components/JobRequirements.vue';
 import PublicNav from '@/components/PublicNav.vue';
 import ResumeUpload, { type Resume } from '@/components/ResumeUpload.vue';
-import { feePurposeKey, jobTypeKey } from '@/lib/jobDetails';
+import { feePurposeKey } from '@/lib/jobDetails';
 import { rupees, wageText } from '@/lib/utils';
 
 interface Job extends JobRequirementFields {
@@ -108,6 +109,14 @@ const freshersWelcome = props.job.experience_min === 0 && props.job.experience_m
 // Who picks up when a karigar calls.
 const contactPerson = [props.job.contact_name, props.job.contact_designation].filter(Boolean).join(', ');
 
+const { t } = useI18n();
+
+// "Bonus up to ₹2,000 a month · Per-piece rate", under the pay.
+const bonus =
+    props.job.incentive_max && Number(props.job.incentive_max) > 0
+        ? [t('jobDetail.bonusLine', { amount: `₹${rupees(props.job.incentive_max)}` }), props.job.incentive_type].filter(Boolean).join(' · ')
+        : null;
+
 
 const showForm = ref(false);
 const form = useForm({ cover_note: '', expected_wage: '' });
@@ -147,7 +156,6 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
                     <div class="flex flex-wrap items-center gap-3">
                         <div class="label-rule text-primary">{{ job.category || $t('jobs.browseTitle') }}</div>
                         <span v-if="job.hiring_urgency === 'immediate'" class="rounded-sm bg-rose-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">{{ $t('jobDetail.urgency.immediate') }}</span>
-                        <span v-if="job.job_type === 'part_time'" class="rounded-sm border border-foreground/20 px-2 py-0.5 text-[11px] font-semibold">{{ $t(jobTypeKey('part_time')) }}</span>
                     </div>
                     <button
                         v-if="isAuthed"
@@ -171,6 +179,8 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
                 <div class="py-7 pr-6">
                     <div class="label-rule text-muted-foreground">{{ $t('jobs.wage') }}</div>
                     <div class="mt-2 text-2xl font-bold tracking-tight">{{ wage }}</div>
+                    <!-- The bonus sits with the pay (2026-11-22) -->
+                    <div v-if="bonus" class="mt-1 text-xs font-semibold text-primary">+ {{ bonus }}</div>
                 </div>
                 <div class="py-7 pl-6 pr-6">
                     <div class="label-rule text-muted-foreground">{{ $t('jobs.vacancies') }}</div>
@@ -203,7 +213,7 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
                 <span class="ml-3 font-semibold">{{ freshersWelcome ? $t('jobs.freshersWelcome') : `${experienceRange} ${$t('jobs.yrs')}` }}</span>
             </div>
 
-            <!-- Job type, education, English, age, interview hours… (2026-11-19) -->
+            <!-- English, age, who it is open to, interview hours… -->
             <JobRequirements :job="job" variant="ruled" />
 
             <div v-if="job.skills?.length" class="flex flex-wrap gap-2 border-b border-foreground/10 py-6">

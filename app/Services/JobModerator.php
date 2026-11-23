@@ -176,6 +176,11 @@ class JobModerator
                 : null,
             filled($job['incentive_type'] ?? null) ? 'Bonus / incentive: '.$job['incentive_type'] : null,
             filled($job['interview_address'] ?? null) ? 'Interview at: '.$job['interview_address'] : null,
+            filled($job['languages'] ?? null) ? 'Languages: '.$list($job['languages']) : null,
+            filled($job['assets'] ?? null) ? 'Must have: '.$list($job['assets']) : null,
+            filled($job['contact_name'] ?? null) || filled($job['contact_designation'] ?? null)
+                ? 'Contact person: '.trim(($job['contact_name'] ?? '').' '.($job['contact_designation'] ?? ''))
+                : null,
             'Description: '.($job['description'] ?? ''),
             filled($job['other_requirements'] ?? null) ? 'Other requirements: '.$job['other_requirements'] : null,
         ]));

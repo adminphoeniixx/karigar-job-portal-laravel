@@ -28,7 +28,7 @@ beforeEach(function () {
 
     $this->payload = [
         'title' => 'Plumber needed', 'description' => 'Fix pipes',
-        'vacancies' => 1, 'status' => 'active',
+        'vacancies' => 1, 'status' => 'active', 'contact_designation' => 'Owner',
     ];
 });
 

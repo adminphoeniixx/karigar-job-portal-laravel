@@ -50,7 +50,7 @@ function jobPayload(array $overrides = []): array
 {
     return [
         'title' => 'Mason for villa', 'description' => 'Brick work', 'vacancies' => 2,
-        'contact_mode' => 'apply', 'requires_worker_fee' => false, 'status' => 'active', ...$overrides,
+        'contact_mode' => 'apply', 'contact_designation' => 'Owner', 'requires_worker_fee' => false, 'status' => 'active', ...$overrides,
     ];
 }
 

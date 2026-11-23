@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Support\IndianCities;
 use App\Support\KycRequirements;
 use App\Support\ReferenceData;
 use Illuminate\Http\JsonResponse;
@@ -77,6 +78,20 @@ class ReferenceController extends Controller
 
         return response()->json([
             'cities' => ReferenceData::citiesFor($data['state']),
+        ]);
+    }
+
+    /**
+     * Cities of every state matching the typed text, each with its state:
+     * the job post's "Get karigars from → From a city" box. Up to 8, best
+     * match first (bigger places first among equals).
+     */
+    public function citySearch(Request $request): JsonResponse
+    {
+        $data = $request->validate(['q' => ['required', 'string', 'max:50']]);
+
+        return response()->json([
+            'cities' => IndianCities::search($data['q']),
         ]);
     }
 

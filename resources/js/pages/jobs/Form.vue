@@ -8,27 +8,33 @@ import {
     BriefcaseBusiness,
     Building2,
     CalendarClock,
+    CalendarDays,
     Check,
     ClipboardCheck,
+    Clock,
+    Flame,
     Gift,
-    Handshake,
     House,
     IndianRupee,
     LifeBuoy,
     ListChecks,
     Lock,
     MapPin,
+    Minus,
     Pencil,
     Phone,
+    Plus,
     RotateCcw,
     Settings2,
     ShieldAlert,
     Shuffle,
+    SlidersHorizontal,
     Sparkles,
-    Sun,
+    Target,
     TriangleAlert,
+    UserRound,
     UserRoundCheck,
-    Video,
+    Users,
     Wallet,
     X,
 } from '@lucide/vue';
@@ -41,20 +47,20 @@ import JobTitleCombobox, { type JobProfile } from '@/components/JobTitleCombobox
 import ChoiceChips from '@/components/job-form/ChoiceChips.vue';
 import DayPicker from '@/components/job-form/DayPicker.vue';
 import MatchingKarigarsPanel from '@/components/job-form/MatchingKarigarsPanel.vue';
+import PlaceSearch, { type Place } from '@/components/job-form/PlaceSearch.vue';
+import TagPicker from '@/components/job-form/TagPicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
-import SkillTagInput from '@/components/SkillTagInput.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useMapPin } from '@/composables/useMapPin';
 import { citiesFor, indianStates } from '@/data/indianLocations';
 import {
     ageRange,
+    assetLabel,
     ASSETS,
     assetKey,
     DEFAULT_WORK_DAYS,
     daysLabel,
-    EDUCATION_LEVELS,
-    educationKey,
     ENGLISH_LEVELS,
     englishKey,
     type ExperienceLevel,
@@ -62,9 +68,7 @@ import {
     FEE_PURPOSES,
     feePurposeKey,
     hoursLabel,
-    jobTypeKey,
     minutesBetween,
-    urgencyKey,
     WORK_DAYS_PER_WEEK,
 } from '@/lib/jobDetails';
 import { plainNumber } from '@/lib/utils';
@@ -110,15 +114,16 @@ interface Job {
     worker_fee_purpose?: string | null;
     ai_shortlist_enabled: boolean;
     ai_call_enabled: boolean;
-    // The WorkIndia-style details (2026-11-19).
-    job_type?: 'full_time' | 'part_time' | null;
-    education?: string | null;
+    // The job details (2026-11-19, redone 2026-11-22).
     english?: string | null;
     age_min?: number | null;
     age_max?: number | null;
     languages?: string[] | null;
     assets?: string[] | null;
     reach?: 'nearby' | 'city' | null;
+    reach_km?: number | null;
+    reach_city?: string | null;
+    reach_state?: string | null;
     relocation_allowed?: boolean | null;
     incentive_max?: string | null;
     incentive_type?: string | null;
@@ -131,7 +136,7 @@ interface Job {
     other_requirements?: string | null;
 }
 
-type ReqField = 'experience_level' | 'education' | 'english' | 'gender' | 'reach';
+type ReqField = 'experience_level' | 'english' | 'gender' | 'reach';
 
 interface RequirementDefaults {
     values: Record<ReqField, string>;
@@ -159,12 +164,24 @@ const props = defineProps<{
         // AI calls are paid for with credits; `can_enable` false = recharge first.
         credits?: { enabled: boolean; balance: number; min_for_job: number; can_enable: boolean };
     };
-    // The lists and limits for the 2026-11-19 details.
-    detailOptions: { spoken_languages: string[]; age_min: number; age_max: number; nearby_km: number };
+    // The lists and limits for the job details.
+    detailOptions: {
+        spoken_languages: string[];
+        max_languages?: number;
+        max_assets?: number;
+        age_min: number;
+        age_max: number;
+        nearby_km: number;
+        reach_km_min?: number;
+        reach_km_max?: number;
+        reach_km_quick?: number[];
+    };
     // Per category, the requirements most of its jobs ask ('' = the usual ones).
     requirementDefaults: Record<string, RequirementDefaults>;
     // "Need help? Call …"
     support: { phone: string; hours: string };
+    // The business name the preview shows under the title.
+    companyName?: string | null;
 }>();
 
 const isEdit = props.job !== null;
@@ -194,8 +211,8 @@ const form = useForm({
     address: props.job?.address ?? '',
     city: props.job?.city ?? '',
     state: props.job?.state ?? '',
+    // The interview follows it (the server sets interview_mode from it).
     work_mode: props.job?.work_mode ?? 'on_site',
-    interview_mode: props.job?.interview_mode ?? 'on_site',
     latitude: props.job?.latitude ?? '',
     longitude: props.job?.longitude ?? '',
     vacancies: props.job?.vacancies ?? 1,
@@ -207,9 +224,10 @@ const form = useForm({
     contact_phone: props.job?.contact_phone ?? props.defaultPhone ?? '',
     contact_name: props.job?.contact_name ?? '',
     contact_designation: props.job?.contact_designation ?? '',
-    shift: props.job?.shift ?? '',
-    shift_start: props.job?.shift_start ?? '',
-    shift_end: props.job?.shift_end ?? '',
+    // A new job starts on a day shift, 9 AM – 6 PM.
+    shift: props.job?.shift ?? (isEdit ? '' : 'day'),
+    shift_start: props.job?.shift_start ?? (isEdit ? '' : '09:00'),
+    shift_end: props.job?.shift_end ?? (isEdit ? '' : '18:00'),
     shift_timings: props.job?.shift_timings?.length ? props.job.shift_timings.map((t) => ({ ...t })) : [{ start: '', end: '' }],
     work_hours: props.job?.work_hours ?? '',
     work_hours_period: props.job?.work_hours_period ?? 'day',
@@ -223,16 +241,18 @@ const form = useForm({
     ai_shortlist_enabled: props.job?.ai_shortlist_enabled ?? true,
     // A new job starts with AI calls on only when there are credits to pay for them.
     ai_call_enabled: props.job?.ai_call_enabled ?? (props.aiOptions.credits?.can_enable ?? true),
-    // The WorkIndia-style details. A new job starts on Monday–Saturday with
-    // interviews 11 AM – 4 PM; an older job keeps whatever it never said.
-    job_type: (props.job?.job_type ?? 'full_time') as string,
-    education: props.job?.education ?? '',
-    english: props.job?.english ?? '',
+    // The job details. A new job starts on Monday–Saturday with interviews
+    // 11 AM – 4 PM; an older job keeps whatever it never said.
+    english: props.job?.english === 'none' ? 'basic' : (props.job?.english ?? ''),
     age_min: props.job?.age_min ?? ('' as number | ''),
     age_max: props.job?.age_max ?? ('' as number | ''),
     languages: props.job?.languages ?? [],
     assets: props.job?.assets ?? [],
     reach: (props.job?.reach ?? '') as string,
+    // Nearby: how far from the pin, in km. City: the city picked.
+    reach_km: (props.job?.reach_km ?? props.detailOptions.nearby_km ?? 10) as number,
+    reach_city: props.job?.reach_city ?? '',
+    reach_state: props.job?.reach_state ?? '',
     relocation_allowed: props.job?.relocation_allowed ?? false,
     incentive_max: plainNumber(props.job?.incentive_max),
     incentive_type: props.job?.incentive_type ?? '',
@@ -249,9 +269,9 @@ type JobFormData = ReturnType<typeof form.data>;
 type JobFormKey = keyof JobFormData;
 
 // ── Steps ───────────────────────────────────────────────────────────
-// The form in four steps, as WorkIndia's: the basics, who the job is for,
-// timings and interview, then a review before posting. An edit can open any
-// step; a new job opens each in turn.
+// The form in four steps (2026-11-22): Work & pay, Karigar profile, Shift &
+// interview, then Preview & publish. An edit can open any step; a new job
+// opens each in turn.
 const STEPS = ['basics', 'requirements', 'details', 'review'] as const;
 type Step = (typeof STEPS)[number];
 
@@ -270,8 +290,8 @@ const canOpen = (target: Step) => STEPS.indexOf(target) <= reached.value;
 
 // Which step holds each field: a server error opens the step it belongs to.
 const STEP_FIELDS: Record<Step, JobFormKey[]> = {
-    basics: ['title', 'category', 'job_type', 'vacancies', 'state', 'city', 'address', 'latitude', 'longitude', 'wage_min', 'wage_max', 'wage_type', 'incentive_max', 'incentive_type', 'other_requirements'],
-    requirements: ['experience_min', 'experience_max', 'education', 'english', 'gender', 'reach', 'relocation_allowed', 'skills', 'age_min', 'age_max', 'languages', 'assets'],
+    basics: ['title', 'category', 'vacancies', 'state', 'city', 'address', 'latitude', 'longitude', 'wage_min', 'wage_max', 'wage_type', 'incentive_max', 'incentive_type', 'other_requirements'],
+    requirements: ['experience_min', 'experience_max', 'english', 'gender', 'reach', 'reach_km', 'reach_city', 'reach_state', 'relocation_allowed', 'skills', 'age_min', 'age_max', 'languages', 'assets'],
     details: [
         'shift',
         'shift_start',
@@ -283,7 +303,6 @@ const STEP_FIELDS: Record<Step, JobFormKey[]> = {
         'core_end',
         'work_days',
         'work_mode',
-        'interview_mode',
         'interview_days',
         'interview_start',
         'interview_end',
@@ -496,9 +515,9 @@ const skillSuggestions = computed(() =>
     titleSuggestion.value?.category === form.category && titleSuggestion.value.skills.length ? titleSuggestion.value.skills : (props.categorySkills[form.category] ?? []),
 );
 
-// ── Who the job is for ──────────────────────────────────────────────
-// Experience as WorkIndia asks it: any, freshers only, or experienced with
-// the years. It is stored as the experience range.
+// ── Karigar profile ─────────────────────────────────────────────────
+// Experience: anyone, freshers, or experienced with the years. It is stored
+// as the experience range.
 const experienceLevel = ref<ExperienceLevel>(experienceLevelOf(form.experience_min, form.experience_max));
 
 watch(experienceLevel, (level) => {
@@ -519,7 +538,6 @@ watch(experienceLevel, (level) => {
 // the employer has not chosen themselves.
 const touched = reactive<Record<ReqField, boolean>>({
     experience_level: isEdit,
-    education: isEdit,
     english: isEdit,
     gender: isEdit,
     reach: isEdit,
@@ -534,8 +552,7 @@ const applyDefaults = () => {
     if (!values || isEdit) return;
 
     if (!touched.experience_level) experienceLevel.value = values.experience_level as ExperienceLevel;
-    if (!touched.education) form.education = values.education;
-    if (!touched.english) form.english = values.english;
+    if (!touched.english) form.english = values.english === 'none' ? 'basic' : values.english;
     if (!touched.gender) form.gender = values.gender;
     if (!touched.reach) form.reach = values.reach;
 };
@@ -549,8 +566,8 @@ const pickRequirement = (field: ReqField, value: string) => {
     else form[field] = value;
 };
 
-// "Most chosen" on the option the category's jobs pick most; "Usual" where
-// they did not say enough and the usual value stands.
+// "Popular" on the option the category's jobs pick most; "Usual" where they
+// did not say enough and the usual value stands.
 const suggested = computed(() => defaults.value?.values ?? null);
 const tagFor = (field: ReqField) => (defaults.value?.from_jobs?.includes(field) ? t('jobForm.suggestedTag') : t('jobForm.usualTag'));
 
@@ -565,7 +582,6 @@ const experienceOptions = computed(() => [
     { value: 'fresher', label: t('jobForm.expFresher') },
     { value: 'experienced', label: t('jobForm.expExperienced') },
 ]);
-const educationOptions = computed(() => EDUCATION_LEVELS.map((level) => ({ value: level as string, label: t(educationKey(level)) })));
 const englishOptions = computed(() => ENGLISH_LEVELS.map((level) => ({ value: level as string, label: t(englishKey(level)) })));
 const genderOptions = computed(() => [
     { value: 'both', label: t('jobForm.genderBoth') },
@@ -573,16 +589,18 @@ const genderOptions = computed(() => [
     { value: 'female', label: t('jobForm.genderFemale') },
 ]);
 const reachOptions = computed(() => [
-    { value: 'nearby', label: t('jobForm.reachNearby', { km: props.detailOptions.nearby_km }), desc: t('jobForm.reachNearbyDesc') },
-    { value: 'city', label: t('jobForm.reachCity', { city: form.city || t('jobForm.theCity') }), desc: t('jobForm.reachCityDesc') },
+    { value: 'nearby', label: t('jobForm.reachNearby'), desc: t('jobForm.reachNearbyDesc') },
+    { value: 'city', label: t('jobForm.reachCity'), desc: t('jobForm.reachCityDesc') },
 ]);
 const relocationOptions = computed(() => [
     { value: true, label: t('jobForm.relocationYes') },
     { value: false, label: t('jobForm.relocationNo') },
 ]);
-const jobTypeOptions = computed(() => [
-    { value: 'full_time', label: t(jobTypeKey('full_time')) },
-    { value: 'part_time', label: t(jobTypeKey('part_time')) },
+const shiftOptions = computed(() => [
+    { value: 'day', label: t('jobForm.shiftDay') },
+    { value: 'night', label: t('jobForm.shiftNight') },
+    { value: 'rotational', label: t('jobForm.shiftRotational') },
+    { value: 'flexible', label: t('jobForm.shiftFlexible') },
 ]);
 const urgencyOptions = computed(() => [
     { value: 'immediate', label: t('jobForm.urgencyImmediate'), desc: t('jobForm.urgencyImmediateDesc') },
@@ -592,6 +610,32 @@ const yesNo = computed(() => [
     { value: true, label: t('jobForm.yes') },
     { value: false, label: t('jobForm.no') },
 ]);
+
+// ── Get karigars from ───────────────────────────────────────────────
+// Nearby takes a range on a slider (1–50 km, 10 to start); "From a city"
+// needs a city picked, from any state. "Same as the job" picks the job's own.
+const rangeMin = computed(() => props.detailOptions.reach_km_min ?? 1);
+const rangeMax = computed(() => props.detailOptions.reach_km_max ?? 50);
+const rangeQuick = computed(() => props.detailOptions.reach_km_quick ?? [5, 10, 20, 30]);
+
+watch(
+    () => form.reach,
+    (reach) => {
+        if (reach === 'nearby' && !(Number(form.reach_km) >= rangeMin.value)) form.reach_km = props.detailOptions.nearby_km ?? 10;
+        form.clearErrors('reach_city', 'reach_km');
+    },
+);
+
+const pickReachCity = (place: Place) => {
+    form.reach_city = place.city;
+    form.reach_state = place.state;
+    form.clearErrors('reach_city');
+};
+
+const reachIsJobCity = computed(() => !!form.city && form.reach_city === form.city && (!form.reach_state || form.reach_state === form.state));
+const reachSameAsJob = () => {
+    if (form.city) pickReachCity({ city: form.city, state: form.state });
+};
 
 // Age, languages and documents sit behind "More requirements", opened by
 // tapping each; closing one clears it.
@@ -611,32 +655,18 @@ const closeExtra = (extra: keyof typeof extras) => {
     }
 };
 
-const toggleIn = (field: 'languages' | 'assets', value: string) => {
-    form[field] = form[field].includes(value) ? form[field].filter((v) => v !== value) : [...form[field], value];
-};
+// The usual "must have" items by key, shown by name; the employer's own as written.
+const assetOptions = computed(() => ASSETS.map((asset) => ({ value: asset as string, label: t(assetKey(asset)) })));
 
 // ── Pay ─────────────────────────────────────────────────────────────
-// A bonus or incentive on top of the salary: up to how much, and what for.
+// A bonus or incentive on top of the monthly pay, asked right under it: up
+// to how much, and what for.
 const hasIncentive = ref(!!props.job?.incentive_max);
 const INCENTIVE_TYPES = ['Per-piece rate', 'Overtime', 'Performance bonus', 'Festival bonus', 'Commission'];
 
-// Perk chips: the offered ones, then any the employer typed on this job.
-const perkChips = computed(() => {
-    const seen = new Set(props.perkOptions.map((p) => p.toLowerCase()));
-    return [...props.perkOptions, ...form.perks.filter((p) => !seen.has(p.toLowerCase()))];
-});
-
-const togglePerk = (perk: string) => {
-    form.perks = form.perks.includes(perk) ? form.perks.filter((x) => x !== perk) : [...form.perks, perk];
-};
-
-const newPerk = ref('');
-const addPerk = () => {
-    const perk = newPerk.value.trim();
-    if (perk && !form.perks.some((p) => p.toLowerCase() === perk.toLowerCase())) {
-        form.perks = [...form.perks, perk];
-    }
-    newPerk.value = '';
+// How many karigars: − and + around the number.
+const stepOpenings = (by: number) => {
+    form.vacancies = Math.min(10000, Math.max(1, (Number(form.vacancies) || 1) + by));
 };
 
 // ── AI switches ─────────────────────────────────────────────────────
@@ -668,30 +698,26 @@ const contactModes = [
     { value: 'both', label: 'jobForm.both', desc: 'jobForm.bothDesc' },
 ] as const;
 
-// Who picks up: a tap fills the usual roles.
+// The contact person's designation (required on a job that takes calls): a
+// tap fills the usual roles.
 const DESIGNATIONS = ['Owner', 'Manager', 'Supervisor', 'HR'];
 
-// Where the work is done, and how the interview is held. A new job that
-// turns remote takes a remote interview too, until the employer picks one.
+// An apply-only job needs no number or designation: their old messages go.
+watch(
+    () => form.contact_mode,
+    (mode) => {
+        if (mode === 'apply') form.clearErrors('contact_designation', 'contact_phone');
+    },
+);
+
+// Where the work is done. The interview follows it: in person for work at
+// the workplace, on phone or video for work from home, the karigar's choice
+// for both. The job post no longer asks it (2026-11-22).
 const workModes = [
     { value: 'on_site', label: 'jobs.workOnSite', desc: 'jobForm.workOnSiteDesc', icon: Building2 },
     { value: 'remote', label: 'jobs.workRemote', desc: 'jobForm.workRemoteDesc', icon: House },
     { value: 'both', label: 'jobs.workBoth', desc: 'jobForm.workBothDesc', icon: Shuffle },
 ] as const;
-
-const interviewModes = [
-    { value: 'on_site', label: 'jobs.interviewOnSite', desc: 'jobForm.interviewOnSiteDesc', icon: Handshake },
-    { value: 'remote', label: 'jobs.interviewRemote', desc: 'jobForm.interviewRemoteDesc', icon: Video },
-    { value: 'both', label: 'jobs.interviewBoth', desc: 'jobForm.interviewBothDesc', icon: Shuffle },
-] as const;
-
-const interviewTouched = ref(isEdit);
-watch(
-    () => form.work_mode,
-    (mode) => {
-        if (!interviewTouched.value) form.interview_mode = mode === 'remote' ? 'remote' : 'on_site';
-    },
-);
 
 // The interview is at the job address unless the employer gives another.
 const interviewAtJobAddress = ref(!props.job?.interview_address);
@@ -914,14 +940,25 @@ const checkStep = (s: Step): boolean => {
 
     if (s === 'requirements') {
         if (experienceLevel.value === 'experienced' && !filled(form.experience_min)) errors.experience_min = t('jobForm.experienceMinRequired');
+        else if (experienceLevel.value === 'experienced' && filled(form.experience_max) && Number(form.experience_max) < Number(form.experience_min)) errors.experience_max = t('jobForm.experienceMaxBelowMin');
+        if (form.reach === 'nearby' && !(Number(form.reach_km) >= rangeMin.value && Number(form.reach_km) <= rangeMax.value)) errors.reach_km = t('jobForm.reachRangeRequired');
+        if (form.reach === 'city' && !form.reach_city) errors.reach_city = t('jobForm.reachCityRequired');
+        if (filled(form.age_min) && Number(form.age_min) < props.detailOptions.age_min) errors.age_min = t('jobForm.ageHint', { min: props.detailOptions.age_min });
         if (filled(form.age_min) && filled(form.age_max) && Number(form.age_max) < Number(form.age_min)) errors.age_max = t('jobForm.ageMaxBelowMin');
     }
 
     if (s === 'details') {
         if (!form.description.trim()) errors.description = t('jobForm.descriptionRequired');
         if (!!form.interview_start !== !!form.interview_end) errors.interview_end = t('jobForm.interviewHoursBoth');
+        else if (form.interview_start && form.interview_end && form.interview_end <= form.interview_start) errors.interview_end = t('jobForm.interviewEndAfterStart');
         if (form.requires_worker_fee && !(Number(form.worker_fee_amount) > 0)) errors.worker_fee_amount = t('jobForm.feeAmountRequired');
         if (coreHoursCheck.value) errors[coreHoursCheck.value.field] = coreHoursCheck.value.message;
+    }
+
+    // A job that takes calls needs the number and who picks up (designation).
+    if (s === 'review' && form.contact_mode !== 'apply') {
+        if (!form.contact_designation.trim()) errors.contact_designation = t('jobForm.designationRequired');
+        if (form.contact_phone.replace(/\D/g, '').length < 10) errors.contact_phone = t('jobForm.phoneRequired');
     }
 
     form.clearErrors(...STEP_FIELDS[s]);
@@ -962,9 +999,24 @@ watch(
 
 // ── Review ──────────────────────────────────────────────────────────
 
-const salaryText = computed(() => {
+const payRange = computed(() => {
     const parts = [form.wage_min, form.wage_max].filter((v) => v !== '' && v !== null);
-    return parts.length ? `${parts.map(money).join(' – ')} ${t('jobForm.perMonth')}` : t('jobForm.notDisclosed');
+    return parts.length ? parts.map(money).join(' – ') : '';
+});
+
+const salaryText = computed(() => (payRange.value ? `${payRange.value} ${t('jobForm.perMonth')}` : t('jobForm.notDisclosed')));
+
+// "Bonus up to ₹2,000 a month · Per-piece rate", under the pay.
+const bonusText = computed(() =>
+    hasIncentive.value && Number(form.incentive_max) > 0
+        ? [t('jobForm.bonusUpTo', { amount: money(form.incentive_max) }), form.incentive_type.trim()].filter(Boolean).join(' · ')
+        : '',
+);
+
+const reachText = computed(() => {
+    if (form.reach === 'nearby') return t('jobForm.reachWithinJob', { km: form.reach_km });
+    if (form.reach === 'city' && form.reach_city) return t('jobForm.reachAnywhereIn', { city: form.reach_city });
+    return '';
 });
 
 const experienceText = computed(() => {
@@ -989,11 +1041,9 @@ const shiftText = computed(() => {
     return hoursLabel(form.shift_start, form.shift_end) ?? '';
 });
 
-const interviewText = computed(() =>
-    [t(interviewModes.find((m) => m.value === form.interview_mode)?.label ?? 'jobs.interviewOnSite'), daysLabel(form.interview_days, t), hoursLabel(form.interview_start, form.interview_end)]
-        .filter(Boolean)
-        .join(' · '),
-);
+const workDaysText = computed(() => daysLabel(form.work_days, t) ?? '');
+
+const interviewText = computed(() => [daysLabel(form.interview_days, t), hoursLabel(form.interview_start, form.interview_end)].filter(Boolean).join(' · '));
 
 interface ReviewRow {
     label: string;
@@ -1002,35 +1052,34 @@ interface ReviewRow {
 
 const rows = (list: (ReviewRow | null | false)[]) => list.filter((r): r is ReviewRow => !!r && !!r.value);
 
+// The preview, as karigars will read the job: a card with the title on top,
+// then each step's answers with Edit.
 const review = computed<Record<Exclude<Step, 'review'>, ReviewRow[]>>(() => ({
     basics: rows([
-        { label: t('jobForm.titleLabel'), value: form.title },
-        { label: t('jobs.filters.category'), value: form.category === OTHER ? t('jobForm.categoryOther') : form.category },
-        { label: t('jobForm.jobType'), value: t(jobTypeKey(form.job_type)) },
-        { label: t('jobs.vacancies'), value: String(form.vacancies) },
-        { label: t('common.location'), value: [form.address, form.city, form.state].filter(Boolean).join(', ') },
-        { label: t('jobForm.salaryShort'), value: salaryText.value },
-        hasIncentive.value && { label: t('jobForm.incentiveShort'), value: [money(form.incentive_max), form.incentive_type].filter(Boolean).join(' · ') },
+        { label: t('jobForm.rowCraft'), value: form.category === OTHER ? t('jobForm.categoryOther') : form.category },
+        { label: t('jobForm.rowOpenings'), value: String(form.vacancies) },
+        { label: t('jobForm.address'), value: [form.address, form.city, form.state].filter(Boolean).join(', ') },
+        { label: t('jobForm.payTitle'), value: salaryText.value },
+        { label: t('jobForm.incentiveShort'), value: bonusText.value },
         { label: t('jobForm.otherRequirementsShort'), value: form.other_requirements },
     ]),
     requirements: rows([
         { label: t('jobForm.experience'), value: experienceText.value },
-        form.education !== '' && { label: t('jobForm.education'), value: t(educationKey(form.education)) },
         form.gender !== '' && { label: t('jobForm.gender'), value: genderOptions.value.find((g) => g.value === form.gender)?.label ?? '' },
         form.english !== '' && { label: t('jobForm.englishLabel'), value: t(englishKey(form.english)) },
-        form.reach !== '' && { label: t('jobForm.reachTitle'), value: reachOptions.value.find((r) => r.value === form.reach)?.label ?? '' },
-        { label: t('jobForm.relocationShort'), value: form.relocation_allowed ? t('jobForm.relocationYes') : t('jobForm.relocationNo') },
+        { label: t('jobForm.rowKarigarsFrom'), value: reachText.value },
+        { label: t('jobForm.relocationShort'), value: form.relocation_allowed ? t('jobForm.relocationYesShort') : t('jobForm.relocationNo') },
         { label: t('jobForm.skills'), value: form.skills.join(', ') },
-        { label: t('jobForm.age'), value: ageRange(form.age_min, form.age_max) ?? '' },
+        { label: t('jobForm.age'), value: ageRange(form.age_min, form.age_max) ? t('jobForm.yearsRange', { range: ageRange(form.age_min, form.age_max) }) : '' },
         { label: t('jobForm.languages'), value: form.languages.join(', ') },
-        { label: t('jobForm.assets'), value: form.assets.map((a) => t(assetKey(a))).join(', ') },
+        { label: t('jobForm.assets'), value: form.assets.map((a) => assetLabel(a, t)).join(', ') },
     ]),
     details: rows([
         { label: t('jobForm.shift'), value: shiftText.value },
         { label: t('jobForm.workDays'), value: daysLabel(form.work_days, t) ?? '' },
-        { label: t('jobs.workMode'), value: t(workModes.find((m) => m.value === form.work_mode)?.label ?? 'jobs.workOnSite') },
-        { label: t('jobs.interviewMode'), value: interviewText.value },
-        form.interview_mode !== 'remote' && !interviewAtJobAddress.value && { label: t('jobForm.interviewAddress'), value: form.interview_address },
+        { label: t('jobForm.rowWorkPlace'), value: t(workModes.find((m) => m.value === form.work_mode)?.label ?? 'jobs.workOnSite') },
+        { label: t('jobForm.interviewTitle'), value: interviewText.value },
+        form.work_mode !== 'remote' && { label: t('jobForm.rowInterviewAt'), value: interviewAtJobAddress.value ? t('jobForm.theWorkAddress') : form.interview_address },
         { label: t('jobs.perks'), value: form.perks.join(', ') },
         {
             label: t('jobForm.feeShort'),
@@ -1047,8 +1096,10 @@ const matchParams = computed(() => ({
     longitude: form.longitude,
     city: form.city,
     reach: form.reach,
+    reach_km: form.reach === 'nearby' ? form.reach_km : '',
+    reach_city: form.reach === 'city' ? form.reach_city : '',
+    reach_state: form.reach === 'city' ? form.reach_state : '',
     gender: form.gender,
-    education: form.education,
     experience_level: experienceLevel.value,
     experience_min: form.experience_min,
 }));
@@ -1078,17 +1129,30 @@ const submit = () => {
         }
     } else if (neverPublished) {
         // Going live: every step must be complete.
-        for (const s of ['basics', 'requirements', 'details'] as const) {
+        for (const s of ['basics', 'requirements', 'details', 'review'] as const) {
             if (!checkStep(s)) {
                 goTo(s);
                 return;
             }
         }
-    } else if (!form.category) {
-        // A live job needs a category or a conscious "Other".
-        form.setError('category', t('jobForm.categoryRequired'));
-        goTo('basics');
-        return;
+    } else {
+        // A live job needs a category or a conscious "Other", a city to get
+        // karigars from when it asks for one, and the contact person's
+        // designation; an older job may lack the last two.
+        if (!form.category) {
+            form.setError('category', t('jobForm.categoryRequired'));
+            goTo('basics');
+            return;
+        }
+        if (form.reach === 'city' && !form.reach_city) {
+            form.setError('reach_city', t('jobForm.reachCityRequired'));
+            goTo('requirements');
+            return;
+        }
+        if (!checkStep('review')) {
+            goTo('review');
+            return;
+        }
     }
 
     form.transform((data) =>
@@ -1097,8 +1161,13 @@ const submit = () => {
             category: data.category === OTHER ? '' : data.category,
             incentive_max: hasIncentive.value ? data.incentive_max : '',
             incentive_type: hasIncentive.value ? data.incentive_type : '',
-            interview_address: interviewAtJobAddress.value || data.interview_mode === 'remote' ? '' : data.interview_address,
+            // The interview is held where the work is (the server sets interview_mode from work_mode).
+            interview_address: interviewAtJobAddress.value || data.work_mode === 'remote' ? '' : data.interview_address,
             worker_fee_purpose: data.requires_worker_fee ? data.worker_fee_purpose : '',
+            // Only the reach picked keeps its field.
+            reach_km: data.reach === 'nearby' ? data.reach_km : '',
+            reach_city: data.reach === 'city' ? data.reach_city : '',
+            reach_state: data.reach === 'city' ? data.reach_state : '',
         }),
     );
 
@@ -1221,30 +1290,29 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                 <TriangleAlert class="size-4 shrink-0" /> {{ $t('jobForm.stepIncomplete') }}
             </p>
 
-            <!-- ── Step 1: the basics ───────────────────────────── -->
+            <!-- ── Step 1: Work & pay ───────────────────────────── -->
             <template v-if="step === 'basics'">
                 <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
-                    <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                        <BriefcaseBusiness class="size-4 text-orange-500" /> {{ $t('jobForm.details') }}
-                    </h2>
                     <div class="space-y-5">
-                        <div class="grid gap-2">
-                            <Label>{{ $t('jobForm.jobType') }}</Label>
-                            <ChoiceChips v-model="form.job_type" name="job_type" :options="jobTypeOptions" />
-                            <InputError :message="form.errors.job_type" />
-                        </div>
-
-                        <!-- The title and the category it belongs to sit side by side: picking a title fills its category -->
+                        <!-- The title on top, the craft it belongs to beside it: picking a title fills its craft -->
                         <div class="grid items-start gap-4 sm:grid-cols-2">
                             <div class="grid gap-2">
-                                <Label for="title">{{ $t('jobForm.titleLabel') }}</Label>
-                                <JobTitleCombobox id="title" v-model="form.title" required :disabled="titleLocked" :profiles="jobProfiles" placeholder="e.g. Tailor" @pick="onTitlePick" />
+                                <Label for="title">{{ $t('jobForm.titleLabel') }} <span class="text-rose-600">*</span></Label>
+                                <JobTitleCombobox
+                                    id="title"
+                                    v-model="form.title"
+                                    required
+                                    :disabled="titleLocked"
+                                    :profiles="jobProfiles"
+                                    :placeholder="$t('jobForm.titlePlaceholder')"
+                                    @pick="onTitlePick"
+                                />
                                 <p v-if="titleLocked" class="flex items-start gap-1.5 text-xs text-muted-foreground"><Lock class="mt-0.5 size-3 shrink-0" /> {{ $t('jobForm.titleLocked') }}</p>
                                 <p v-else class="text-xs text-muted-foreground">{{ $t('jobForm.titleProfileHint') }}</p>
                                 <InputError :message="form.errors.title" />
                             </div>
                             <div class="grid gap-2">
-                                <Label for="category">{{ $t('jobs.filters.category') }}</Label>
+                                <Label for="category">{{ $t('jobForm.categoryLabel') }} <span class="text-rose-600">*</span></Label>
                                 <select id="category" ref="categorySelect" v-model="form.category" :class="selectClass">
                                     <option value="">{{ $t('jobForm.selectCategory') }}</option>
                                     <!-- An older job's category that is no longer offered still shows -->
@@ -1261,22 +1329,37 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                             </div>
                         </div>
 
-                        <div class="grid max-w-xs gap-2">
-                            <Label for="vacancies">{{ $t('jobs.vacancies') }}</Label>
-                            <Input id="vacancies" v-model="form.vacancies" type="number" min="1" />
+                        <div class="grid gap-2">
+                            <Label for="vacancies">{{ $t('jobForm.openingsQuestion') }} <span class="text-rose-600">*</span></Label>
+                            <div class="inline-flex w-fit items-center overflow-hidden rounded-xl border">
+                                <button type="button" class="flex size-10 items-center justify-center bg-muted transition hover:bg-muted/60" :aria-label="$t('jobForm.fewer')" @click="stepOpenings(-1)">
+                                    <Minus class="size-4" />
+                                </button>
+                                <input
+                                    id="vacancies"
+                                    v-model.number="form.vacancies"
+                                    type="number"
+                                    min="1"
+                                    max="10000"
+                                    class="h-10 w-16 border-x bg-transparent text-center text-base font-bold [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                />
+                                <button type="button" class="flex size-10 items-center justify-center bg-muted transition hover:bg-muted/60" :aria-label="$t('jobForm.more')" @click="stepOpenings(1)">
+                                    <Plus class="size-4" />
+                                </button>
+                            </div>
                             <InputError :message="form.errors.vacancies" />
                         </div>
                     </div>
                 </section>
 
-                <!-- Location -->
+                <!-- Where is the work? -->
                 <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
                     <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                        <MapPin class="size-4 text-orange-500" /> {{ $t('common.location') }}
+                        <MapPin class="size-4 text-orange-500" /> {{ $t('jobForm.whereWork') }}
                     </h2>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div class="grid gap-2">
-                            <Label for="state">{{ $t('jobs.filters.state') }}</Label>
+                            <Label for="state">{{ $t('jobs.filters.state') }} <span class="text-rose-600">*</span></Label>
                             <select id="state" v-model="form.state" :class="selectClass">
                                 <option value="">{{ $t('jobForm.selectState') }}</option>
                                 <option v-for="s in indianStates" :key="s" :value="s">{{ s }}</option>
@@ -1284,7 +1367,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                             <InputError :message="form.errors.state" />
                         </div>
                         <div class="grid gap-2">
-                            <Label for="city">{{ $t('jobs.filters.city') }}</Label>
+                            <Label for="city">{{ $t('jobs.filters.city') }} <span class="text-rose-600">*</span></Label>
                             <CitySelect
                                 id="city"
                                 v-model="form.city"
@@ -1305,39 +1388,50 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
 
                     <div class="mt-4 grid gap-2">
                         <Label>{{ $t('jobForm.locationOnMap') }}</Label>
-                        <p class="text-xs text-muted-foreground" aria-live="polite">{{ mapNote }}</p>
                         <JobMap :lat="mapLat" :lng="mapLng" editable height="300px" @move="moveByHand" />
+                        <p class="text-xs text-muted-foreground" aria-live="polite">{{ mapNote }}</p>
                         <InputError :message="form.errors.latitude || form.errors.longitude" />
                     </div>
                 </section>
 
-                <!-- Salary -->
+                <!-- Pay: the monthly amount, and any bonus right under it -->
                 <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
-                    <h2 class="mb-1 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                        <IndianRupee class="size-4 text-orange-500" /> {{ $t('jobForm.salaryLabel') }}
+                    <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                        <IndianRupee class="size-4 text-orange-500" /> {{ $t('jobForm.payTitle') }}
                     </h2>
-                    <p class="mb-4 text-xs text-muted-foreground">{{ $t('jobForm.salaryHint') }}</p>
-                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div class="grid gap-2">
-                            <Label for="wage_min">{{ $t('jobForm.salaryFrom') }}</Label>
-                            <Input id="wage_min" v-model="form.wage_min" type="number" min="0" step="100" placeholder="10000" />
+                    <Label class="mb-2 block">{{ $t('jobForm.salaryLabel') }}</Label>
+                    <div class="grid max-w-lg grid-cols-2 gap-4">
+                        <div class="grid gap-1">
+                            <div class="relative">
+                                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">₹</span>
+                                <Input id="wage_min" v-model="form.wage_min" type="number" min="0" step="100" class="pl-7" :placeholder="$t('jobForm.salaryFrom')" :aria-label="$t('jobForm.salaryFromAria')" />
+                            </div>
                             <InputError :message="form.errors.wage_min" />
                         </div>
-                        <div class="grid gap-2">
-                            <Label for="wage_max">{{ $t('jobForm.salaryTo') }}</Label>
-                            <Input id="wage_max" v-model="form.wage_max" type="number" min="0" step="100" placeholder="15000" />
+                        <div class="grid gap-1">
+                            <div class="relative">
+                                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">₹</span>
+                                <Input id="wage_max" v-model="form.wage_max" type="number" min="0" step="100" class="pl-7" :placeholder="$t('jobForm.salaryTo')" :aria-label="$t('jobForm.salaryToAria')" />
+                            </div>
                             <InputError :message="form.errors.wage_max" />
                         </div>
                     </div>
+                    <p class="mt-2 text-xs text-muted-foreground">{{ $t('jobForm.salaryHint') }}</p>
 
-                    <div class="mt-5 grid gap-2">
-                        <Label>{{ $t('jobForm.incentiveQuestion') }}</Label>
-                        <ChoiceChips v-model="hasIncentive" name="has_incentive" :options="yesNo" />
-                    </div>
-                    <div v-if="hasIncentive" class="mt-4 grid items-start gap-4 sm:grid-cols-2">
+                    <label class="mt-5 flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-4 transition" :class="hasIncentive ? 'border-orange-500/40 bg-orange-500/5' : 'hover:border-orange-300'">
+                        <span class="grid gap-0.5">
+                            <span class="text-sm font-semibold">{{ $t('jobForm.incentiveQuestion') }}</span>
+                            <span class="text-xs text-muted-foreground">{{ $t('jobForm.incentiveHint') }}</span>
+                        </span>
+                        <input v-model="hasIncentive" type="checkbox" role="switch" class="size-5 shrink-0 accent-orange-600" />
+                    </label>
+                    <div v-if="hasIncentive" class="mt-4 grid items-start gap-4 border-t border-dashed pt-4 sm:grid-cols-2">
                         <div class="grid gap-2">
-                            <Label for="incentive_max">{{ $t('jobForm.incentiveMax') }}</Label>
-                            <Input id="incentive_max" v-model="form.incentive_max" type="number" min="1" step="100" placeholder="2000" />
+                            <Label for="incentive_max">{{ $t('jobForm.incentiveMax') }} <span class="text-rose-600">*</span></Label>
+                            <div class="relative">
+                                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">₹</span>
+                                <Input id="incentive_max" v-model="form.incentive_max" type="number" min="1" step="100" class="pl-7" placeholder="2000" />
+                            </div>
                             <InputError :message="form.errors.incentive_max" />
                         </div>
                         <div class="grid gap-2">
@@ -1348,7 +1442,8 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                     v-for="type in INCENTIVE_TYPES"
                                     :key="type"
                                     type="button"
-                                    class="rounded-full border px-2.5 py-1 text-xs text-muted-foreground transition hover:border-orange-300 hover:text-foreground"
+                                    class="rounded-full border px-2.5 py-1 text-xs transition"
+                                    :class="form.incentive_type === type ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300' : 'text-muted-foreground hover:border-orange-300 hover:text-foreground'"
                                     @click="form.incentive_type = type"
                                 >
                                     {{ type }}
@@ -1359,10 +1454,11 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     </div>
                 </section>
 
-                <!-- Anything else -->
+                <!-- Note for karigars -->
                 <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
                     <Label for="other_requirements" class="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
                         <ListChecks class="size-4 text-orange-500" /> {{ $t('jobForm.otherRequirements') }}
+                        <span class="font-normal">{{ $t('jobForm.optional') }}</span>
                     </Label>
                     <textarea
                         id="other_requirements"
@@ -1378,16 +1474,13 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                 </section>
             </template>
 
-            <!-- ── Step 2: who you need ─────────────────────────── -->
+            <!-- ── Step 2: Karigar profile ──────────────────────── -->
             <template v-else-if="step === 'requirements'">
                 <p v-if="!isEdit" class="flex items-start gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-300">
                     <Sparkles class="mt-0.5 size-4 shrink-0" /> {{ autoFillNote }}
                 </p>
 
                 <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
-                    <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                        <UserRoundCheck class="size-4 text-orange-500" /> {{ $t('jobForm.requirementsTitle') }}
-                    </h2>
                     <div class="space-y-5">
                         <div class="grid gap-2">
                             <Label>{{ $t('jobForm.experience') }}</Label>
@@ -1401,7 +1494,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                             />
                             <div v-if="experienceLevel === 'experienced'" class="mt-1 grid max-w-md grid-cols-2 gap-3">
                                 <div class="grid gap-1">
-                                    <Label for="experience_min" class="text-xs text-muted-foreground">{{ $t('jobForm.experienceMin') }}</Label>
+                                    <Label for="experience_min" class="text-xs text-muted-foreground">{{ $t('jobForm.experienceMin') }} <span class="text-rose-600">*</span></Label>
                                     <Input id="experience_min" v-model="form.experience_min" type="number" min="0" max="60" placeholder="1" />
                                     <InputError :message="form.errors.experience_min" />
                                 </div>
@@ -1411,19 +1504,6 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                     <InputError :message="form.errors.experience_max" />
                                 </div>
                             </div>
-                        </div>
-
-                        <div class="grid gap-2">
-                            <Label>{{ $t('jobForm.education') }}</Label>
-                            <ChoiceChips
-                                :model-value="form.education"
-                                name="education"
-                                :options="educationOptions"
-                                :suggested="suggested?.education"
-                                :suggested-label="tagFor('education')"
-                                @update:model-value="pickRequirement('education', $event)"
-                            />
-                            <InputError :message="form.errors.education" />
                         </div>
 
                         <div class="grid gap-2">
@@ -1449,15 +1529,16 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                 :suggested-label="tagFor('english')"
                                 @update:model-value="pickRequirement('english', $event)"
                             />
+                            <p class="text-xs text-muted-foreground">{{ $t('jobForm.englishHint') }}</p>
                             <InputError :message="form.errors.english" />
                         </div>
                     </div>
                 </section>
 
-                <!-- Where the karigars live -->
+                <!-- Get karigars from: a range around the job, or a city to pick -->
                 <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
                     <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                        <MapPin class="size-4 text-orange-500" /> {{ $t('jobForm.reachTitle') }}
+                        <Target class="size-4 text-orange-500" /> {{ $t('jobForm.reachTitle') }}
                     </h2>
                     <ChoiceChips
                         cards
@@ -1470,6 +1551,70 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     />
                     <InputError class="mt-2" :message="form.errors.reach" />
 
+                    <!-- Nearby: how far, on a slider -->
+                    <div v-if="form.reach === 'nearby'" class="mt-4 border-t border-dashed pt-4">
+                        <div class="flex items-baseline justify-between gap-3">
+                            <Label for="reach_km">{{ $t('jobForm.reachRange') }}</Label>
+                            <i18n-t keypath="jobForm.reachWithinKm" tag="span" scope="global" class="text-sm text-muted-foreground">
+                                <template #km><b class="text-xl tracking-tight text-foreground">{{ form.reach_km }}</b></template>
+                            </i18n-t>
+                        </div>
+                        <input
+                            id="reach_km"
+                            v-model.number="form.reach_km"
+                            type="range"
+                            :min="rangeMin"
+                            :max="rangeMax"
+                            step="1"
+                            class="mt-3 w-full accent-orange-600"
+                            :aria-valuetext="`${form.reach_km} km`"
+                        />
+                        <div class="flex justify-between text-xs text-muted-foreground">
+                            <span>{{ rangeMin }} km</span><span>{{ Math.round(rangeMax / 2) }} km</span><span>{{ rangeMax }} km</span>
+                        </div>
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            <button
+                                v-for="km in rangeQuick"
+                                :key="km"
+                                type="button"
+                                class="rounded-full border px-3 py-1 text-xs font-semibold transition"
+                                :class="form.reach_km === km ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300' : 'text-muted-foreground hover:border-orange-300 hover:text-foreground'"
+                                @click="form.reach_km = km"
+                            >
+                                {{ km }} km
+                            </button>
+                        </div>
+                        <p class="mt-2 text-xs text-muted-foreground">{{ $t('jobForm.reachRangeHint', { km: form.reach_km }) }}</p>
+                        <InputError :message="form.errors.reach_km" />
+                    </div>
+
+                    <!-- From a city: the city has to be picked -->
+                    <div v-else-if="form.reach === 'city'" class="mt-4 border-t border-dashed pt-4">
+                        <div class="grid max-w-md gap-2">
+                            <Label for="reach_city">{{ $t('jobForm.reachCityPick') }} <span class="text-rose-600">*</span></Label>
+                            <PlaceSearch
+                                id="reach_city"
+                                :city="form.reach_city"
+                                :state="form.reach_state"
+                                :placeholder="$t('jobForm.reachCityPlaceholder')"
+                                :invalid="!!form.errors.reach_city"
+                                @pick="pickReachCity"
+                            />
+                            <p v-if="form.reach_city && form.reach_state" class="text-xs text-muted-foreground">{{ form.reach_city }}, {{ form.reach_state }}</p>
+                            <InputError :message="form.errors.reach_city" />
+                        </div>
+                        <button
+                            v-if="form.city"
+                            type="button"
+                            class="mt-3 rounded-full border px-3 py-1 text-xs font-semibold transition"
+                            :class="reachIsJobCity ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300' : 'text-muted-foreground hover:border-orange-300 hover:text-foreground'"
+                            @click="reachSameAsJob"
+                        >
+                            {{ $t('jobForm.reachSameCity', { city: form.city }) }}
+                        </button>
+                        <p class="mt-2 text-xs text-muted-foreground">{{ $t('jobForm.reachCityHint') }}</p>
+                    </div>
+
                     <div class="mt-5 grid gap-2">
                         <Label>{{ $t('jobForm.relocationQuestion', { city: form.city || $t('jobForm.theCity') }) }}</Label>
                         <ChoiceChips v-model="form.relocation_allowed" name="relocation_allowed" :options="relocationOptions" />
@@ -1479,22 +1624,27 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
 
                 <!-- Skills -->
                 <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
-                    <Label for="skills" class="mb-3 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                    <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
                         <Sparkles class="size-4 text-orange-500" /> {{ $t('jobForm.skills') }}
-                    </Label>
-                    <SkillTagInput
+                    </h2>
+                    <TagPicker
                         id="skills"
                         v-model="form.skills"
-                        :suggestions="skillSuggestions"
-                        :placeholder="form.category ? $t('jobForm.skillsPlaceholder') : $t('jobForm.skillsPickCategory')"
+                        :options="skillSuggestions"
+                        :placeholder="$t('jobForm.addSkillPlaceholder')"
+                        :add-label="$t('jobForm.add')"
+                        :max="30"
+                        :max-length="50"
                     />
+                    <p class="mt-2 text-xs text-muted-foreground">{{ form.category && form.category !== OTHER ? $t('jobForm.skillsHint') : $t('jobForm.skillsPickCategory') }}</p>
                     <InputError :message="form.errors.skills" />
                 </section>
 
-                <!-- More, if it matters: age, languages, documents -->
+                <!-- More filters: age, languages, must have -->
                 <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
                     <h2 class="mb-1 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                        <ListChecks class="size-4 text-orange-500" /> {{ $t('jobForm.moreRequirements') }}
+                        <SlidersHorizontal class="size-4 text-orange-500" /> {{ $t('jobForm.moreRequirements') }}
+                        <span class="font-normal">{{ $t('jobForm.optional') }}</span>
                     </h2>
                     <p class="mb-4 text-xs text-muted-foreground">{{ $t('jobForm.moreRequirementsHint') }}</p>
                     <div class="flex flex-wrap gap-2">
@@ -1508,11 +1658,11 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                         >
                             <Check v-if="extras[extra]" class="size-3.5" />
                             <template v-else>+</template>
-                            {{ $t(`jobForm.${extra}`) }}
+                            {{ $t(`jobForm.${extra}Chip`) }}
                         </button>
                     </div>
 
-                    <div v-if="extras.age" class="mt-5 border-t pt-4">
+                    <div v-if="extras.age" class="mt-5 border-t border-dashed pt-4">
                         <div class="flex items-center justify-between">
                             <Label>{{ $t('jobForm.age') }}</Label>
                             <button type="button" class="text-muted-foreground transition hover:text-rose-600" :aria-label="$t('common.remove')" @click="closeExtra('age')">
@@ -1534,69 +1684,59 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                         <p class="mt-1 text-xs text-muted-foreground">{{ $t('jobForm.ageHint', { min: detailOptions.age_min }) }}</p>
                     </div>
 
-                    <div v-if="extras.languages" class="mt-5 border-t pt-4">
-                        <div class="flex items-center justify-between">
-                            <Label>{{ $t('jobForm.languages') }}</Label>
+                    <div v-if="extras.languages" class="mt-5 border-t border-dashed pt-4">
+                        <div class="mb-2 flex items-center justify-between">
+                            <Label for="languages">{{ $t('jobForm.languages') }}</Label>
                             <button type="button" class="text-muted-foreground transition hover:text-rose-600" :aria-label="$t('common.remove')" @click="closeExtra('languages')">
                                 <X class="size-4" />
                             </button>
                         </div>
-                        <div class="mt-2 flex flex-wrap gap-1.5">
-                            <button
-                                v-for="lang in detailOptions.spoken_languages"
-                                :key="lang"
-                                type="button"
-                                class="rounded-full border px-3 py-1 text-xs font-medium transition"
-                                :class="form.languages.includes(lang) ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300' : 'text-muted-foreground hover:border-orange-300'"
-                                @click="toggleIn('languages', lang)"
-                            >
-                                {{ form.languages.includes(lang) ? '✓ ' : '' }}{{ lang }}
-                            </button>
-                        </div>
+                        <TagPicker
+                            id="languages"
+                            v-model="form.languages"
+                            small
+                            :options="detailOptions.spoken_languages"
+                            :placeholder="$t('jobForm.addLanguagePlaceholder')"
+                            :add-label="$t('jobForm.add')"
+                            :max="detailOptions.max_languages ?? 15"
+                            :max-length="30"
+                        />
                         <InputError :message="form.errors.languages" />
                     </div>
 
-                    <div v-if="extras.assets" class="mt-5 border-t pt-4">
-                        <div class="flex items-center justify-between">
-                            <Label>{{ $t('jobForm.assets') }}</Label>
+                    <div v-if="extras.assets" class="mt-5 border-t border-dashed pt-4">
+                        <div class="mb-2 flex items-center justify-between">
+                            <Label for="assets">{{ $t('jobForm.assets') }}</Label>
                             <button type="button" class="text-muted-foreground transition hover:text-rose-600" :aria-label="$t('common.remove')" @click="closeExtra('assets')">
                                 <X class="size-4" />
                             </button>
                         </div>
-                        <div class="mt-2 flex flex-wrap gap-1.5">
-                            <button
-                                v-for="asset in ASSETS"
-                                :key="asset"
-                                type="button"
-                                class="rounded-full border px-3 py-1 text-xs font-medium transition"
-                                :class="form.assets.includes(asset) ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300' : 'text-muted-foreground hover:border-orange-300'"
-                                @click="toggleIn('assets', asset)"
-                            >
-                                {{ form.assets.includes(asset) ? '✓ ' : '' }}{{ $t(assetKey(asset)) }}
-                            </button>
-                        </div>
+                        <TagPicker
+                            id="assets"
+                            v-model="form.assets"
+                            small
+                            :options="assetOptions"
+                            :placeholder="$t('jobForm.addAssetPlaceholder')"
+                            :add-label="$t('jobForm.add')"
+                            :max="detailOptions.max_assets ?? 15"
+                            :max-length="40"
+                        />
                         <InputError :message="form.errors.assets" />
                     </div>
                 </section>
             </template>
 
-            <!-- ── Step 3: timings, interview, pay terms, description ─ -->
+            <!-- ── Step 3: Shift & interview ────────────────────── -->
             <template v-else-if="step === 'details'">
-                <!-- Timings -->
+                <!-- Working hours -->
                 <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
                     <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                        <Sun class="size-4 text-orange-500" /> {{ $t('jobForm.timingsTitle') }}
+                        <Clock class="size-4 text-orange-500" /> {{ $t('jobForm.timingsTitle') }}
                     </h2>
                     <div class="grid gap-5 sm:grid-cols-2">
                         <div class="grid content-start gap-2">
-                            <Label for="shift">{{ $t('jobForm.shift') }}</Label>
-                            <select id="shift" v-model="form.shift" :class="selectClass">
-                                <option value="">—</option>
-                                <option value="day">{{ $t('jobForm.shiftDay') }}</option>
-                                <option value="night">{{ $t('jobForm.shiftNight') }}</option>
-                                <option value="rotational">{{ $t('jobForm.shiftRotational') }}</option>
-                                <option value="flexible">{{ $t('jobForm.shiftFlexible') }}</option>
-                            </select>
+                            <Label>{{ $t('jobForm.shift') }}</Label>
+                            <ChoiceChips v-model="form.shift" name="shift" :options="shiftOptions" />
                             <InputError :message="form.errors.shift" />
 
                             <!-- Rotational: one row per shift. -->
@@ -1683,12 +1823,11 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     </div>
                 </section>
 
-                <!-- Work & interview -->
+                <!-- Where will the karigar work? -->
                 <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
                     <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                        <House class="size-4 text-orange-500" /> {{ $t('jobForm.workSection') }}
+                        <House class="size-4 text-orange-500" /> {{ $t('jobForm.workModeQuestion') }}
                     </h2>
-                    <Label class="mb-2 block">{{ $t('jobForm.workModeQuestion') }}</Label>
                     <div class="grid gap-3 sm:grid-cols-3">
                         <label
                             v-for="m in workModes"
@@ -1704,32 +1843,19 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                         </label>
                     </div>
                     <InputError class="mt-2" :message="form.errors.work_mode" />
-
-                    <Label class="mt-5 mb-2 block">{{ $t('jobForm.interviewModeQuestion') }}</Label>
-                    <div class="grid gap-3 sm:grid-cols-3">
-                        <label
-                            v-for="m in interviewModes"
-                            :key="m.value"
-                            class="flex cursor-pointer flex-col gap-1 rounded-xl border p-4 transition"
-                            :class="form.interview_mode === m.value ? 'border-orange-500 bg-orange-500/5 ring-2 ring-orange-500/20' : 'hover:border-orange-300'"
-                        >
-                            <span class="flex items-center gap-2">
-                                <input v-model="form.interview_mode" type="radio" name="interview_mode" :value="m.value" class="accent-orange-600" @change="interviewTouched = true" />
-                                <span class="flex items-center gap-1.5 text-sm font-semibold"><component :is="m.icon" class="size-4 text-orange-500" /> {{ $t(m.label) }}</span>
-                            </span>
-                            <span class="text-xs text-muted-foreground">{{ $t(m.desc) }}</span>
-                        </label>
-                    </div>
-                    <InputError class="mt-2" :message="form.errors.interview_mode" />
                     <p v-if="aiOptions.call_available" class="mt-3 flex items-start gap-1.5 text-xs text-muted-foreground">
                         <Bot class="mt-0.5 size-3.5 shrink-0 text-orange-500" /> {{ $t('jobForm.workModeAiHint') }}
                     </p>
+                </section>
 
-                    <!-- When (and where) karigars can come for the interview -->
-                    <div class="mt-5 grid gap-4 border-t pt-5">
-                        <Label>{{ $t('jobForm.interviewTitle') }}</Label>
+                <!-- Interview: when, and where -->
+                <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
+                    <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                        <CalendarClock class="size-4 text-orange-500" /> {{ $t('jobForm.interviewTitle') }}
+                    </h2>
+                    <div class="grid gap-4">
                         <div class="grid gap-2">
-                            <span class="text-xs text-muted-foreground">{{ $t('jobForm.interviewDays') }}</span>
+                            <Label>{{ $t('jobForm.interviewDays') }}</Label>
                             <DayPicker v-model="form.interview_days" :label="$t('jobForm.interviewDays')" />
                             <InputError :message="form.errors.interview_days" />
                         </div>
@@ -1745,12 +1871,13 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                         </div>
                         <InputError :message="form.errors.interview_start || form.errors.interview_end" />
 
-                        <template v-if="form.interview_mode !== 'remote'">
+                        <!-- No address for work from home: the interview is on a phone or video call -->
+                        <template v-if="form.work_mode !== 'remote'">
                             <label class="flex items-center gap-2 text-sm">
                                 <input v-model="interviewAtJobAddress" type="checkbox" class="accent-orange-600" />
                                 {{ $t('jobForm.interviewAtJobAddress') }}
                             </label>
-                            <div v-if="!interviewAtJobAddress" class="grid gap-2">
+                            <div v-if="!interviewAtJobAddress" class="grid max-w-xl gap-2">
                                 <Label for="interview_address">{{ $t('jobForm.interviewAddress') }}</Label>
                                 <Input id="interview_address" v-model="form.interview_address" maxlength="255" :placeholder="$t('jobForm.interviewAddressPlaceholder')" />
                                 <InputError :message="form.errors.interview_address" />
@@ -1759,34 +1886,20 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     </div>
                 </section>
 
-                <!-- Perks and any fee -->
+                <!-- Perks -->
                 <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
                     <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
                         <Gift class="size-4 text-orange-500" /> {{ $t('jobs.perks') }}
                     </h2>
-                    <div class="flex flex-wrap gap-2">
-                        <button
-                            v-for="perk in perkChips"
-                            :key="perk"
-                            type="button"
-                            class="rounded-full border px-3 py-1.5 text-xs font-medium transition"
-                            :class="form.perks.includes(perk) ? 'border-orange-500 bg-orange-500/10 text-orange-600 dark:text-orange-300' : 'text-muted-foreground hover:border-orange-300 hover:text-foreground'"
-                            @click="togglePerk(perk)"
-                        >
-                            {{ form.perks.includes(perk) ? '✓ ' : '' }}{{ perk }}
-                        </button>
-                    </div>
-                    <div class="mt-3 flex max-w-md gap-2">
-                        <Input v-model="newPerk" :placeholder="$t('jobForm.addPerkPlaceholder')" maxlength="40" @keydown.enter.prevent="addPerk" />
-                        <button type="button" class="shrink-0 rounded-md border px-3 text-xs font-semibold text-muted-foreground transition hover:bg-muted" @click="addPerk">
-                            {{ $t('jobForm.addPerk') }}
-                        </button>
-                    </div>
+                    <TagPicker v-model="form.perks" small :options="perkOptions" :placeholder="$t('jobForm.addPerkPlaceholder')" :add-label="$t('jobForm.add')" :max="15" :max-length="40" />
                     <InputError :message="form.errors.perks" />
+                </section>
 
-                    <h3 class="mt-6 mb-3 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                <!-- Does the karigar pay anything? -->
+                <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
+                    <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
                         <Wallet class="size-4 text-orange-500" /> {{ $t('jobForm.workerPayQuestion') }}
-                    </h3>
+                    </h2>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <label
                             class="flex cursor-pointer flex-col gap-1 rounded-xl border p-4 transition"
@@ -1811,18 +1924,30 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     </div>
                     <InputError class="mt-2" :message="form.errors.requires_worker_fee" />
 
-                    <div v-if="form.requires_worker_fee" class="mt-4 grid items-start gap-4 sm:grid-cols-2">
-                        <div class="grid gap-2">
-                            <Label for="worker_fee_amount">{{ $t('jobForm.feeAmount') }}</Label>
-                            <Input id="worker_fee_amount" v-model="form.worker_fee_amount" type="number" min="1" step="0.01" placeholder="e.g. 500" />
+                    <div v-if="form.requires_worker_fee" class="mt-4 grid gap-4 border-t border-dashed pt-4">
+                        <div class="grid max-w-xs gap-2">
+                            <Label for="worker_fee_amount">{{ $t('jobForm.feeAmount') }} <span class="text-rose-600">*</span></Label>
+                            <div class="relative">
+                                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">₹</span>
+                                <Input id="worker_fee_amount" v-model="form.worker_fee_amount" type="number" min="1" step="1" class="pl-7" placeholder="500" />
+                            </div>
                             <InputError :message="form.errors.worker_fee_amount" />
                         </div>
                         <div class="grid gap-2">
-                            <Label for="worker_fee_purpose">{{ $t('jobForm.feePurpose') }}</Label>
-                            <select id="worker_fee_purpose" v-model="form.worker_fee_purpose" :class="selectClass">
-                                <option value="">{{ $t('jobForm.feePurposePick') }}</option>
-                                <option v-for="p in FEE_PURPOSES" :key="p" :value="p">{{ $t(feePurposeKey(p)) }}</option>
-                            </select>
+                            <Label>{{ $t('jobForm.feePurpose') }}</Label>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button
+                                    v-for="p in FEE_PURPOSES"
+                                    :key="p"
+                                    type="button"
+                                    :aria-pressed="form.worker_fee_purpose === p"
+                                    class="rounded-full border px-2.5 py-1 text-xs font-medium transition"
+                                    :class="form.worker_fee_purpose === p ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300' : 'text-muted-foreground hover:border-orange-300 hover:text-foreground'"
+                                    @click="form.worker_fee_purpose = form.worker_fee_purpose === p ? '' : p"
+                                >
+                                    {{ $t(feePurposeKey(p)) }}
+                                </button>
+                            </div>
                             <InputError :message="form.errors.worker_fee_purpose" />
                         </div>
                     </div>
@@ -1833,7 +1958,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     <div class="grid gap-2">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <Label for="description" class="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                                <Pencil class="size-4 text-orange-500" /> {{ $t('jobs.description') }}
+                                <Pencil class="size-4 text-orange-500" /> {{ $t('jobs.description') }} <span class="text-rose-600">*</span>
                             </Label>
                             <div class="flex items-center gap-2">
                                 <div class="inline-flex rounded-lg border p-0.5 text-xs font-semibold">
@@ -1889,33 +2014,54 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                 </section>
             </template>
 
-            <!-- ── Step 4: review, contact and post ─────────────── -->
+            <!-- ── Step 4: Preview & publish ────────────────────── -->
             <template v-else>
                 <div class="grid items-start gap-5 lg:grid-cols-[1fr_22rem]">
                     <div class="flex flex-col gap-5">
-                        <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
-                            <h2 class="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                                <ClipboardCheck class="size-4 text-orange-500" /> {{ $t('jobForm.reviewTitle') }}
-                            </h2>
-                            <p class="mt-1 text-xs text-muted-foreground">{{ $t('jobForm.reviewHint') }}</p>
+                        <p class="text-sm text-muted-foreground">{{ $t('jobForm.reviewHint') }}</p>
 
-                            <div v-for="part in (['basics', 'requirements', 'details'] as const)" :key="part" class="mt-5 border-t pt-4">
-                                <div class="flex items-center justify-between gap-2">
-                                    <h3 class="text-sm font-semibold">{{ $t(`jobForm.steps.${part}`) }}</h3>
-                                    <button type="button" class="inline-flex items-center gap-1 text-xs font-semibold text-orange-600 transition hover:text-orange-700 dark:text-orange-300" @click="goTo(part)">
-                                        <Pencil class="size-3" /> {{ $t('jobForm.edit') }}
-                                    </button>
-                                </div>
-                                <dl class="mt-2 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[10rem_1fr]">
-                                    <template v-for="row in review[part]" :key="row.label">
-                                        <dt class="text-muted-foreground">{{ row.label }}</dt>
-                                        <dd class="font-medium break-words">{{ row.value }}</dd>
-                                    </template>
-                                </dl>
+                        <!-- The job as karigars will see it: the title on top -->
+                        <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
+                            <div class="flex items-start justify-between gap-3">
+                                <h2 class="text-2xl font-bold tracking-tight">{{ form.title || $t('jobForm.titleLabel') }}</h2>
+                                <span v-if="form.hiring_urgency === 'immediate'" class="shrink-0 rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white">{{ $t('jobDetail.urgency.immediate') }}</span>
+                            </div>
+                            <p class="mt-1 text-sm text-muted-foreground">
+                                {{ [companyName, [form.city, form.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ') }}
+                            </p>
+                            <span v-if="form.category" class="mt-3 inline-flex rounded-full bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-700 dark:text-orange-300">
+                                {{ form.category === OTHER ? $t('jobForm.categoryOther') : form.category }}
+                            </span>
+                            <p class="mt-3 text-xl font-bold">
+                                <template v-if="payRange">{{ payRange }} <span class="text-sm font-medium text-muted-foreground">{{ $t('jobForm.perMonth') }}</span></template>
+                                <span v-else class="text-sm font-medium text-muted-foreground">{{ $t('jobForm.notDisclosed') }}</span>
+                            </p>
+                            <p v-if="bonusText" class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                                + {{ bonusText }}
+                            </p>
+                            <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                                <span class="inline-flex items-center gap-1.5"><Users class="size-4" /> {{ $t('jobForm.openingsCount', { n: form.vacancies }, Number(form.vacancies)) }}</span>
+                                <span v-if="shiftText" class="inline-flex items-center gap-1.5"><Clock class="size-4" /> {{ shiftText }}</span>
+                                <span v-if="workDaysText" class="inline-flex items-center gap-1.5"><CalendarDays class="size-4" /> {{ workDaysText }}</span>
                             </div>
                         </section>
 
-                        <!-- How karigars respond -->
+                        <section v-for="part in (['basics', 'requirements', 'details'] as const)" :key="part" class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="text-sm font-semibold">{{ $t(`jobForm.steps.${part}`) }}</h3>
+                                <button type="button" class="inline-flex items-center gap-1 text-xs font-semibold text-orange-600 transition hover:text-orange-700 dark:text-orange-300" @click="goTo(part)">
+                                    <Pencil class="size-3" /> {{ $t('jobForm.edit') }}
+                                </button>
+                            </div>
+                            <dl class="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[10rem_1fr]">
+                                <template v-for="row in review[part]" :key="row.label">
+                                    <dt class="text-muted-foreground">{{ row.label }}</dt>
+                                    <dd class="font-medium break-words">{{ row.value }}</dd>
+                                </template>
+                            </dl>
+                        </section>
+
+                        <!-- How karigars reach you -->
                         <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
                             <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
                                 <Phone class="size-4 text-orange-500" /> {{ $t('jobForm.contactQuestion') }}
@@ -1935,20 +2081,25 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                 </label>
                             </div>
                             <InputError class="mt-2" :message="form.errors.contact_mode" />
+                        </section>
 
-                            <div v-if="form.contact_mode !== 'apply'" class="mt-4 grid gap-4 sm:grid-cols-3">
-                                <div class="grid gap-2">
-                                    <Label for="contact_name">{{ $t('jobForm.contactName') }}</Label>
+                        <!-- The contact person: on a job that takes calls, the designation and the number are required -->
+                        <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
+                            <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                                <UserRound class="size-4 text-orange-500" /> {{ $t('jobForm.contactPersonTitle') }}
+                            </h2>
+                            <div class="grid items-start gap-4 sm:grid-cols-2">
+                                <div class="grid content-start gap-2">
+                                    <Label for="contact_name">{{ $t('jobForm.contactName') }} <span class="font-normal text-muted-foreground">{{ $t('jobForm.optional') }}</span></Label>
                                     <Input id="contact_name" v-model="form.contact_name" maxlength="100" :placeholder="$t('jobForm.contactNamePlaceholder')" />
                                     <InputError :message="form.errors.contact_name" />
                                 </div>
-                                <div class="grid gap-2">
-                                    <Label for="contact_phone">{{ $t('jobForm.phoneWorkersCall') }}</Label>
-                                    <Input id="contact_phone" v-model="form.contact_phone" type="tel" placeholder="+91 98765 43210" />
-                                    <InputError :message="form.errors.contact_phone" />
-                                </div>
-                                <div class="grid gap-2">
-                                    <Label for="contact_designation">{{ $t('jobForm.contactDesignation') }}</Label>
+                                <div class="grid content-start gap-2">
+                                    <Label for="contact_designation">
+                                        {{ $t('jobForm.contactDesignation') }}
+                                        <span v-if="form.contact_mode !== 'apply'" class="text-rose-600">*</span>
+                                        <span v-else class="font-normal text-muted-foreground">{{ $t('jobForm.optional') }}</span>
+                                    </Label>
                                     <Input id="contact_designation" v-model="form.contact_designation" maxlength="100" :placeholder="$t('jobForm.contactDesignationPlaceholder')" />
                                     <div class="flex flex-wrap gap-1.5">
                                         <button
@@ -1964,33 +2115,43 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                     </div>
                                     <InputError :message="form.errors.contact_designation" />
                                 </div>
-                                <p class="text-xs text-muted-foreground sm:col-span-3">{{ $t('jobForm.phonePublicHint') }}</p>
+                                <div v-if="form.contact_mode !== 'apply'" class="grid gap-2">
+                                    <Label for="contact_phone">{{ $t('jobForm.phoneWorkersCall') }} <span class="text-rose-600">*</span></Label>
+                                    <Input id="contact_phone" v-model="form.contact_phone" type="tel" placeholder="98765 43210" />
+                                    <p class="text-xs text-muted-foreground">{{ $t('jobForm.phonePublicHint') }}</p>
+                                    <InputError :message="form.errors.contact_phone" />
+                                </div>
                             </div>
                         </section>
 
-                        <!-- Posting settings -->
+                        <!-- When should they join? -->
+                        <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
+                            <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                                <Flame class="size-4 text-orange-500" /> {{ $t('jobForm.urgencyQuestion') }}
+                            </h2>
+                            <ChoiceChips v-model="form.hiring_urgency" cards name="hiring_urgency" :options="urgencyOptions" />
+                            <InputError class="mt-2" :message="form.errors.hiring_urgency" />
+                        </section>
+
+                        <!-- How long it stays live -->
                         <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
                             <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
                                 <Settings2 class="size-4 text-orange-500" /> {{ $t('jobForm.settings') }}
                             </h2>
-                            <div class="grid gap-2">
-                                <Label>{{ $t('jobForm.urgencyQuestion') }}</Label>
-                                <ChoiceChips v-model="form.hiring_urgency" cards name="hiring_urgency" :options="urgencyOptions" />
-                                <InputError :message="form.errors.hiring_urgency" />
-                            </div>
-                            <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <div v-if="!neverPublished" class="grid gap-2">
+                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div class="grid gap-2">
+                                    <Label for="expires_at">{{ $t('jobForm.expiresOn') }}</Label>
+                                    <Input id="expires_at" v-model="form.expires_at" type="date" />
+                                    <p class="text-xs text-muted-foreground">{{ $t('jobForm.expiresHint') }}</p>
+                                    <InputError :message="form.errors.expires_at" />
+                                </div>
+                                <div v-if="!neverPublished" class="grid content-start gap-2">
                                     <Label for="status">{{ $t('kyc.status') }}</Label>
                                     <select id="status" v-model="form.status" :class="selectClass">
                                         <option value="active">{{ $t('status.active') }}</option>
                                         <option value="closed">{{ $t('status.closed') }}</option>
                                     </select>
                                     <InputError :message="form.errors.status" />
-                                </div>
-                                <div class="grid gap-2">
-                                    <Label for="expires_at">{{ $t('jobForm.expiresOn') }}</Label>
-                                    <Input id="expires_at" v-model="form.expires_at" type="date" />
-                                    <InputError :message="form.errors.expires_at" />
                                 </div>
                             </div>
                         </section>

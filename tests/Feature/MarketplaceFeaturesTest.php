@@ -260,6 +260,7 @@ it('notifies workers when an employer posts a new active job', function () {
     $this->actingAs($this->employer)->post('/employer/jobs', [
         'title' => 'Pipeline plumber', 'description' => 'Fix a pipeline', 'category' => 'Plumbing',
         'skills' => ['Plumbing'], 'city' => 'Jaipur', 'state' => 'Rajasthan', 'vacancies' => 1, 'status' => 'active',
+        'contact_designation' => 'Owner',
     ])->assertRedirect(route('jobs.index'));
 
     // Matching worker (Jaipur + Plumbing) gets notified.

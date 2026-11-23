@@ -295,11 +295,14 @@ distance there. No `feed` block, and `distance_km` is `null`.
 **JobResource:** `id, title, category, skills, city, state, location_label,
 wage_min, wage_max, wage_type, wage_label ("₹20,800 – ₹26,000 / monthly"),
 work_mode (on_site | remote | both), work_mode_label ("Work from home"),
-job_type (full_time | part_time), job_type_label, urgent (bool),
+incentive_label ("Up to ₹2,000 a month · Per-piece rate" | null), urgent (bool),
 vacancies, experience_label, created_at, created_ago, expires_at, distance_km,
 employer{id, name, verified}`. Wages are **monthly**. Show a "Work from home"
-chip on the card when `work_mode` is `remote` or `both`, a "Part time" chip for
-`part_time`, and an "Urgent hiring" tag when `urgent` is true. `employer.verified` is
+chip on the card when `work_mode` is `remote` or `both`, the bonus as a line
+under the wage ("+ Bonus up to ₹2,000 a month · Per-piece rate") when
+`incentive_label` is set, and an "Urgent hiring" tag when `urgent` is true.
+(`job_type` / `job_type_label` and the "Part time" chip are gone since
+2026-11-22.) `employer.verified` is
 true for a business the admin verified (false while verification is switched
 off): show a ✔ Verified tag next to the name.
 
@@ -312,13 +315,15 @@ Full detail + the worker's context.
   // data also: "experience_min", "experience_max", "experience_label" ("2–5 yrs"),
   // "shift_start", "shift_end", "shift_hours_label" ("9:00 AM – 6:00 PM"),
   // "work_mode" (on_site | remote | both) + "work_mode_label" ("At workplace / Site" | "Work from home" | "Both (Site & Home)"),
-  // "interview_mode" (on_site | remote) + "interview_mode_label" ("Interview on phone / video"), and on
+  // "interview_mode" (on_site | remote | both; follows work_mode since 2026-11-22) + "interview_mode_label" ("Interview on phone / video"), and on
   // a call job "contact_name" / "contact_designation" (who picks up) with "contact_phone"
-  // 2026-11-19, each with a ready label, null / [] when the job does not say:
-  // "job_type" + "job_type_label", "education" + "education_label" ("10th pass or above"),
-  // "english" + "english_label" ("Thoda English"), "age_min" / "age_max" + "age_label" ("18–40 yrs"),
-  // "languages", "assets" + "asset_labels" (["Aadhaar card", "Own tools"]),
-  // "reach" + "reach_label" ("Karigars within 10 km"), "relocation_allowed",
+  // 2026-11-19 (redone 2026-11-22), each with a ready label, null / [] when the job does not say
+  // (job_type and education are gone; show the bonus under the pay, not with the requirements):
+  // "english" (basic | good | fluent) + "english_label" ("Basic"), "age_min" / "age_max" + "age_label" ("18–40 yrs"),
+  // "languages" (may include the employer's own, e.g. "Marwari"),
+  // "assets" + "asset_labels" (["Aadhaar card", "Sewing machine"]: usual items by name, the employer's own as written),
+  // "reach" + "reach_km" (nearby) / "reach_city" + "reach_state" (city) + "reach_label"
+  // ("Karigars within 15 km" | "Karigars from anywhere in Kanpur"), "relocation_allowed",
   // "incentive_max" / "incentive_type" + "incentive_label" ("Up to ₹2,000 a month · Per-piece rate"),
   // "worker_fee_purpose" + "worker_fee_purpose_label" ("Uniform / T-shirt / bag"),
   // "work_days" + "work_days_label" ("Mon–Sat"), "interview_days" + "interview_days_label",

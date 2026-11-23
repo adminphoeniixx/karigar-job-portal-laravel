@@ -44,21 +44,38 @@ final class JobAnnouncer
      */
     private static function notifyWorkers(JobListing $job): void
     {
-        // The employer wants karigars from nearby only: those within
-        // NEARBY_KM of the pin, or of its city when they have no pin, and no
-        // fallback to everyone.
+        // The employer wants karigars from nearby only: those within the
+        // job's range of the pin, or of its city when they have no pin, and
+        // no fallback to everyone.
         if ($job->reach === 'nearby' && $job->latitude !== null && $job->longitude !== null) {
             [$distance, $bindings] = MatchingKarigars::distanceSql([(float) $job->latitude, (float) $job->longitude]);
 
             $nearby = User::where('role', 'worker')
                 ->whereHas('workerProfile', fn ($q) => $q->where('available', true)
-                    ->where(fn ($q) => $q->whereRaw("{$distance} <= ?", [...$bindings, ReferenceData::NEARBY_KM])
+                    ->where(fn ($q) => $q->whereRaw("{$distance} <= ?", [...$bindings, (int) $job->reachKm()])
                         ->orWhere(fn ($q) => $q->where(fn ($q) => $q->whereNull('latitude')->orWhereNull('longitude'))
                             ->whereRaw('LOWER(city) = ?', [mb_strtolower((string) $job->city)]))))
                 ->get();
 
             if ($nearby->isNotEmpty()) {
                 Notification::send($nearby, new NewJobNotification($job));
+            }
+
+            return;
+        }
+
+        // The employer picked the city its karigars must live in (2026-11-22):
+        // those karigars, and no fallback to everyone.
+        if ($job->reach === 'city' && filled($job->reach_city)) {
+            $inCity = User::where('role', 'worker')
+                ->whereHas('workerProfile', fn ($q) => $q->where('available', true)
+                    ->whereRaw('LOWER(city) = ?', [mb_strtolower(trim((string) $job->reach_city))])
+                    ->when(filled($job->reach_state), fn ($q) => $q->where(fn ($q) => $q->whereNull('state')->orWhere('state', '')
+                        ->orWhereRaw('LOWER(state) = ?', [mb_strtolower(trim((string) $job->reach_state))]))))
+                ->get();
+
+            if ($inCity->isNotEmpty()) {
+                Notification::send($inCity, new NewJobNotification($job));
             }
 
             return;

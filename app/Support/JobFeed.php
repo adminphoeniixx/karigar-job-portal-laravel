@@ -20,6 +20,10 @@ use Illuminate\Database\Eloquent\Builder;
  * - Only jobs taking applications: active, and the employer hiring.
  * - Not the jobs the karigar already applied to, whatever became of the
  *   application; those live under My Applications.
+ * - "Get karigars from" (2026-11-22): a nearby job reaches karigars within
+ *   its range of the pin, a city job those living in the city it names.
+ *   A job that takes karigars from other cities ready to move reaches
+ *   everyone. Jobs from before either rule reach everyone too.
  *
  * A search or a filter the karigar types goes to {@see JobSearch} instead.
  */
@@ -107,11 +111,7 @@ final class JobFeed
                 $query->whereRaw("{$distance} <= ?", [...$bindings, (int) ceil($radiusKm)]);
             }
 
-            // A job that wants karigars from nearby only reaches those within
-            // NEARBY_KM of its pin.
-            $query->where(fn (Builder $q) => $q->whereNull('reach')->orWhere('reach', '!=', 'nearby')
-                ->orWhereNull('latitude')->orWhereNull('longitude')
-                ->orWhereRaw("{$distance} <= ?", [...$bindings, ReferenceData::NEARBY_KM]));
+            $this->limitToReach($query, $distance, $bindings);
         } else {
             $profile = $this->worker->workerProfile;
 
@@ -120,12 +120,73 @@ final class JobFeed
                 mb_strtolower((string) $profile?->state),
             ]);
 
-            // Without a position, a nearby-only job reaches karigars of its city.
-            $query->where(fn (Builder $q) => $q->whereNull('reach')->orWhere('reach', '!=', 'nearby')
-                ->orWhereRaw('LOWER(city) = ?', [mb_strtolower((string) $profile?->city)]));
+            $this->limitToReach($query, null, []);
         }
 
         return $query->latest();
+    }
+
+    /**
+     * Only the jobs whose "Get karigars from" takes this karigar in:
+     * - nearby: within the job's range of its pin (reach_km, else NEARBY_KM);
+     *   without a position, or a job without a pin, the job's own city;
+     * - city: the karigar lives in the city the job names (and its state,
+     *   when both say one); with a position, a job naming its own city also
+     *   reaches karigars within CITY_KM of its pin, whose city may be spelt
+     *   differently;
+     * - a job that takes karigars ready to move from other cities, a job
+     *   with no reach, and a city job from before 2026-11-22 (no city named):
+     *   no limit.
+     *
+     * @param  Builder<JobListing>  $query
+     * @param  list<float>  $bindings
+     */
+    private function limitToReach(Builder $query, ?string $distance, array $bindings): void
+    {
+        $profile = $this->worker->workerProfile;
+        $city = mb_strtolower(trim((string) $profile?->city));
+        $state = mb_strtolower(trim((string) $profile?->state));
+
+        $query->where(function (Builder $q) use ($distance, $bindings, $city, $state) {
+            $q->whereNull('reach')
+                ->orWhere('relocation_allowed', true)
+                ->orWhere(fn (Builder $q) => $q->where('reach', 'city')->whereNull('reach_city'))
+                ->orWhere(fn (Builder $q) => $q->whereNotIn('reach', ReferenceData::JOB_REACH));
+
+            // Nearby: within the job's range of its pin. Bound as integers: a
+            // float goes over as text, and SQLite ranks every number below any
+            // text, so nothing would ever be outside.
+            $q->orWhere(function (Builder $q) use ($distance, $bindings, $city) {
+                $q->where('reach', 'nearby');
+
+                if ($distance === null) {
+                    $q->whereRaw('LOWER(city) = ?', [$city]);
+
+                    return;
+                }
+
+                $q->where(fn (Builder $q) => $q
+                    ->whereRaw("{$distance} <= COALESCE(reach_km, ?)", [...$bindings, ReferenceData::NEARBY_KM])
+                    ->orWhere(fn (Builder $q) => $q->where(fn (Builder $q) => $q->whereNull('latitude')->orWhereNull('longitude'))
+                        ->whereRaw('LOWER(city) = ?', [$city])));
+            });
+
+            // City: the karigar lives in the city the job names.
+            $q->orWhere(function (Builder $q) use ($distance, $bindings, $city, $state) {
+                $q->where('reach', 'city')->whereNotNull('reach_city');
+
+                $q->where(function (Builder $q) use ($distance, $bindings, $city, $state) {
+                    $q->where(fn (Builder $q) => $q->whereRaw('LOWER(reach_city) = ?', [$city])
+                        ->where(fn (Builder $q) => $q->whereNull('reach_state')->orWhere('reach_state', '')
+                            ->when($state !== '', fn (Builder $q) => $q->orWhereRaw('LOWER(reach_state) = ?', [$state]), fn (Builder $q) => $q->orWhereRaw('1 = 1'))));
+
+                    if ($distance !== null) {
+                        $q->orWhere(fn (Builder $q) => $q->whereRaw('LOWER(reach_city) = LOWER(city)')
+                            ->whereRaw("{$distance} <= ?", [...$bindings, ReferenceData::CITY_KM]));
+                    }
+                });
+            });
+        });
     }
 
     /**

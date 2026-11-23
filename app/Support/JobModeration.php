@@ -42,6 +42,8 @@ final class JobModeration
         'title', 'description', 'category', 'skills', 'perks', 'requires_worker_fee', 'worker_fee_amount',
         // Free text karigars read too (2026-11-19): a scam fits in any of them.
         'worker_fee_purpose', 'other_requirements', 'incentive_type', 'interview_address',
+        // The employer's own languages and must-have items, and the contact person (2026-11-22).
+        'languages', 'assets', 'contact_name', 'contact_designation',
     ];
 
     /**

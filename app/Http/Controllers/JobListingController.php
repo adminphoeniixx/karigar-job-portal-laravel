@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\JobStatus;
 use App\Http\Requests\JobListingRequest;
 use App\Models\JobListing;
+use App\Models\User;
 use App\Services\AiCredits;
 use App\Services\JobDescriptionWriter;
 use App\Services\JobPostingGate;
@@ -74,24 +75,26 @@ class JobListingController extends Controller
             'jobProfiles' => $options['job_profiles'],
             'perkOptions' => $options['perks'],
             'aiOptions' => $options['ai'],
-            ...self::detailProps($options),
+            ...self::detailProps($options, $account),
         ]);
     }
 
     /**
      * What the stepped job form needs on top of the options above: the
-     * choice lists for the details added on 2026-11-19, each category's
-     * suggested requirements, and the support line for "Need help?".
+     * choice lists for the job details, each category's suggested
+     * requirements, the support line for "Need help?", and the business
+     * name the preview shows under the title.
      *
      * @param  array<string, mixed>  $options
      * @return array<string, mixed>
      */
-    private static function detailProps(array $options): array
+    private static function detailProps(array $options, User $account): array
     {
         return [
             'detailOptions' => $options['details'],
             'requirementDefaults' => $options['requirement_defaults'],
             'support' => ['phone' => SiteInfo::get('support_phone'), 'hours' => SiteInfo::get('support_hours')],
+            'companyName' => $account->employerProfile?->company_name ?: $account->name,
         ];
     }
 
@@ -250,7 +253,7 @@ class JobListingController extends Controller
             'jobProfiles' => $options['job_profiles'],
             'perkOptions' => $options['perks'],
             'aiOptions' => $options['ai'],
-            ...self::detailProps($options),
+            ...self::detailProps($options, $request->user()->employerAccount()),
         ]);
     }
 

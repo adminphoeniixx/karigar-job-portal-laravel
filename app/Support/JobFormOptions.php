@@ -75,16 +75,23 @@ final class JobFormOptions
             'work_modes' => array_map(fn (string $mode) => ['value' => $mode, 'label' => JobListing::workModeLabelFor($mode)], ReferenceData::WORK_MODES),
             'interview_modes' => array_map(fn (string $mode) => ['value' => $mode, 'label' => JobListing::interviewModeLabelFor($mode)], ReferenceData::JOB_INTERVIEW_MODES),
             'ai' => [...self::ai(), 'credits' => self::credits($account)],
-            // The choices for the details added on 2026-11-19 (job type,
-            // education, English, reach, fee purpose, documents, days,
-            // urgency), each {value, label}, plus the limits the form checks.
+            // The choices for the job details (English, reach, fee purpose,
+            // must have, days, urgency), each {value, label}, plus the limits
+            // the form checks. Languages and must-have items take the
+            // employer's own too.
             'details' => [
                 ...JobDetailLabels::options(),
                 'spoken_languages' => ReferenceData::SPOKEN_LANGUAGES,
+                'max_languages' => ReferenceData::MAX_JOB_LANGUAGES,
+                'max_assets' => ReferenceData::MAX_JOB_ASSETS,
                 'default_work_days' => ReferenceData::DEFAULT_WORK_DAYS,
                 'age_min' => ReferenceData::JOB_AGE_MIN,
                 'age_max' => ReferenceData::JOB_AGE_MAX,
+                // "Get karigars from: Nearby": the range slider.
                 'nearby_km' => ReferenceData::NEARBY_KM,
+                'reach_km_min' => ReferenceData::REACH_KM_MIN,
+                'reach_km_max' => ReferenceData::REACH_KM_MAX,
+                'reach_km_quick' => ReferenceData::REACH_KM_QUICK,
             ],
             // Per category, the requirements most of its jobs ask for (the
             // empty key: the usual ones). Filled in once a category is picked.
