@@ -372,6 +372,30 @@ it('shows the balance, packs and ledger in the app', function () {
         ->assertInertia(fn ($page) => $page->component('employer/AiCredits')->where('summary.balance', 48)->has('ledger.data', 2));
 });
 
+it('lists the AI call packs on the app\'s Plans screen beside job and database plans', function () {
+    AiCreditPack::create(['name' => 'Starter', 'price' => 499, 'credits' => 40, 'is_active' => true]);
+    AiCreditPack::create(['name' => 'Old', 'price' => 99, 'credits' => 5, 'is_active' => false]);
+    giveCredits($this->employer, 50);
+
+    $this->actingAs($this->employer, 'sanctum')->getJson('/api/v1/employer/plans')
+        ->assertOk()
+        ->assertJsonCount(1, 'ai_call_packs')
+        ->assertJsonPath('ai_call_packs.0.name', 'Starter')
+        ->assertJsonPath('ai_call_packs.0.type', 'ai_calls')
+        ->assertJsonPath('ai_call_packs.0.price_with_gst', 588.82)
+        ->assertJsonPath('ai_credits.balance', 50)
+        ->assertJsonPath('can_buy_ai_credits', true);
+
+    // Switched off, AI calls are free: nothing to sell.
+    Setting::set(AiCredits::ENABLED_KEY, '0');
+
+    $this->actingAs($this->employer, 'sanctum')->getJson('/api/v1/employer/plans')
+        ->assertOk()
+        ->assertJsonCount(0, 'ai_call_packs')
+        ->assertJsonPath('ai_credits', null)
+        ->assertJsonPath('can_buy_ai_credits', false);
+});
+
 it('gives the admin\'s welcome credits once', function () {
     Setting::set(AiCredits::WELCOME_KEY, '15');
 

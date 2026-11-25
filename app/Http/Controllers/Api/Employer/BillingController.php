@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\AiCredits;
 use App\Services\Billing\Gst;
 use App\Services\Billing\OrderHistory;
 use App\Services\Billing\SubscriptionCheckout;
@@ -95,6 +96,19 @@ class BillingController extends Controller
             // Paid for a job plan before and holds none now: jobs are paused
             // and applicants hidden until it renews.
             'job_plan_lapsed' => $account->jobPlanLapsed(),
+            // AI call credit packs, shown on the same Plans screen as a third
+            // tab beside job and database plans. They are one-time recharges,
+            // not subscriptions: buy one with
+            // POST /employer/ai-credits/packs/{id}/checkout, never
+            // /employer/plans/{id}/subscribe (the ids are a different table).
+            // Empty while AI call credits are switched off (calls are free).
+            'ai_credits' => AiCredits::enabled() ? AiCredits::for($account)->summary() : null,
+            'ai_call_packs' => AiCredits::enabled()
+                ? array_map(fn (array $pack) => [...$pack, 'type' => 'ai_calls'], AiCredits::packs())
+                : [],
+            'ai_call_rules' => AiCredits::enabled() ? AiCredits::rules() : [],
+            // Only the account owner recharges; team members see the packs.
+            'can_buy_ai_credits' => AiCredits::enabled() && $request->user()->id === $account->id && $razorpay->configured(),
             // Job posts used in the current billing period; null without a plan.
             'job_posts' => JobPostingGate::usage($account),
             // One per payment, renewals included, newest first.
