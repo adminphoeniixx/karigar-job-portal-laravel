@@ -55,6 +55,11 @@ class ApplicationResource extends JsonResource
                 'city' => $this->job->city,
                 'state' => $this->job->state,
                 'location_label' => collect([$this->job->city, $this->job->state])->filter()->join(', ') ?: null,
+                // The pay, so the Applied list shows it instead of "Not disclosed".
+                'wage_min' => $this->job->wage_min,
+                'wage_max' => $this->job->wage_max,
+                'wage_type' => $this->job->wage_type,
+                'wage_label' => $this->job->wageLabel(),
                 'employer' => $this->job->relationLoaded('employer') && $this->job->employer ? [
                     'id' => $this->job->employer->id,
                     'name' => $this->job->employer->name,

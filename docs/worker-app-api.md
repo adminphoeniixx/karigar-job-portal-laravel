@@ -372,7 +372,8 @@ is not `null`, and hide any row whose value is `null`. Details:
 
 ### `GET /worker/applications?status=pending`
 `status` optional (`pending|accepted|rejected|withdrawn`). Paginated
-`ApplicationResource` list.
+`ApplicationResource` list. Each row's `job` block: `id, title, city, state,
+location_label, wage_min, wage_max, wage_type, wage_label, employer {id, name}`.
 
 **`ApplicationResource`** now also returns `status_changed_at` and a
 `tracking_steps` array for the parcel-style status tracker:

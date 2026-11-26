@@ -152,7 +152,9 @@ class ApplicantController extends Controller
     {
         $this->authorize('view', $application->job);
 
-        if ($application->shortlisted_at !== null) {
+        // On a rejected application this always shortlists (and takes the
+        // rejection back), even if it was shortlisted before the rejection.
+        if ($application->shortlisted_at !== null && $application->status !== ApplicationStatus::Rejected) {
             $application->update(['shortlisted_at' => null]);
             $application->loadMissing(self::CONTACT_FIELDS, 'worker.workerProfile', 'worker.kyc', 'job:id,title');
 
@@ -162,7 +164,16 @@ class ApplicantController extends Controller
             ]);
         }
 
-        $application->update(['shortlisted_at' => now()]);
+        // Shortlisting a rejected applicant takes the rejection back (the AI
+        // auto-reject included): the employer overruled it. Once shortlisted,
+        // the auto-reject never touches the application again.
+        $application->update([
+            'shortlisted_at' => now(),
+            ...($application->status === ApplicationStatus::Rejected ? [
+                'status' => ApplicationStatus::Pending,
+                'status_changed_at' => now(),
+            ] : []),
+        ]);
         $application->loadMissing('job.employer', 'worker.workerProfile', 'worker.kyc');
         $application->worker->notify(new ShortlistedNotification($application));
 

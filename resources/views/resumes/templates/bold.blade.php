@@ -92,18 +92,21 @@
 
 <div style="height: 3mm;"></div>
 <table width="100%" cellspacing="0" cellpadding="0"><tr>
-    <td width="50%" style="vertical-align: top; padding-right: 6mm;">
+    {{-- mPDF squashes empty spacer divs and block padding inside table
+         cells: the top gap is the cell's padding, the one between Education
+         and Languages a non-empty spacer line. --}}
+    <td width="50%" style="vertical-align: top; padding-right: 6mm; padding-top: 3mm;">
         @if (! empty($r['education']))
             <div class="h2c"><span class="bar">■</span> {{ $L['education'] }}</div>
             @foreach ($r['education'] as $line)<div>{{ $line }}</div>@endforeach
         @endif
         @if (! empty($r['languages']))
-            <div style="height: 2mm;"></div>
+            @if (! empty($r['education']))<div style="font-size: 7pt; line-height: 7pt;">&nbsp;</div>@endif
             <div class="h2c"><span class="bar">■</span> {{ $L['languages'] }}</div>
             <div>{{ implode(', ', $r['languages']) }}</div>
         @endif
     </td>
-    <td width="50%" style="vertical-align: top;">
+    <td width="50%" style="vertical-align: top; padding-top: 3mm;">
         @if (! empty($r['extras']) || ! empty($r['expected_wage']))
             <div class="h2c"><span class="bar">■</span> {{ $L['more'] }}</div>
             @foreach ($r['extras'] ?? [] as $line)<div class="cellli"><span class="bar">•</span>&nbsp; {{ $line }}</div>@endforeach

@@ -74,14 +74,16 @@
 @endif
 
 @if (! empty($r['education']) || ! empty($r['languages']))
+    {{-- mPDF ignores a heading's margin-top as the first thing in a table
+         cell, so the gap above Education / Languages comes from the cells. --}}
     <table width="100%" cellspacing="0" cellpadding="0"><tr>
-        <td width="55%" style="vertical-align: top; padding-right: 6mm;">
+        <td width="55%" style="vertical-align: top; padding-right: 6mm; padding-top: 4mm;">
             @if (! empty($r['education']))
                 <div class="h2{{ $hi ? '' : ' caps' }}">{{ $L['education'] }}</div><div class="hr"></div>
                 @foreach ($r['education'] as $line)<div>{{ $line }}</div>@endforeach
             @endif
         </td>
-        <td width="45%" style="vertical-align: top;">
+        <td width="45%" style="vertical-align: top; padding-top: 4mm;">
             @if (! empty($r['languages']))
                 <div class="h2{{ $hi ? '' : ' caps' }}">{{ $L['languages'] }}</div><div class="hr"></div>
                 <div>{{ implode(', ', $r['languages']) }}</div>

@@ -509,3 +509,32 @@ it('keeps another employer out of an invoice', function () {
         ->getJson("/api/v1/employer/invoices/{$invoice->id}")
         ->assertForbidden();
 });
+
+it('takes a rejection back when the employer shortlists a rejected applicant', function () {
+    Notification::fake();
+    $application = applyToJob();
+    // As the AI auto-reject leaves it.
+    $application->update(['status' => ApplicationStatus::Rejected, 'status_changed_at' => now()]);
+
+    $this->actingAs($this->employer, 'sanctum')
+        ->postJson("/api/v1/employer/applicants/{$application->id}/shortlist")
+        ->assertOk()
+        ->assertJsonPath('applicant.stage', 'shortlisted')
+        ->assertJsonPath('applicant.status', 'pending');
+
+    expect($application->fresh()->status)->toBe(ApplicationStatus::Pending)
+        ->and($application->fresh()->shortlisted_at)->not->toBeNull();
+});
+
+it('takes the rejection back even when the applicant was shortlisted before it', function () {
+    Notification::fake();
+    $application = applyToJob();
+    $application->update(['status' => ApplicationStatus::Rejected, 'shortlisted_at' => now()->subDay()]);
+
+    $this->actingAs($this->employer, 'sanctum')
+        ->postJson("/api/v1/employer/applicants/{$application->id}/shortlist")
+        ->assertOk()
+        ->assertJsonPath('applicant.stage', 'shortlisted');
+
+    expect($application->fresh()->status)->toBe(ApplicationStatus::Pending);
+});
