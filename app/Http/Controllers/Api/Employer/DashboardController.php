@@ -70,7 +70,10 @@ class DashboardController extends Controller
             'database' => ContactUnlocks::for($account)->database(),
             'stats' => [
                 'active_jobs' => (clone $jobs)->where('status', JobStatus::Active)->count(),
-                'total_applicants' => (clone $applications)->count(),
+                // The applicants the employer can open, the same number the
+                // Applicants list shows; the rest wait for a job plan.
+                'total_applicants' => $access->visibleApplications()->whereHas('worker')->count(),
+                'all_applicants' => (clone $applications)->count(),
                 'shortlisted' => (clone $applications)->whereNotNull('shortlisted_at')->count(),
                 'hired' => (clone $applications)->where('status', ApplicationStatus::Accepted)->count(),
                 'interview' => (clone $applications)->whereNotNull('interview_at')
@@ -92,6 +95,9 @@ class DashboardController extends Controller
                 // KYC-verified" filter and any karigar badge.
                 'worker_verification_enabled' => Verification::forWorkers(),
             ],
+            // The job plan ran out: live jobs are hidden from karigars and
+            // closed to applications until it is renewed.
+            'hiring_paused' => $account->jobPlanLapsed(),
             // Whether a job can go live yet; when not, show `message` and a
             // button to the business-verification screen.
             'verification' => EmployerVerification::summary($account),

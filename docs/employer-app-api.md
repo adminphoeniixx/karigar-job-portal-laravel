@@ -151,16 +151,23 @@ Everything the home screen needs in one call.
   "unlocks": { ...UnlockSummary },          // unlock allowances (§13)
   "database": { ...DatabaseCard },          // home "Worker Database" card (§13)
   "stats": {
-    "active_jobs": 4, "total_applicants": 37, "shortlisted": 9,
+    "active_jobs": 4, "total_applicants": 15, "all_applicants": 27, "shortlisted": 9,
     "hired": 5, "interview": 2,
     "unread_notifications": 3, "unread_messages": 1,
     "verified": true, "profile_completion": 88
   },
   "features": { "verification_enabled": true },
+  "hiring_paused": false,
   "active_jobs": [ { ...EmployerJobResource } ],       // up to 5 active jobs
   "recent_applicants": [ { ...ApplicantResource } ]    // up to 5 newest the employer may see (§6)
 }
 ```
+`stats.total_applicants` is the number the employer can open, the same count
+the Applicants list shows; `all_applicants` also counts the ones waiting for a
+job plan. `hiring_paused` is `true` when the job plan ran out: live jobs still
+come back as `active` but are hidden from karigars and closed to applications,
+so show them as Paused with a Renew button.
+
 `features.verification_enabled` is the admin verification switch — when it is
 `false` the app must hide every KYC screen, badge and prompt (the `kyc`
 endpoints `404` in that state).
@@ -816,7 +823,9 @@ Drive the "Call & schedule" button off `can_call`. When it is `false`,
 ### `GET /employer/screening-calls/{call}`
 One call, **always with** `transcript` and `conversation`. For the **View
 conversation** screen, opened from the applicant card (`screening_call.id`) or
-the AI Interviews list (`id`, where each row has `has_conversation` too).
+the AI Interviews list (`GET /employer/ai-interviews`: `id`, where each row has
+`has_conversation` and `duration_seconds` too; `duration_seconds` is `null` when
+the call never connected).
 ```json
 { "call": { ...ScreeningCallResource, "conversation": [ ... ] } }
 ```
@@ -1176,7 +1185,11 @@ the admin switch, not an error; hide the screens instead of showing "not found".
 ## 9. Notifications & push 🔒 (shared with the worker app)
 
 ### `GET /notifications` → `{ "notifications": { paginated 20/page }, "unread": 3 }`
-Each row: `{ id, type, message, url, read, created_at, created_ago }`.
+Each row: `{ id, type, title, message, application_id, screening_call_id,
+job_listing_id, conversation_id, url, read, created_at, created_ago }`. The ids
+are the same ones a push carries (`null` when not relevant); route a tap the
+same way: `screening_call_id` → View conversation, `conversation_id` → chat,
+`job_listing_id` → the job.
 ### `POST /notifications/{id}/read` → `{ "unread": 2 }`
 ### `POST /notifications/read-all` → `{ "unread": 0 }`
 

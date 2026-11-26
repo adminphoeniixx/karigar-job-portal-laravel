@@ -86,6 +86,9 @@ final class AiInterviewList
             'outcome_label' => $call->outcome?->label(),
             'summary' => $call->summary,
             'credits_charged' => $call->credits_charged,
+            // How long the call ran; the apps showed "0 min 0 s" without it.
+            'duration_seconds' => $call->duration_seconds
+                ?? ($call->started_at && $call->ended_at ? (int) $call->started_at->diffInSeconds($call->ended_at) : null),
             // Whether "View conversation" has a transcript to show.
             'has_conversation' => $call->hasConversation(),
             'failure_reason' => $call->failure_reason,

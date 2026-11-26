@@ -478,7 +478,7 @@ Notification `type`s include `job.new`, `application.shortlisted`,
 `application.interview`, `job.invite` (an employer invited you to apply) and
 `chat.message`.
 
-- `GET /notifications` → `{ "notifications": { paginated [{id,type,title,message,application_id,url,read,created_at,created_ago}] }, "unread": 2 }`
+- `GET /notifications` → `{ "notifications": { paginated [{id,type,title,message,application_id,screening_call_id,job_listing_id,conversation_id,url,read,created_at,created_ago}] }, "unread": 2 }`
   (`title` and `application_id` are `null` on older rows and on types that don't set them)
 - `POST /notifications/{id}/read` → `{ "unread": 1 }`
 - `POST /notifications/read-all` → `{ "unread": 0 }`

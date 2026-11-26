@@ -23,6 +23,12 @@ class NotificationController extends Controller
                 'message' => $n->data['message'] ?? null,
                 // Opens the application (and its hire offer) from the row.
                 'application_id' => $n->data['application_id'] ?? null,
+                // What a tap opens: the AI call, the job or the chat. The apps
+                // already read these from a push; without them a screening
+                // row opened the job instead of the call.
+                'screening_call_id' => $n->data['screening_call_id'] ?? null,
+                'job_listing_id' => $n->data['job_listing_id'] ?? null,
+                'conversation_id' => $n->data['conversation_id'] ?? null,
                 'url' => $n->data['url'] ?? null,
                 'read' => $n->read_at !== null,
                 'created_at' => $n->created_at?->toIso8601String(),

@@ -30,7 +30,8 @@ class EmployerJobResource extends JsonResource
             'wage_min' => $this->wage_min,
             'wage_max' => $this->wage_max,
             'wage_type' => $this->wage_type,
-            'wage_label' => $this->wageLabel(),
+            // Same wording as the worker app and the web: "₹23,400 – ₹28,600 / monthly".
+            'wage_label' => $this->resource->wageLabel(),
             // The street address the map pin is placed from.
             'address' => $this->address,
             'city' => $this->city,
@@ -109,19 +110,5 @@ class EmployerJobResource extends JsonResource
             'created_ago' => $this->created_at?->diffForHumans(),
             'expires_at' => $this->expires_at?->toIso8601String(),
         ];
-    }
-
-    protected function wageLabel(): string
-    {
-        if ($this->wage_min === null && $this->wage_max === null) {
-            return 'Not disclosed';
-        }
-
-        $range = collect([$this->wage_min, $this->wage_max])
-            ->filter()
-            ->map(fn ($w) => (string) (int) $w)
-            ->join('–');
-
-        return '₹'.$range.($this->wage_type ? ' / '.$this->wage_type : '');
     }
 }
