@@ -112,7 +112,7 @@ class ApplicantController extends Controller
 
         $application->update([
             'status' => $status,
-            'status_changed_at' => now(),
+            'status_changed_at' => $application->status === $status ? $application->status_changed_at : now(),
             ...($status === ApplicationStatus::Accepted ? [
                 'offered_wage' => $data['offered_wage'] ?? $application->offered_wage,
                 'start_date' => $data['start_date'] ?? $application->start_date,
@@ -120,6 +120,17 @@ class ApplicantController extends Controller
             ] : []),
         ]);
         $application->loadMissing('job.employer', 'worker.workerProfile', 'worker.kyc');
+
+        // A second tap on Hire (or Reject) with nothing new must not send the
+        // karigar the same notification and email again. A changed offer
+        // still does.
+        if (! $application->wasChanged(['status', 'offered_wage', 'start_date', 'offer_message'])) {
+            return response()->json([
+                'message' => __('Applicant :status.', ['status' => $application->status->label()]),
+                'applicant' => new ApplicantResource($application),
+            ]);
+        }
+
         $application->worker->notify(new ApplicationStatusNotification($application));
 
         $job = $application->job;

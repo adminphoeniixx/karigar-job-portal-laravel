@@ -11,6 +11,7 @@ use App\Services\WorkerRejections;
 use App\Support\KarigarLocation;
 use App\Support\ReferenceData;
 use App\Support\Verification;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -68,8 +69,10 @@ class WorkerDirectoryController extends Controller
             'sort_by' => $this->buildSortBy($search),
         ], fn ($v) => $v !== '');
 
-        $search = WorkerProfile::search(trim($filters['q'] ?? '') ?: '*')
-            ->query(fn ($query) => $query->with('user:id,name', 'user.kyc'));
+        // No ->query() callback here: with one, Scout recounts the total by
+        // pulling up to 1,000 ids from Typesense on every page, so the list
+        // said "1,000 karigars found" and paid for it. Relations load below.
+        $search = WorkerProfile::search(trim($filters['q'] ?? '') ?: '*');
 
         if ($options !== []) {
             $search->options($options);
@@ -85,6 +88,8 @@ class WorkerDirectoryController extends Controller
         $workers = $onlyRejected && $rejections->count() === 0
             ? new LengthAwarePaginator([], 0, $perPage, $page, ['path' => $request->url()])
             : $search->paginate($perPage)->withQueryString();
+
+        (new Collection($workers->items()))->load('user:id,name,phone', 'user.kyc');
 
         $othersUnlocked = $wallet->othersUnlockCounts($workers->getCollection()->pluck('user_id')->all());
 
@@ -117,7 +122,9 @@ class WorkerDirectoryController extends Controller
                 // Other employers who unlocked this karigar's number.
                 'unlocked_by_count' => $othersUnlocked[$w->user_id] ?? 0,
                 'rejected' => $rejections->has($w->user_id),
-                'phone' => $unlocked ? $w->phone : null,
+                // The profile phone is an optional override; most karigars
+                // only have their login phone.
+                'phone' => $unlocked ? ($w->phone ?: $w->user?->phone) : null,
                 'locked' => ! $unlocked,
                 'contact_unlocked' => $unlocked,
                 'can_unlock' => ! $paidFor && $inQuota,
@@ -179,7 +186,7 @@ class WorkerDirectoryController extends Controller
                 ...KarigarLocation::for($worker, $point),
                 'unlocked_by_count' => $wallet->othersUnlockCounts([$worker->user_id])[$worker->user_id] ?? 0,
                 'rejected' => WorkerRejections::for($request->user())->has($worker->user_id),
-                'phone' => $unlocked ? ($worker->phone ?? $worker->user?->phone) : null,
+                'phone' => $unlocked ? ($worker->phone ?: $worker->user?->phone) : null,
                 'email' => $unlocked ? $worker->user?->contactEmail() : null,
                 'contact_unlocked' => $unlocked,
                 'can_unlock' => $worker->user !== null && ! $wallet->hasUnlocked($worker->user_id) && $request->user()->contactDatabaseQuota() > 0,
@@ -226,7 +233,7 @@ class WorkerDirectoryController extends Controller
             'worker' => [
                 'id' => $worker->id,
                 'user_id' => $worker->user_id,
-                'phone' => $worker->phone ?? $worker->user->phone,
+                'phone' => $worker->phone ?: $worker->user?->phone,
                 'email' => $worker->user->contactEmail(),
                 'contact_unlocked' => true,
             ],
@@ -339,8 +346,16 @@ class WorkerDirectoryController extends Controller
     private function buildSortBy(array $filters): string
     {
         $hasPoint = isset($filters['latitude'], $filters['longitude']);
+        $sort = $filters['sort'] ?? 'best_match';
 
-        return match ($filters['sort'] ?? 'best_match') {
+        // With no search text there is no relevance to rank by, so "best
+        // match" would list karigars in index order (Gorakhpur first for a
+        // Chennai employer). Nearest first is the useful default then.
+        if ($sort === 'best_match' && trim((string) ($filters['q'] ?? '')) === '') {
+            $sort = 'nearest';
+        }
+
+        return match ($sort) {
             'nearest' => $hasPoint
                 ? sprintf('location(%F, %F):asc', (float) $filters['latitude'], (float) $filters['longitude'])
                 : '',

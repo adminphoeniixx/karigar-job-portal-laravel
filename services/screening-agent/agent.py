@@ -363,6 +363,10 @@ async def entrypoint(ctx: JobContext) -> None:
         return
 
     logger.info("worker answered", extra={"call_id": call_id, "participant": participant.identity})
+    # Tell Laravel they picked up, so the apps show "On call" rather than
+    # "Dialing" for the whole call. Fire and forget: a slow webhook must not
+    # hold the greeting back.
+    asyncio.create_task(report(call_id, status="in_progress"))
 
     await converse(ctx, meta, call_id)
 

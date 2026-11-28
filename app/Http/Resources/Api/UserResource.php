@@ -24,6 +24,10 @@ class UserResource extends JsonResource
             'locale' => $this->locale,
             'avatar_url' => $this->workerProfile?->avatar_url ?? $this->employerProfile?->logo_url,
             'company_name' => $this->employerProfile?->company_name,
+            // Set once the employer finishes (or skips) sign-up step 5. Null
+            // means sign-up is not done: the app sends them back to it. An
+            // individual has no company name, so that could not tell.
+            'hiring_as' => $this->employerProfile?->hiring_as,
             'rating' => [
                 'average' => $this->averageRating(),
                 'count' => $this->reviewsReceived()->count(),

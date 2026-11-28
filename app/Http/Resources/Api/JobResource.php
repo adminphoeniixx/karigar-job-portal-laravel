@@ -47,7 +47,7 @@ class JobResource extends JsonResource
                 : null,
             'employer' => $this->whenLoaded('employer', fn () => [
                 'id' => $this->employer->id,
-                'name' => $this->employer->name,
+                'name' => $this->employer->businessName(),
                 // Business verified by the admin; false while verification is switched off.
                 'verified' => $this->employer->isKycVerified(),
             ]),

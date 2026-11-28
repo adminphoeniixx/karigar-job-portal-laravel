@@ -35,7 +35,13 @@ class JobController extends Controller
             ->contains(fn (string $key) => filled($filters[$key] ?? null));
 
         if ($searching && ! $request->user()->isUnavailableWorker()) {
-            return JobResource::collection(JobSearch::paginate($filters));
+            $origin = JobFeed::for(
+                $request->user(),
+                isset($filters['lat'], $filters['lng']) ? (float) $filters['lat'] : null,
+                isset($filters['lat'], $filters['lng']) ? (float) $filters['lng'] : null,
+            )->point();
+
+            return JobResource::collection(JobSearch::paginate($filters, origin: $origin));
         }
 
         return self::feed(
@@ -96,7 +102,7 @@ class JobController extends Controller
             $job->incrementQuietly('views_count');
         }
 
-        $job->load('employer:id,name', 'employer.kyc');
+        $job->load('employer:id,name', 'employer.kyc', 'employer.employerProfile:id,user_id,company_name');
         $application = $job->applications()->where('worker_id', $user->id)->first();
 
         return (new JobDetailResource($job))->additional([

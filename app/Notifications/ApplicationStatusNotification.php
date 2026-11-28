@@ -81,7 +81,8 @@ class ApplicationStatusNotification extends Notification
         $job = $this->application->job->title;
 
         if (! $this->hired()) {
-            return __('Your application for ":job" was :status.', ['job' => $job, 'status' => $this->application->status->label()]);
+            // Mid-sentence: "was rejected", not "was Rejected".
+            return __('Your application for ":job" was :status.', ['job' => $job, 'status' => mb_strtolower($this->application->status->label())]);
         }
 
         $offer = $this->application->offerForWorker();

@@ -393,7 +393,9 @@ class ScreeningService
             'interview_at' => $at,
             // Left unsaid: how the job says interviews are held.
             'interview_mode' => $mode ?? $call->proposed_mode ?? $application->job?->bookedInterviewMode() ?? 'site',
-            'interview_note' => $call->summary,
+            // No note: the call summary is written for the employer ("they
+            // expect 50,000…") and the note is shown to the karigar.
+            'interview_note' => null,
             // Interviewing implies shortlisted, same as manual scheduling.
             'shortlisted_at' => $application->shortlisted_at ?? now(),
         ]);

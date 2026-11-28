@@ -149,6 +149,15 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * The name karigars see for an employer: the company name, else the
+     * person's own name. Matches what the hire notification says.
+     */
+    public function businessName(): ?string
+    {
+        return $this->employerProfile?->company_name ?: $this->name;
+    }
+
+    /**
      * Chat threads where this user is the worker.
      *
      * @return HasMany<Conversation, $this>

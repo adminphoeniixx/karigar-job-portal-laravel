@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ApplicationStatus;
+use App\Enums\ScreeningCallStatus;
 use App\Http\Controllers\Api\Worker\ReviewController;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -236,7 +237,7 @@ class JobApplication extends Model
             'start_date_label' => $this->start_date?->format('d M Y'),
             'message' => $this->offer_message,
             'employer_name' => $profile?->company_name ?: $employer?->name,
-            'address' => collect([$job?->address, $job?->city, $job?->state])->filter()->join(', ') ?: null,
+            'address' => self::fullAddress($job?->address, $job?->city, $job?->state),
             'contact_name' => $job?->contact_phone ? ($job->contact_name ?: $employer?->name) : $employer?->name,
             'contact_phone' => $job?->contact_phone ?: ($profile?->phone ?: $employer?->phone),
         ];
@@ -333,9 +334,54 @@ class JobApplication extends Model
         // A moved interview is a new interview as far as the morning reminder
         // is concerned: the mark is cleared so the new time gets its own.
         static::saving(function (JobApplication $application) {
+            // Hired: an interview still to come is over. It used to stay
+            // booked, so the hired karigar still got the interview-day
+            // reminder and AI call, and the app had no way to cancel it.
+            if ($application->isDirty('status')
+                && $application->status === ApplicationStatus::Accepted
+                && $application->interview_at !== null
+                && $application->interview_at->isFuture()) {
+                $application->interview_at = null;
+                $application->interview_mode = null;
+                $application->interview_note = null;
+            }
+
             if ($application->isDirty('interview_at') && ! $application->isDirty('interview_reminded_at')) {
                 $application->interview_reminded_at = null;
             }
         });
+
+        static::saved(function (JobApplication $application) {
+            if ($application->wasChanged('interview_at') && $application->interview_at === null) {
+                InterviewReminderCall::where('job_application_id', $application->id)
+                    ->where('status', ScreeningCallStatus::Scheduled)
+                    ->update(['status' => ScreeningCallStatus::Cancelled, 'failure_reason' => 'interview_cancelled', 'ended_at' => now()]);
+            }
+        });
+    }
+
+    /**
+     * "12 Anna Salai, Chennai, Tamil Nadu". The city and state are added only
+     * when the typed address does not already name them; it used to read
+     * "12 Anna Salai, Chennai, Chennai, Tamil Nadu".
+     */
+    public static function fullAddress(?string $address, ?string $city, ?string $state): ?string
+    {
+        $parts = [];
+        $address = trim((string) $address);
+
+        if ($address !== '') {
+            $parts[] = $address;
+        }
+
+        foreach ([$city, $state] as $part) {
+            $part = trim((string) $part);
+
+            if ($part !== '' && ! str_contains(mb_strtolower(implode(', ', $parts)), mb_strtolower($part))) {
+                $parts[] = $part;
+            }
+        }
+
+        return $parts === [] ? null : implode(', ', $parts);
     }
 }

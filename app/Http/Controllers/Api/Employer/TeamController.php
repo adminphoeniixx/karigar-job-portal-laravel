@@ -88,7 +88,9 @@ class TeamController extends Controller
             'email_verified_at' => now(),
         ]);
 
-        if ($data['name']) {
+        // An existing account keeps its own name; adding someone's number
+        // used to rename them. Only a placeholder name is replaced.
+        if ($data['name'] && str_starts_with((string) $member->name, 'Team member ')) {
             $member->update(['name' => $data['name']]);
         }
 

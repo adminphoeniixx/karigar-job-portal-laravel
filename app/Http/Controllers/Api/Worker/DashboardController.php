@@ -35,11 +35,12 @@ class DashboardController extends Controller
             'lng' => ['nullable', 'numeric', 'between:-180,180', 'required_with:lat'],
         ]);
         // Not available for work: no jobs on the home screen either.
-        $feed = $profile->available === false ? null : JobFeed::for(
+        $jobFeed = $profile->available === false ? null : JobFeed::for(
             $user,
             isset($point['lat']) ? (float) $point['lat'] : null,
             isset($point['lng']) ? (float) $point['lng'] : null,
-        )->query();
+        );
+        $feed = $jobFeed?->query();
         $latest = $feed ? (clone $feed)->limit(5)->get() : collect();
 
         return response()->json([
@@ -72,7 +73,13 @@ class DashboardController extends Controller
             'latest_jobs' => JobResource::collection($latest),
             // What "Latest jobs near you" is near: the phone, or a place the
             // karigar picked (see /worker/feed-location).
-            'feed_location' => $profile->feedLocation(),
+            // `mode` says what the distances are measured from: chosen |
+            // current | profile | city | none. It said "current" even when
+            // the phone sent no position and the profile pin was used.
+            'feed_location' => [
+                ...$profile->feedLocation(),
+                ...($jobFeed ? ['mode' => $jobFeed->meta()['location']] : []),
+            ],
         ]);
     }
 }

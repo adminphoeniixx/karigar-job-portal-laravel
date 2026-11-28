@@ -33,7 +33,7 @@ class ApplicationController extends Controller
 
         $applications = $request->user()->applications()
             ->with(
-                'job:id,title,address,city,state,employer_id,contact_phone,contact_name,created_at,expires_at,wage_min,wage_max,wage_type',
+                'job:id,title,address,city,state,employer_id,contact_phone,contact_name,created_at,expires_at,wage_min,wage_max,wage_type,status',
                 'job.employer:id,name,phone',
                 'job.employer.employerProfile:id,user_id,company_name,phone',
             )

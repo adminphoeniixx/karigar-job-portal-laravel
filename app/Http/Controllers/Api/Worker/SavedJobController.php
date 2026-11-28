@@ -20,7 +20,7 @@ class SavedJobController extends Controller
         // if the plan is renewed).
         $saved = $request->user()->savedJobs()
             ->whereHas('job', fn ($q) => $q->open())
-            ->with('job', 'job.employer:id,name', 'job.employer.kyc')
+            ->with('job', 'job.employer:id,name', 'job.employer.kyc', 'job.employer.employerProfile:id,user_id,company_name')
             ->latest()
             ->paginate(15);
 

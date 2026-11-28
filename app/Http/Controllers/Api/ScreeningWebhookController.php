@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\ScreeningCallStatus;
 use App\Http\Controllers\Controller;
 use App\Models\InterviewReminderCall;
 use App\Models\ScreeningCall;
@@ -39,6 +40,19 @@ class ScreeningWebhookController extends Controller
         }
 
         $result = $screening->agent()->parseWebhook($payload);
+
+        // "They picked up": only the status moves, so the apps can say "On
+        // call" instead of "Dialing" for the whole call. Nothing is finished,
+        // charged or retried until the final report.
+        if (($payload['status'] ?? null) === ScreeningCallStatus::InProgress->value) {
+            foreach ([ScreeningCall::class, VerificationCall::class, InterviewReminderCall::class] as $model) {
+                $model::where('provider_call_id', $result->providerCallId)
+                    ->whereIn('status', [ScreeningCallStatus::Queued->value, ScreeningCallStatus::Dialing->value])
+                    ->update(['status' => ScreeningCallStatus::InProgress->value]);
+            }
+
+            return response()->json(['handled' => true]);
+        }
 
         // The KYC-explaining calls ride the same agent and report here too.
         $verification = VerificationCall::where('provider_call_id', $result->providerCallId)->first();

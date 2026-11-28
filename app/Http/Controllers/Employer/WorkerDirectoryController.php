@@ -38,7 +38,7 @@ class WorkerDirectoryController extends Controller
         $filterBy = collect([$this->buildFilterBy($filters), $rejections->searchFilter($onlyRejected)])->filter()->join(' && ');
 
         $search = WorkerProfile::search(trim($filters['q'] ?? '') ?: '*')
-            ->query(fn ($query) => $query->with('user:id,name,email'));
+            ->query(fn ($query) => $query->with('user:id,name,email,phone'));
 
         if ($filterBy !== '') {
             $search->options(['filter_by' => $filterBy]);
@@ -85,7 +85,7 @@ class WorkerDirectoryController extends Controller
                 ...KarigarLocation::for($w, $point),
                 'unlocked_by_count' => $othersUnlocked[$w->user_id] ?? 0,
                 'rejected' => $rejections->has($w->user_id),
-                'phone' => $unlocked ? $w->phone : null,
+                'phone' => $unlocked ? ($w->phone ?: $w->user?->phone) : null,
                 'email' => $unlocked ? $w->user?->contactEmail() : null,
                 'locked' => ! $unlocked,
                 'can_unlock' => ! $paidFor && $inQuota,
@@ -110,7 +110,7 @@ class WorkerDirectoryController extends Controller
 
     public function show(Request $request, WorkerProfile $worker): Response
     {
-        $worker->load('user:id,name,email');
+        $worker->load('user:id,name,email,phone');
 
         $wallet = ContactUnlocks::for($request->user());
         $unlocked = $worker->user !== null && $wallet->contactVisible($worker->user_id);
@@ -133,7 +133,7 @@ class WorkerDirectoryController extends Controller
                 ...KarigarLocation::for($worker, $point),
                 'unlocked_by_count' => $wallet->othersUnlockCounts([$worker->user_id])[$worker->user_id] ?? 0,
                 'rejected' => WorkerRejections::for($request->user())->has($worker->user_id),
-                'phone' => $unlocked ? $worker->phone : null,
+                'phone' => $unlocked ? ($worker->phone ?: $worker->user?->phone) : null,
                 'email' => $unlocked ? $worker->user?->contactEmail() : null,
                 'contact_unlocked' => $unlocked,
                 'can_unlock' => $worker->user !== null && ! $wallet->hasUnlocked($worker->user_id) && $request->user()->contactDatabaseQuota() > 0,

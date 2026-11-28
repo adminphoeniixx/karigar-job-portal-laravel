@@ -13,6 +13,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\InterviewScheduledNotification;
 use App\Notifications\ScreeningCallCompleted;
+use App\Services\AiCredits;
 use App\Services\AiMatcher;
 use App\Services\Screening\CallRecordings;
 use App\Services\Screening\ScreeningService;
@@ -774,4 +775,23 @@ it('plays the recording only through the signed link the employer gets', functio
 
     // Drop the local play cache, which lives outside the faked disk.
     app(CallRecordings::class)->delete($call);
+});
+
+it('marks a call as on-call when the worker picks up, without finishing or charging it', function () {
+    $call = placeCall();
+    $call->update(['status' => ScreeningCallStatus::Dialing]);
+    $credits = AiCredits::for($this->employer)->balance();
+
+    postWebhook(['call_id' => $call->provider_call_id, 'status' => 'in_progress'])->assertOk();
+
+    expect($call->fresh())
+        ->status->toBe(ScreeningCallStatus::InProgress)
+        ->ended_at->toBeNull()
+        ->and(AiCredits::for($this->employer)->balance())->toBe($credits);
+
+    // A late "picked up" never reopens a finished call.
+    postWebhook(['call_id' => $call->provider_call_id, 'status' => 'completed', 'outcome' => 'interested', 'duration_seconds' => 60])->assertOk();
+    postWebhook(['call_id' => $call->provider_call_id, 'status' => 'in_progress'])->assertOk();
+
+    expect($call->fresh()->status)->toBe(ScreeningCallStatus::Completed);
 });

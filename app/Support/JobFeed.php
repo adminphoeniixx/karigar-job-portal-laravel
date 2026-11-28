@@ -69,6 +69,17 @@ final class JobFeed
         }
     }
 
+    /**
+     * Where distances are measured from: [lat, lng], or null when the karigar
+     * has no position, pin or picked place.
+     *
+     * @return array{0: float, 1: float}|null
+     */
+    public function point(): ?array
+    {
+        return $this->point;
+    }
+
     public static function for(User $worker, ?float $lat = null, ?float $lng = null, bool $allCategories = false): self
     {
         return new self($worker, $lat, $lng, $allCategories);
@@ -81,7 +92,7 @@ final class JobFeed
      */
     public function query(?float $radiusKm = null): Builder
     {
-        $query = JobListing::query()->active()->hiring()->with('employer:id,name', 'employer.kyc')
+        $query = JobListing::query()->active()->hiring()->with('employer:id,name', 'employer.kyc', 'employer.employerProfile:id,user_id,company_name')
             ->whereDoesntHave('applications', fn (Builder $q) => $q->where('worker_id', $this->worker->id));
 
         if ($this->skills !== []) {

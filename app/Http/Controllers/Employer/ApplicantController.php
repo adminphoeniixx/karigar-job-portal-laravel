@@ -197,7 +197,17 @@ class ApplicantController extends Controller
             'status' => ['required', 'in:accepted,rejected'],
         ]);
 
-        $application->update(['status' => ApplicationStatus::from($data['status']), 'status_changed_at' => now()]);
+        $status = ApplicationStatus::from($data['status']);
+
+        // Already in that state: nothing to tell the karigar again.
+        if ($application->status === $status) {
+            return back()->with('toast', [
+                'type' => 'success',
+                'message' => __('Applicant :status.', ['status' => $status->label()]),
+            ]);
+        }
+
+        $application->update(['status' => $status, 'status_changed_at' => now()]);
         $application->loadMissing('job.employer', 'worker');
         $application->worker->notify(new ApplicationStatusNotification($application));
 

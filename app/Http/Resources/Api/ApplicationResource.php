@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Api;
 
 use App\Enums\ApplicationStatus;
+use App\Enums\JobStatus;
 use App\Models\JobApplication;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -60,9 +61,13 @@ class ApplicationResource extends JsonResource
                 'wage_max' => $this->job->wage_max,
                 'wage_type' => $this->job->wage_type,
                 'wage_label' => $this->job->wageLabel(),
+                // Closed by the employer or past its end date: the Applied
+                // card says so instead of looking like a live job.
+                'closed' => $this->job->status === JobStatus::Closed
+                    || ($this->job->expires_at !== null && $this->job->expires_at->isPast()),
                 'employer' => $this->job->relationLoaded('employer') && $this->job->employer ? [
                     'id' => $this->job->employer->id,
-                    'name' => $this->job->employer->name,
+                    'name' => $this->job->employer->businessName(),
                 ] : null,
             ]),
         ];

@@ -538,3 +538,17 @@ it('takes the rejection back even when the applicant was shortlisted before it',
 
     expect($application->fresh()->status)->toBe(ApplicationStatus::Pending);
 });
+
+it('tells the app whether the employer has finished sign-up', function () {
+    $fresh = User::factory()->create(['role' => UserRole::Employer->value]);
+    $fresh->employerProfile()->create([]);
+
+    $this->actingAs($fresh, 'sanctum')->getJson('/api/v1/auth/me')
+        ->assertJsonPath('user.hiring_as', null);
+
+    $fresh->employerProfile->update(['hiring_as' => 'individual']);
+
+    $this->actingAs($fresh->fresh(), 'sanctum')->getJson('/api/v1/auth/me')
+        ->assertJsonPath('user.hiring_as', 'individual')
+        ->assertJsonPath('user.company_name', null);
+});

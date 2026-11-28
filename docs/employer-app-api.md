@@ -68,6 +68,7 @@ A suspended account gets `403`.
 
 ### `POST /auth/logout` 🔒 → `{ "message": "Logged out." }` (revokes only this device's token)
 ### `GET /auth/me` 🔒 → `{ "user": { ...UserResource }, "unread_notifications": 3 }`
+`user.hiring_as` is `null` until sign-up step 5 is finished or skipped; then `business` / `contractor` / `individual`. Use it, not `company_name`, to decide whether to show the sign-up wizard.
 ### `GET /account/deletion` 🔒
 What deleting the account would take with it, for the confirm sheet. Full
 example and fields: `docs/app-updates/2026-11-19/employer-delete-account.md`.
