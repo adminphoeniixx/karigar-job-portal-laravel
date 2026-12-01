@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\TrackApiHits;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -34,6 +35,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // `at: '*'` because the proxy's address is assigned by the platform
         // and changes; nothing can reach the container except through it.
         $middleware->trustProxies(at: '*');
+
+        // Counts API calls for Admin → API Hits.
+        $middleware->append(TrackApiHits::class);
 
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 

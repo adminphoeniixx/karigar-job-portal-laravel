@@ -11,6 +11,7 @@ use App\Services\Geocoder;
 use App\Services\Screening\InterviewReminders;
 use App\Services\Screening\ScreeningService;
 use App\Services\Verification\VerificationCalls;
+use App\Support\ApiHits;
 use App\Support\JobModeration;
 use App\Support\LocateByCity;
 use App\Support\WageConversion;
@@ -153,3 +154,10 @@ Artisan::command('karigars:locate {--sync : Also re-sync the placed karigars in 
             : $this->info("Re-synced {$counts['synced']} karigars in search.");
     }
 })->purpose('Give karigars and employers without a map pin their city centre');
+
+// API call counts (Admin → API Hits) are only for spotting recent trouble.
+Artisan::command('api-hits:prune', function () {
+    $this->info('Deleted '.ApiHits::prune().' old API hit rows.');
+})->purpose('Delete API call counts older than a week');
+
+Schedule::command('api-hits:prune')->daily();

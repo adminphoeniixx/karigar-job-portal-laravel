@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { Bookmark, BriefcaseBusiness, Building2, ChartColumn, ClipboardCheck, Coins, CreditCard, Crown, FileText, Gauge, HardHat, Layers, LayoutGrid, Mail, MessageSquare, PhoneCall, Plus, Search, Send, Settings, ShieldCheck, SlidersHorizontal, Sparkles, Star, Tags, TicketPercent, UserRound, Users, UsersRound } from '@lucide/vue';
+import { Activity, Bookmark, BriefcaseBusiness, Building2, ChartColumn, ClipboardCheck, Coins, CreditCard, Crown, FileText, Gauge, HardHat, Layers, LayoutGrid, Mail, MessageSquare, PhoneCall, Plus, Search, Send, Settings, ShieldCheck, SlidersHorizontal, Sparkles, Star, Tags, TicketPercent, UserRound, Users, UsersRound } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppLogo from '@/components/AppLogo.vue';
@@ -66,6 +66,7 @@ const navByRole = computed((): Record<string, NavItem[]> => ({
         { title: 'Coupons', href: '/admin/coupons', icon: TicketPercent },
         { title: 'Email Templates', href: '/admin/email-templates', icon: Mail },
         { title: 'Push Notifications', href: '/admin/push-notifications', icon: Send },
+        { title: 'API Hits', href: '/admin/api-hits', icon: Activity },
         { title: 'Settings', href: '/admin/settings', icon: Settings },
     ],
 }));

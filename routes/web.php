@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AiCreditController as AdminAiCreditController;
+use App\Http\Controllers\Admin\ApiHitController as AdminApiHitController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\CouponController as AdminCouponController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
@@ -278,6 +279,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     // Reports with data filters + CSV export
     Route::get('reports', [AdminReportController::class, 'index'])->name('reports.index');
     Route::get('reports/export', [AdminReportController::class, 'export'])->name('reports.export');
+
+    // How often each API is called, and callers stuck in a loop.
+    Route::get('api-hits', [AdminApiHitController::class, 'index'])->name('api-hits.index');
 
     // User management (suspend / reinstate)
     Route::get('users', [AdminUserController::class, 'index'])->name('users.index');
