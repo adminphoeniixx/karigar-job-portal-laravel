@@ -17,8 +17,8 @@ final class IndiaAreas
     /** A city with fewer areas than this around it also takes its district's. */
     private const ENOUGH = 8;
 
-    /** How many areas a city with no known centre takes from its district. */
-    private const LIMIT = 1000;
+    /** The most areas a city lists. */
+    private const LIMIT = 3000;
 
     /** @var array<string, list<array{0: string, 1: string, 2: string, 3: float|null, 4: float|null}>> */
     private static array $states = [];
@@ -60,12 +60,25 @@ final class IndiaAreas
             }
         }
 
+        // Many towns' post offices carry no (or a wrong) map point: the
+        // offices named after the town, and every office sharing their PIN
+        // codes, are its areas ("Bhusawal", "Bhusawal Kutchery", 425201 …).
         if (count($found) < self::ENOUGH) {
-            foreach ($rows as $row) {
-                if (self::key($row[2]) === $district && count($found) < self::LIMIT) {
-                    $found[] = [...$row, PHP_FLOAT_MAX];
-                }
+            $found = [...$found, ...self::byTownName($rows, $city)];
+        }
+
+        // A city named like its district (Kanpur Dehat, Jaipur) is picked for
+        // the whole district: every office in it is listed, not only those
+        // near its centre (Musa Nagar is 20 km out).
+        foreach ($rows as $row) {
+            if (self::key($row[2]) === $district && count($found) < self::LIMIT) {
+                $found[] = [...$row, PHP_FLOAT_MAX];
             }
+        }
+
+        // Still short: the mapped offices nearest the town's centre.
+        if (count($found) < self::ENOUGH && $place !== null && $place[0] !== null && $place[1] !== null) {
+            $found = [...$found, ...self::nearest($rows, (float) $place[0], (float) $place[1])];
         }
 
         // Nearest first, so a name used twice keeps the one closer to town.
@@ -107,6 +120,77 @@ final class IndiaAreas
         }
 
         return null;
+    }
+
+    /** Words a town's name carries in the city list but not on its post offices. */
+    private const TOWN_WORDS = '/\b(municipal(ity)?|corporation|nagar\s+(panchayat|palika|parishad)|cantonment|census\s+town|town|city|urban|industrial\s+area)\b/i';
+
+    /** The nearest this many mapped offices, within FAR km, when nothing else is found. */
+    private const NEAREST = 15;
+
+    private const FAR = 30.0;
+
+    /**
+     * Offices whose name starts with the town's, and all offices sharing
+     * their PIN codes.
+     *
+     * @param  list<array{0: string, 1: string, 2: string, 3: float|null, 4: float|null}>  $rows
+     * @return list<array<int, mixed>>
+     */
+    private static function byTownName(array $rows, string $city): array
+    {
+        $town = self::key(preg_replace(self::TOWN_WORDS, ' ', $city) ?? $city);
+
+        if (strlen($town) < 3) {
+            return [];
+        }
+
+        $pins = [];
+
+        foreach ($rows as $row) {
+            if (str_starts_with(self::key($row[0]), $town)) {
+                $pins[$row[1]] = true;
+            }
+        }
+
+        // A name shared by offices all over the state is no town.
+        if ($pins === [] || count($pins) > 6) {
+            return [];
+        }
+
+        $found = [];
+
+        foreach ($rows as $row) {
+            if (isset($pins[$row[1]])) {
+                // Named after the town first, then the rest of the PIN.
+                $found[] = [...$row, str_starts_with(self::key($row[0]), $town) ? 0.0 : 1.0];
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param  list<array{0: string, 1: string, 2: string, 3: float|null, 4: float|null}>  $rows
+     * @return list<array<int, mixed>>
+     */
+    private static function nearest(array $rows, float $lat, float $lng): array
+    {
+        $near = [];
+
+        foreach ($rows as $row) {
+            if ($row[3] !== null) {
+                $km = self::km($lat, $lng, $row[3], $row[4]);
+
+                if ($km <= self::FAR) {
+                    $near[] = [...$row, $km];
+                }
+            }
+        }
+
+        usort($near, fn (array $a, array $b) => $a[5] <=> $b[5]);
+
+        return array_slice($near, 0, self::NEAREST);
     }
 
     /** Where one state's areas are kept. */

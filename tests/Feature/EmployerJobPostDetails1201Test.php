@@ -48,6 +48,9 @@ test('a city lists its areas, each with a point, and the reference offers them',
         ->and($areas->firstWhere('name', 'Malviya Nagar')['latitude'])->toBeGreaterThan(26)
         ->and(IndiaAreas::find('malviya nagar', 'Jaipur', 'Rajasthan'))->not->toBeNull();
 
+    // A town whose post offices have no map point still gets them, by name and PIN.
+    expect(collect(IndiaAreas::for('Maharashtra', 'Bhusawal'))->pluck('name'))->toContain('Bhusawal', 'Bhusawal Kutchery');
+
     $this->getJson('/api/v1/reference/areas?state=Nowhere&city=Jaipur')->assertOk()->assertJson(['areas' => []]);
     $this->getJson('/api/v1/reference')->assertOk()->assertJsonPath('qualifications.0', 'Not required');
 });
