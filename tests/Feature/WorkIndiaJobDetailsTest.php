@@ -130,9 +130,9 @@ it('saves every new detail and returns it with labels to both apps', function ()
         ->assertJsonPath('data.interview_hours_label', '11:00 AM – 4:00 PM')
         ->assertJsonPath('data.hiring_urgency', 'immediate');
 
-    // The list card says urgent, and the bonus goes with the pay.
+    // No urgent tag (2026-12-01: only plans that include it, none yet); the bonus goes with the pay.
     $card = $this->actingAs($worker, 'sanctum')->getJson('/api/v1/jobs?all=1')
-        ->assertJsonPath('data.0.urgent', true)
+        ->assertJsonPath('data.0.urgent', false)
         ->assertJsonPath('data.0.incentive_label', 'Up to ₹2,000 a month · Per-piece rate');
     expect($card->json('data.0'))->not->toHaveKey('job_type');
 });

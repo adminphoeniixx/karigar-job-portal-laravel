@@ -82,6 +82,20 @@ class EmployerProfileUpdateRequest extends FormRequest
             $merge['gstin'] = Gstin::normalize($this->input('gstin')) ?: null;
         }
 
+        if (is_string($this->input('area'))) {
+            $merge['area'] = trim(preg_replace('/\s+/u', ' ', $this->input('area')) ?? '') ?: null;
+        }
+
+        // A new city without an area drops the old city's area (the website
+        // and older app builds do not send one).
+        if (! $this->exists('area') && $this->filled('city')) {
+            $saved = $this->savedProfile();
+
+            if ($saved?->area !== null && mb_strtolower(trim((string) $this->input('city'))) !== mb_strtolower((string) $saved->city)) {
+                $merge['area'] = null;
+            }
+        }
+
         if (is_string($this->input('pan_number'))) {
             $merge['pan_number'] = strtoupper(preg_replace('/[\s.\-]+/u', '', $this->input('pan_number')) ?? '') ?: null;
         }
@@ -111,6 +125,8 @@ class EmployerProfileUpdateRequest extends FormRequest
             'hiring_categories.*' => ['string', 'max:100'],
             'phone' => ['nullable', 'string', 'max:20'],
             'address' => ['nullable', 'string', 'max:500'],
+            // The locality under the city, picked or typed.
+            'area' => ['nullable', 'string', 'max:120'],
             'city' => ['nullable', 'string', 'max:100'],
             'state' => ['nullable', 'string', 'max:100'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],

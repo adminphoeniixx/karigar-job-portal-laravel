@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Support\IndiaAreas;
 use App\Support\IndianCities;
 use App\Support\KycRequirements;
 use App\Support\ReferenceData;
@@ -46,6 +47,9 @@ class ReferenceController extends Controller
             'genders' => ReferenceData::GENDERS,
             'perks' => ReferenceData::PERKS,
             'contact_modes' => ReferenceData::CONTACT_MODES,
+            // Suggestions for the job post; an employer may add their own.
+            'qualifications' => ReferenceData::QUALIFICATIONS,
+            'certifications' => ReferenceData::CERTIFICATIONS,
             'industries' => ReferenceData::INDUSTRIES,
             'company_sizes' => ReferenceData::COMPANY_SIZES,
             'hiring_as' => ReferenceData::HIRING_AS,
@@ -92,6 +96,23 @@ class ReferenceController extends Controller
 
         return response()->json([
             'cities' => IndianCities::search($data['q']),
+        ]);
+    }
+
+    /**
+     * The areas of one city (India Post's post-office localities), each with
+     * its pincode and, when mapped, its point for the job's map pin. An area
+     * not listed is typed by the employer.
+     */
+    public function areas(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'state' => ['required', 'string', 'max:100'],
+            'city' => ['required', 'string', 'max:100'],
+        ]);
+
+        return response()->json([
+            'areas' => IndiaAreas::for($data['state'], $data['city']),
         ]);
     }
 

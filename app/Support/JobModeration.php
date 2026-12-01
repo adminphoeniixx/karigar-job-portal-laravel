@@ -44,6 +44,8 @@ final class JobModeration
         'worker_fee_purpose', 'other_requirements', 'incentive_type', 'interview_address',
         // The employer's own languages and must-have items, and the contact person (2026-11-22).
         'languages', 'assets', 'contact_name', 'contact_designation',
+        // 2026-12-01.
+        'area', 'worker_fee_note', 'qualifications', 'certifications', 'contact_company', 'contact_email', 'contact_address',
     ];
 
     /**

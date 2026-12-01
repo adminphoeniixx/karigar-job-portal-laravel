@@ -119,6 +119,8 @@ class AiMatcher
             'Karigars from' => $labels['reach_label'],
             'Other cities' => $job->relocation_allowed ? 'karigars ready to relocate may apply' : null,
             'Other requirements' => $job->other_requirements,
+            'Qualifications asked' => filled($job->qualifications) ? implode(', ', $job->qualifications) : null,
+            'Certifications asked' => filled($job->certifications) ? implode(', ', $job->certifications) : null,
         ]);
 
         return implode("\n", [

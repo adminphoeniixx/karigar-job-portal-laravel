@@ -41,6 +41,8 @@ class EmployerProfileResource extends JsonResource
             'phone' => $this->phone ?? $this->user?->phone,
             'about' => $this->about,
             'address' => $this->address,
+            // The locality picked under the city.
+            'area' => $this->area,
             'city' => $this->city,
             'state' => $this->state,
             'location_label' => collect([$this->city, $this->state])->filter()->join(', ') ?: null,

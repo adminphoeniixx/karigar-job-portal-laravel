@@ -36,7 +36,13 @@ class JobDetailResource extends JsonResource
             'address' => $this->address,
             'city' => $this->city,
             'state' => $this->state,
-            'location_label' => collect([$this->address, $this->city, $this->state])->filter()->join(', ') ?: null,
+            'location_label' => collect([
+                $this->address,
+                // Not twice when the address already names the area.
+                $this->area !== null && ! str_contains(mb_strtolower((string) $this->address), mb_strtolower($this->area)) ? $this->area : null,
+                $this->city,
+                $this->state,
+            ])->filter()->join(', ') ?: null,
             'latitude' => $this->latitude !== null ? (float) $this->latitude : null,
             'longitude' => $this->longitude !== null ? (float) $this->longitude : null,
             // Where the work is done (on_site | remote | both) and how the
@@ -71,6 +77,9 @@ class JobDetailResource extends JsonResource
             'contact_phone' => $this->when($canCall, $this->contact_phone),
             'contact_name' => $this->when($canCall, $this->contact_name),
             'contact_designation' => $this->when($canCall, $this->contact_designation),
+            'contact_company' => $this->when($canCall, $this->contact_company),
+            'contact_email' => $this->when($canCall, $this->contact_email),
+            'contact_address' => $this->when($canCall, $this->contact_address),
             'requires_worker_fee' => $this->requires_worker_fee,
             'worker_fee_amount' => $this->worker_fee_amount,
             // Who it is for, reach, bonus, days, interview hours and place,

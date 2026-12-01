@@ -82,6 +82,10 @@ final class JobFormOptions
             'details' => [
                 ...JobDetailLabels::options(),
                 'spoken_languages' => ReferenceData::SPOKEN_LANGUAGES,
+                // Suggestions; the employer's own are taken too.
+                'qualifications' => ReferenceData::QUALIFICATIONS,
+                'certifications' => ReferenceData::CERTIFICATIONS,
+                'max_qualifications' => ReferenceData::MAX_JOB_QUALIFICATIONS,
                 'max_languages' => ReferenceData::MAX_JOB_LANGUAGES,
                 'max_assets' => ReferenceData::MAX_JOB_ASSETS,
                 'default_work_days' => ReferenceData::DEFAULT_WORK_DAYS,

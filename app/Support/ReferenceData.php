@@ -286,7 +286,43 @@ class ReferenceData
      *
      * @var list<string>
      */
-    public const HIRING_URGENCIES = ['immediate', 'can_wait'];
+    public const HIRING_URGENCIES = ['asap', 'soon', 'can_wait', 'immediate'];
+
+    /**
+     * What the job form offers since 2026-12-01. "immediate" (the old "Urgent")
+     * is still accepted from older app builds and the website.
+     *
+     * @var list<string>
+     */
+    public const JOINING_CHOICES = ['asap', 'soon', 'can_wait'];
+
+    /**
+     * Who takes a fee the karigar pays.
+     *
+     * @var list<string>
+     */
+    public const WORKER_FEE_RECEIVERS = ['employer', 'contractor', 'consultancy', 'other'];
+
+    /**
+     * Suggested qualifications for a job; any other is typed.
+     *
+     * @var list<string>
+     */
+    public const QUALIFICATIONS = ['Not required', '5th pass', '8th pass', '10th pass', '12th pass', 'ITI', 'Diploma', 'Graduate'];
+
+    /**
+     * Suggested certificates and licences for a job; any other is typed.
+     *
+     * @var list<string>
+     */
+    public const CERTIFICATIONS = [
+        'ITI trade certificate', 'Skill India (PMKVY) certificate', 'NSQF certificate',
+        'Apprenticeship certificate', 'Wireman / electrician licence', 'Safety training certificate',
+        'Driving licence', 'Police verification',
+    ];
+
+    /** Most qualifications, and most certifications, a job may list. */
+    public const MAX_JOB_QUALIFICATIONS = 10;
 
     /** The age range a job may ask for. Never under 18. */
     public const JOB_AGE_MIN = 18;

@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\Employer\AiInterviewController;
 use App\Http\Controllers\Api\Employer\AiShortlistController;
 use App\Http\Controllers\Api\Employer\ApplicantController as EmployerApplicantController;
 use App\Http\Controllers\Api\Employer\BillingController;
+use App\Http\Controllers\Api\Employer\ContactEmailController;
 use App\Http\Controllers\Api\Employer\ContactListController;
 use App\Http\Controllers\Api\Employer\DashboardController as EmployerDashboardController;
 use App\Http\Controllers\Api\Employer\InvoiceController as EmployerInvoiceController;
@@ -92,6 +93,8 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
         Route::get('cities', [ReferenceController::class, 'cities'])->name('api.reference.cities');
         // Any state's cities matching ?q= ("Get karigars from → From a city").
         Route::get('cities/search', [ReferenceController::class, 'citySearch'])->name('api.reference.cities.search');
+        // The areas of one city, for "State → City → Area".
+        Route::get('areas', [ReferenceController::class, 'areas'])->name('api.reference.areas');
         Route::get('job-categories', [ReferenceController::class, 'jobCategories'])->name('api.reference.categories');
     });
 
@@ -207,6 +210,12 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
             Route::post('employer/profile/logo', [EmployerProfileController::class, 'logo'])->name('api.employer.profile.logo');
 
             // Jobs
+            // The contact email shown on a job is proved with a code.
+            Route::post('employer/contact-email/send-code', [ContactEmailController::class, 'send'])
+                ->middleware('throttle:6,10')->name('api.employer.contact-email.send');
+            Route::post('employer/contact-email/verify', [ContactEmailController::class, 'verify'])
+                ->middleware('throttle:20,10')->name('api.employer.contact-email.verify');
+
             Route::get('employer/jobs', [EmployerJobController::class, 'index'])->name('api.employer.jobs');
             Route::post('employer/jobs', [EmployerJobController::class, 'store'])->name('api.employer.jobs.store');
             // AI description drafts for the Post Job form. Declared before the

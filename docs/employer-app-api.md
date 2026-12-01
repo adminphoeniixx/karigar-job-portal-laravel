@@ -137,6 +137,9 @@ One call the app can cache on first launch:
 Cities of every state matching `q` (required, ≤50), up to 8, best match
 first and bigger places first among equals. For the job post's "Get karigars
 from → From a city" box (2026-11-22).
+### `GET /reference/areas?state=Rajasthan&city=Jaipur` → `{ "areas": [ { "name", "pincode", "latitude", "longitude" } ] }`
+The localities of a city (India Post). Send the pick (or a typed one) as `area` on the profile and on a job. See `app-updates/2026-12-01/`.
+
 ### `GET /reference/job-categories` → `{ "job_categories": [...] }`
 
 ---
@@ -291,6 +294,9 @@ Paginated (15/page), newest first — the My Jobs tabs. `q` matches the title.
 The response also has `hiring_paused`: `true` when the job plan ran out, so the
 live jobs are out of search and closed to applications until it renews. Show a
 banner with a Renew button above the list.
+
+### `POST /employer/contact-email/send-code` 🔒 `{ "email" }` · `POST /employer/contact-email/verify` 🔒 `{ "email", "code" }`
+Proves a job's `contact_email` (mandatory, with company and address, when `contact_company` is sent on an active job). Details, and the other job fields added on 2026-12-01 (`area`, `incentive_min`, `qualifications`, `certifications`, `worker_fee_receiver`, `worker_fee_note`, `hiring_urgency` `asap` / `soon` / `can_wait`): `app-updates/2026-12-01/employer-job-post-contact-fee-bonus-joining.md`.
 
 ### `GET /employer/jobs/suggest-description`
 AI drafts for the Post Job screen's description box, so the employer is not

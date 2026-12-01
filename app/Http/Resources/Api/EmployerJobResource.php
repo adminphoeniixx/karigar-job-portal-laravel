@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Api;
 
 use App\Models\JobListing;
+use App\Services\ContactEmails;
 use App\Support\JobModeration;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -70,6 +71,11 @@ class EmployerJobResource extends JsonResource
             // Who picks up when a karigar calls.
             'contact_name' => $this->contact_name,
             'contact_designation' => $this->contact_designation,
+            'contact_company' => $this->contact_company,
+            'contact_email' => $this->contact_email,
+            // Proved with a code already: the app asks no second one.
+            'contact_email_verified' => $this->contact_email !== null && ContactEmails::isVerified($request->user(), $this->contact_email),
+            'contact_address' => $this->contact_address,
             // Set on a repost: the job it was copied from.
             'reposted_from_id' => $this->reposted_from_id,
             'requires_worker_fee' => $this->requires_worker_fee,

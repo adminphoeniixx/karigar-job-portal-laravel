@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $pan_number the business PAN from sign-up step 5, encrypted
  * @property string|null $phone
  * @property string|null $address
+ * @property string|null $area
  * @property string|null $city
  * @property string|null $state
  * @property string|null $latitude
@@ -38,7 +39,7 @@ use Illuminate\Support\Carbon;
 class EmployerProfile extends Model
 {
     protected $fillable = [
-        'company_name', 'gstin', 'pan_number', 'phone', 'address', 'city', 'state',
+        'company_name', 'gstin', 'pan_number', 'phone', 'address', 'area', 'city', 'state',
         'latitude', 'longitude', 'logo_path', 'about', 'contact_quota_bonus',
         'free_post_used_at', 'hiring_as', 'industry', 'industry_other', 'hiring_frequency', 'company_size',
         'hiring_categories', 'credit_balance', 'business_type', 'legal_name',

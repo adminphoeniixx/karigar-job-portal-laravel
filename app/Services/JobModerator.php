@@ -173,6 +173,8 @@ class JobModerator
             'Wage: '.trim(($job['wage_min'] ?? '').' - '.($job['wage_max'] ?? '').' '.($job['wage_type'] ?? '')),
             ! empty($job['requires_worker_fee'])
                 ? 'Worker pays a joining fee of ₹'.($job['worker_fee_amount'] ?? '?').(filled($job['worker_fee_purpose'] ?? null) ? ' for '.$job['worker_fee_purpose'] : '')
+                    .(filled($job['worker_fee_receiver'] ?? null) ? ', paid to: '.$job['worker_fee_receiver'] : '')
+                    .(filled($job['worker_fee_note'] ?? null) ? '. Reason given: '.$job['worker_fee_note'] : '')
                 : null,
             filled($job['incentive_type'] ?? null) ? 'Bonus / incentive: '.$job['incentive_type'] : null,
             filled($job['interview_address'] ?? null) ? 'Interview at: '.$job['interview_address'] : null,
@@ -181,6 +183,12 @@ class JobModerator
             filled($job['contact_name'] ?? null) || filled($job['contact_designation'] ?? null)
                 ? 'Contact person: '.trim(($job['contact_name'] ?? '').' '.($job['contact_designation'] ?? ''))
                 : null,
+            filled($job['contact_company'] ?? null) || filled($job['contact_email'] ?? null) || filled($job['contact_address'] ?? null)
+                ? 'Contact company: '.implode(', ', array_filter([$job['contact_company'] ?? null, $job['contact_email'] ?? null, $job['contact_address'] ?? null]))
+                : null,
+            filled($job['qualifications'] ?? null) ? 'Qualifications: '.$list($job['qualifications']) : null,
+            filled($job['certifications'] ?? null) ? 'Certifications: '.$list($job['certifications']) : null,
+            filled($job['area'] ?? null) ? 'Area: '.$job['area'] : null,
             'Description: '.($job['description'] ?? ''),
             filled($job['other_requirements'] ?? null) ? 'Other requirements: '.$job['other_requirements'] : null,
         ]));

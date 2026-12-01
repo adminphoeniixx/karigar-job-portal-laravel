@@ -3,7 +3,9 @@
 namespace App\Http\Requests;
 
 use App\Models\JobListing;
+use App\Services\ContactEmails;
 use App\Services\Geocoder;
+use App\Support\IndiaAreas;
 use App\Support\JobDetailLabels;
 use App\Support\ReferenceData;
 use App\Support\Wage;
@@ -77,15 +79,23 @@ class JobListingRequest extends FormRequest
             }
         }
 
-        // Ignore any stale amount, and what it was for, when no fee is charged.
+        // Ignore any stale amount, what it was for and who took it, when no fee is charged.
         if (! $this->boolean('requires_worker_fee')) {
-            $this->merge(['worker_fee_amount' => null, 'worker_fee_purpose' => null]);
+            $this->merge([
+                'worker_fee_amount' => null, 'worker_fee_purpose' => null,
+                'worker_fee_receiver' => null, 'worker_fee_note' => null,
+            ]);
+        } elseif ($this->has('worker_fee_purpose') && $this->input('worker_fee_purpose') !== 'other') {
+            // The reason belongs to an "other" purpose only.
+            $this->merge(['worker_fee_note' => null]);
         }
 
         $this->prepareDetails();
         $this->prepareReach();
 
-        foreach (['contact_name', 'contact_designation'] as $field) {
+        $this->prepareArea();
+
+        foreach (['contact_name', 'contact_designation', 'contact_company', 'contact_email', 'contact_address', 'worker_fee_note'] as $field) {
             if (is_string($this->input($field))) {
                 $this->merge([$field => trim($this->input($field)) ?: null]);
             }
@@ -118,10 +128,18 @@ class JobListingRequest extends FormRequest
 
         // No map pin from the client (the employer app sends an address but no
         // coordinates): place it from the address, else on the city's centre.
-        if (! $this->filled('latitude') && ! $this->filled('longitude') && ($this->filled('address') || $this->filled('city'))) {
+        if (! $this->filled('latitude') && ! $this->filled('longitude') && ($this->filled('area') || $this->filled('address') || $this->filled('city'))) {
             // Runs before validation: anything but text counts as not given.
             $text = fn (string $key) => is_string($this->input($key)) ? $this->input($key) : null;
-            $pin = app(Geocoder::class)->pin($text('address'), $text('city'), $text('state'));
+            // A listed area has its own point; a typed one is looked up with the address.
+            $listed = IndiaAreas::find($text('area'), $text('city'), $text('state'));
+            $pin = $listed !== null && $listed['latitude'] !== null
+                ? $listed
+                : app(Geocoder::class)->pin(
+                    implode(', ', array_filter([$text('address'), $text('area')])) ?: null,
+                    $text('city'),
+                    $text('state'),
+                );
 
             if ($pin !== null) {
                 $this->merge(['latitude' => $pin['latitude'], 'longitude' => $pin['longitude']]);
@@ -180,6 +198,22 @@ class JobListingRequest extends FormRequest
             'worker_fee_amount' => ['nullable', 'numeric', 'min:1', 'max:1000000', 'required_if:requires_worker_fee,true'],
             // What the fee is for: uniform, tools, security_deposit…
             'worker_fee_purpose' => ['nullable', 'string', Rule::in(ReferenceData::WORKER_FEE_PURPOSES)],
+            // Who takes the fee, and why when the purpose is "other"
+            // (2026-12-01). Required from a client that asks them.
+            'worker_fee_receiver' => [
+                Rule::requiredIf(fn () => $this->asks('worker_fee_receiver') && $this->boolean('requires_worker_fee')),
+                'nullable', 'string', Rule::in(ReferenceData::WORKER_FEE_RECEIVERS),
+            ],
+            'worker_fee_note' => [
+                Rule::requiredIf(fn () => $this->asks('worker_fee_note') && $this->boolean('requires_worker_fee') && $this->input('worker_fee_purpose') === 'other'),
+                'nullable', 'string', 'max:255',
+            ],
+            // The locality of the work, under the city.
+            'area' => ['nullable', 'string', 'max:120'],
+            'qualifications' => ['nullable', 'array', 'max:'.ReferenceData::MAX_JOB_QUALIFICATIONS],
+            'qualifications.*' => ['string', 'max:60'],
+            'certifications' => ['nullable', 'array', 'max:'.ReferenceData::MAX_JOB_QUALIFICATIONS],
+            'certifications.*' => ['string', 'max:60'],
             // The job details (2026-11-19, redone 2026-11-22). All optional:
             // an older app build leaves them out, and an edit then keeps them.
             // Job type and minimum education are no longer asked; sent anyway,
@@ -203,7 +237,8 @@ class JobListingRequest extends FormRequest
             'reach_state' => ['nullable', 'string', 'max:100'],
             'relocation_allowed' => ['sometimes', 'boolean'],
             // Pay on top of the salary: up to this much a month, and what it is.
-            'incentive_max' => ['nullable', 'numeric', 'min:1', 'max:10000000'],
+            'incentive_min' => ['nullable', 'numeric', 'min:1', 'max:10000000', 'lte:incentive_max'],
+            'incentive_max' => ['nullable', 'numeric', 'min:1', 'max:10000000', 'required_with:incentive_min'],
             'incentive_type' => ['nullable', 'string', 'max:100'],
             'work_days' => ['nullable', 'array', 'max:7'],
             'work_days.*' => ['string', Rule::in(ReferenceData::WEEKDAYS)],
@@ -216,14 +251,23 @@ class JobListingRequest extends FormRequest
             'hiring_urgency' => ['nullable', 'string', Rule::in(ReferenceData::HIRING_URGENCIES)],
             'other_requirements' => ['nullable', 'string', 'max:500'],
             'contact_mode' => ['required', 'string', 'in:apply,call,both'],
-            'contact_phone' => ['nullable', 'string', 'max:20', 'required_if:contact_mode,call', 'required_if:contact_mode,both'],
+            'contact_phone' => [
+                Rule::requiredIf(fn () => in_array($this->input('contact_mode'), ['call', 'both'], true) || $this->needsFullContact()),
+                'nullable', 'string', 'max:20',
+            ],
             // The contact person: who the karigar meets, and who picks up a call.
-            'contact_name' => ['nullable', 'string', 'max:100'],
+            // A client that asks the company, email and address (2026-12-01)
+            // must fill the whole contact on any job going live. Karigars see
+            // it only on a job that takes calls.
+            'contact_name' => [Rule::requiredIf(fn () => $this->needsFullContact()), 'nullable', 'string', 'max:100'],
+            'contact_company' => [Rule::requiredIf(fn () => $this->needsFullContact()), 'nullable', 'string', 'max:150'],
+            'contact_email' => [Rule::requiredIf(fn () => $this->needsFullContact()), 'nullable', 'email', 'max:255'],
+            'contact_address' => [Rule::requiredIf(fn () => $this->needsFullContact()), 'nullable', 'string', 'max:500'],
             // Required on a job that takes calls (call / both) going live or
             // being saved live, from the website and the app alike
             // (2026-11-22). Optional on an apply-only job; a draft can wait.
             'contact_designation' => [
-                Rule::requiredIf(fn () => $this->input('status') !== 'draft' && in_array($this->input('contact_mode'), ['call', 'both'], true)),
+                Rule::requiredIf(fn () => $this->needsFullContact() || ($this->input('status') !== 'draft' && in_array($this->input('contact_mode'), ['call', 'both'], true))),
                 'nullable', 'string', 'max:100',
             ],
             // The employer's AI switches for this job. Optional: left out, a
@@ -235,6 +279,18 @@ class JobListingRequest extends FormRequest
         ];
     }
 
+    /** Whether this save, not a draft, comes from a client that asks the field. */
+    private function asks(string $field): bool
+    {
+        return $this->input('status') !== 'draft' && $this->exists($field);
+    }
+
+    /** A job going live from a client that asks for the whole contact. */
+    private function needsFullContact(): bool
+    {
+        return $this->input('status') === 'active' && $this->exists('contact_company');
+    }
+
     /**
      * @return array<string, string>
      */
@@ -243,6 +299,14 @@ class JobListingRequest extends FormRequest
         return [
             'contact_designation.required' => __('Enter the contact person’s designation, e.g. Owner or Supervisor.'),
             'reach_city.required' => __('Pick the city the karigars should come from.'),
+            'incentive_min.lte' => __('The minimum bonus cannot be more than the maximum.'),
+            'worker_fee_receiver.required' => __('Say who receives the fee or deposit.'),
+            'worker_fee_note.required' => __('Explain why this fee or deposit is required.'),
+            'contact_name.required' => __('Enter the contact person’s name.'),
+            'contact_phone.required' => __('Enter the contact phone number.'),
+            'contact_company.required' => __('Enter the company name.'),
+            'contact_email.required' => __('Enter the contact email.'),
+            'contact_address.required' => __('Enter the company’s complete address.'),
         ];
     }
 
@@ -267,6 +331,19 @@ class JobListingRequest extends FormRequest
             }
 
             $validator->errors()->add('title', __('The job title cannot change once the job has been live. Post a new job for a different role.'));
+        });
+
+        // The contact email must be one the employer proved with a code.
+        $validator->after(function (Validator $validator): void {
+            $email = $this->input('contact_email');
+
+            if (! $this->needsFullContact() || ! is_string($email) || $validator->errors()->has('contact_email')) {
+                return;
+            }
+
+            if (! ContactEmails::isVerified($this->user(), $email)) {
+                $validator->errors()->add('contact_email', __('Verify this email with the code we send to it.'));
+            }
         });
 
         $validator->after(function (Validator $validator): void {
@@ -315,7 +392,7 @@ class JobListingRequest extends FormRequest
      */
     private function prepareDetails(): void
     {
-        foreach (['languages', 'assets', 'work_days', 'interview_days'] as $field) {
+        foreach (['languages', 'assets', 'work_days', 'interview_days', 'qualifications', 'certifications'] as $field) {
             if (is_array($this->input($field))) {
                 $list = collect($this->input($field))
                     ->map(fn ($v) => is_string($v) ? trim(preg_replace('/\s+/u', ' ', $v)) : $v)
@@ -339,7 +416,16 @@ class JobListingRequest extends FormRequest
         }
 
         if ($this->has('incentive_max') && ! $this->filled('incentive_max')) {
-            $this->merge(['incentive_type' => null]);
+            $this->merge(['incentive_type' => null, 'incentive_min' => null]);
+        }
+
+        // An older build or the website changes only the upper end: a saved
+        // lower end now above it goes.
+        $job = $this->route('job');
+
+        if (! $this->has('incentive_min') && $this->filled('incentive_max') && $job instanceof JobListing
+            && (float) $job->incentive_min > (float) $this->input('incentive_max')) {
+            $this->merge(['incentive_min' => null]);
         }
 
         if ($this->input('interview_mode') === 'remote' && $this->has('interview_address')) {
@@ -350,6 +436,26 @@ class JobListingRequest extends FormRequest
             if (is_string($this->input($field))) {
                 $this->merge([$field => trim($this->input($field)) ?: null]);
             }
+        }
+    }
+
+    /**
+     * The work area. A job moved to another city without naming one (the
+     * website, older app builds) loses the old city's area.
+     */
+    private function prepareArea(): void
+    {
+        if (is_string($this->input('area'))) {
+            $this->merge(['area' => trim(preg_replace('/\s+/u', ' ', $this->input('area'))) ?: null]);
+
+            return;
+        }
+
+        $job = $this->route('job');
+
+        if (! $this->has('area') && $job instanceof JobListing && $job->area !== null && $this->filled('city')
+            && mb_strtolower(trim((string) $this->input('city'))) !== mb_strtolower((string) $job->city)) {
+            $this->merge(['area' => null]);
         }
     }
 

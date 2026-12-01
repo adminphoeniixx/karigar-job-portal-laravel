@@ -35,6 +35,15 @@ use Throwable;
  * @property string|null $gender
  * @property string|null $contact_name
  * @property string|null $contact_designation
+ * @property string|null $contact_company
+ * @property string|null $contact_email
+ * @property string|null $contact_address
+ * @property string|null $area
+ * @property string|null $incentive_min
+ * @property string|null $worker_fee_receiver
+ * @property string|null $worker_fee_note
+ * @property array<int, string>|null $qualifications
+ * @property array<int, string>|null $certifications
  * @property int|null $reposted_from_id
  * @property string|null $city
  * @property string|null $state
@@ -74,6 +83,9 @@ class JobListing extends Model
         'reach', 'reach_km', 'reach_city', 'reach_state', 'relocation_allowed', 'incentive_max', 'incentive_type', 'work_days',
         'interview_days', 'interview_start', 'interview_end', 'interview_address',
         'hiring_urgency', 'other_requirements',
+        // 2026-12-01.
+        'area', 'incentive_min', 'worker_fee_receiver', 'worker_fee_note', 'qualifications', 'certifications',
+        'contact_company', 'contact_email', 'contact_address',
         'ai_shortlist_enabled', 'ai_call_enabled',
         'boost_tier', 'boosted_until',
         'moderation_status', 'moderation_reasons', 'moderation_note', 'moderation_method', 'moderated_at', 'moderated_by',
@@ -100,6 +112,9 @@ class JobListing extends Model
             'age_min' => 'integer',
             'age_max' => 'integer',
             'incentive_max' => 'decimal:2',
+            'incentive_min' => 'decimal:2',
+            'qualifications' => 'array',
+            'certifications' => 'array',
             'ai_shortlist_enabled' => 'boolean',
             'ai_call_enabled' => 'boolean',
             'worker_fee_amount' => 'decimal:2',
@@ -312,13 +327,14 @@ class JobListing extends Model
             'english_label' => JobDetailLabels::english($this->english),
             'age_label' => JobDetailLabels::age($this->age_min, $this->age_max),
             'reach_label' => JobDetailLabels::reach($this->reach, $this->reachKm(), $this->reachCity()),
-            'incentive_label' => JobDetailLabels::incentive($this->incentive_max, $this->incentive_type),
+            'incentive_label' => JobDetailLabels::incentive($this->incentive_max, $this->incentive_type, $this->incentive_min),
             'worker_fee_purpose_label' => $this->requires_worker_fee ? JobDetailLabels::feePurpose($this->worker_fee_purpose) : null,
             'asset_labels' => array_map(JobDetailLabels::asset(...), array_values($this->assets ?? [])),
             'work_days_label' => JobDetailLabels::days($this->work_days),
             'interview_days_label' => JobDetailLabels::days($this->interview_days),
             'interview_hours_label' => JobDetailLabels::hours($this->interview_start, $this->interview_end),
             'hiring_urgency_label' => JobDetailLabels::urgency($this->hiring_urgency),
+            'worker_fee_receiver_label' => $this->requires_worker_fee ? JobDetailLabels::feeReceiver($this->worker_fee_receiver) : null,
         ];
     }
 
@@ -349,6 +365,7 @@ class JobListing extends Model
             'reach_city' => $this->reachCity(),
             'reach_state' => $this->reach === 'city' ? ($this->reach_city !== null ? $this->reach_state : $this->state) : null,
             'relocation_allowed' => (bool) $this->relocation_allowed,
+            'incentive_min' => $this->incentive_min,
             'incentive_max' => $this->incentive_max,
             'incentive_type' => $this->incentive_type,
             'worker_fee_purpose' => $this->requires_worker_fee ? $this->worker_fee_purpose : null,
@@ -358,8 +375,15 @@ class JobListing extends Model
             'interview_end' => $this->interview_end,
             // null = at the job address.
             'interview_address' => $this->interview_address,
-            // immediate | can_wait
+            // asap | soon | can_wait (immediate on older jobs)
             'hiring_urgency' => $this->hiring_urgency,
+            // The locality of the work, picked under the city.
+            'area' => $this->area,
+            // employer | contractor | consultancy | other, and the reason for an "other" fee.
+            'worker_fee_receiver' => $this->requires_worker_fee ? $this->worker_fee_receiver : null,
+            'worker_fee_note' => $this->requires_worker_fee ? $this->worker_fee_note : null,
+            'qualifications' => array_values($this->qualifications ?? []),
+            'certifications' => array_values($this->certifications ?? []),
             'other_requirements' => $this->other_requirements,
             ...$this->detailLabels(),
         ];
@@ -516,7 +540,7 @@ class JobListing extends Model
         ]);
 
         if ($this->contact_mode === 'apply') {
-            $this->makeHidden(['contact_phone', 'contact_name', 'contact_designation']);
+            $this->makeHidden(['contact_phone', 'contact_name', 'contact_designation', 'contact_company', 'contact_email', 'contact_address']);
         }
 
         // The hours in one line, whatever the shift type, who it is for, and

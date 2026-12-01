@@ -34,9 +34,11 @@ class JobResource extends JsonResource
             'work_mode' => $this->work_mode,
             'work_mode_label' => $this->resource->workModeLabel(),
             // Bonus on top of the pay, for a line under the wage: "Up to ₹2,000 a month · Per-piece rate".
-            'incentive_label' => JobDetailLabels::incentive($this->incentive_max, $this->incentive_type),
+            'incentive_label' => JobDetailLabels::incentive($this->incentive_max, $this->incentive_type, $this->incentive_min),
             // An "Urgent" chip when the employer is hiring immediately.
-            'urgent' => $this->hiring_urgency === 'immediate',
+            // The "Urgent" tag comes only with plans that include it, and none
+            // does yet: when the karigar should join is not a tag.
+            'urgent' => false,
             'vacancies' => $this->vacancies,
             'created_at' => $this->created_at?->toIso8601String(),
             'created_ago' => $this->created_at?->diffForHumans(),

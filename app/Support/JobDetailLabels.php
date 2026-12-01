@@ -98,11 +98,25 @@ final class JobDetailLabels
         'certificate' => 'ITI / training certificate',
     ];
 
+    public static function feeReceiver(?string $receiver): ?string
+    {
+        return match ($receiver) {
+            'employer' => __('Employer / Company'),
+            'contractor' => __('Contractor / Agent'),
+            'consultancy' => __('Consultancy'),
+            'other' => __('Other'),
+            default => null,
+        };
+    }
+
+    /** When the karigar should join. "immediate" is the choice before 2026-12-01. */
     public static function urgency(?string $urgency): ?string
     {
         return match ($urgency) {
+            'asap' => __('As soon as possible'),
+            'soon' => __('Within 1–2 weeks'),
             'immediate' => __('Hiring immediately'),
-            'can_wait' => __('Can wait'),
+            'can_wait' => __('No hurry, can wait'),
             default => null,
         };
     }
@@ -156,14 +170,20 @@ final class JobDetailLabels
         };
     }
 
-    /** "Up to ₹2,000 a month · Commission". */
-    public static function incentive(mixed $max, ?string $type): ?string
+    /** "₹1,000 – ₹2,000 a month · Commission", or "Up to ₹2,000 a month" with no lower end. */
+    public static function incentive(mixed $max, ?string $type, mixed $min = null): ?string
     {
         if ($max === null || (float) $max <= 0) {
             return null;
         }
 
-        $line = __('Up to :amount a month', ['amount' => '₹'.number_format((float) $max)]);
+        $rupees = fn (mixed $amount) => '₹'.number_format((float) $amount);
+
+        $line = match (true) {
+            $min === null || (float) $min <= 0 => __('Up to :amount a month', ['amount' => $rupees($max)]),
+            (float) $min >= (float) $max => __(':amount a month', ['amount' => $rupees($max)]),
+            default => __(':min – :max a month', ['min' => $rupees($min), 'max' => $rupees($max)]),
+        };
 
         return filled($type) ? $line.' · '.trim((string) $type) : $line;
     }
@@ -196,9 +216,10 @@ final class JobDetailLabels
                 ['value' => 'city', 'label' => (string) __('From a city')],
             ],
             'worker_fee_purposes' => $list(ReferenceData::WORKER_FEE_PURPOSES, self::feePurpose(...)),
+            'worker_fee_receivers' => $list(ReferenceData::WORKER_FEE_RECEIVERS, self::feeReceiver(...)),
             'assets' => $list(ReferenceData::JOB_ASSETS, self::asset(...)),
             'weekdays' => $list(ReferenceData::WEEKDAYS, self::weekday(...)),
-            'hiring_urgencies' => $list(ReferenceData::HIRING_URGENCIES, self::urgency(...)),
+            'hiring_urgencies' => $list(ReferenceData::JOINING_CHOICES, self::urgency(...)),
         ];
     }
 }
