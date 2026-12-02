@@ -77,19 +77,25 @@ test('a job posts with its area, pin, bonus range, qualifications and full conta
         ->assertJsonPath('data.contact_email_verified', true);
 });
 
-test('a client that asks for the whole contact must fill it on any live job', function () {
+test('a client that asks for the whole contact must fill it on a live job karigars may call', function () {
     Sanctum::actingAs($this->employer);
 
     $this->postJson('/api/v1/employer/jobs', fullJobPayload([
-        'contact_name' => '', 'contact_designation' => '', 'contact_phone' => null,
+        'contact_mode' => 'both', 'contact_name' => '', 'contact_designation' => '', 'contact_phone' => null,
         'contact_company' => '', 'contact_email' => '', 'contact_address' => '',
     ]))->assertStatus(422)->assertJsonValidationErrors([
         'contact_name', 'contact_designation', 'contact_phone', 'contact_company', 'contact_email', 'contact_address',
     ]);
 
     // The email must be proved.
-    $this->postJson('/api/v1/employer/jobs', fullJobPayload())
+    $this->postJson('/api/v1/employer/jobs', fullJobPayload(['contact_mode' => 'call']))
         ->assertStatus(422)->assertJsonValidationErrors(['contact_email']);
+
+    // Apply in the app shows no contact, so it asks for none (tester, 2 Dec).
+    $this->postJson('/api/v1/employer/jobs', fullJobPayload([
+        'contact_name' => '', 'contact_designation' => '', 'contact_phone' => null,
+        'contact_company' => '', 'contact_email' => '', 'contact_address' => '',
+    ]))->assertSuccessful();
 
     // A draft waits, and an older client that sends no company is left alone.
     $this->postJson('/api/v1/employer/jobs', fullJobPayload(['status' => 'draft', 'contact_company' => '', 'contact_email' => '']))
@@ -165,6 +171,38 @@ test('a contact email is verified with the code sent to it', function () {
 
     $this->postJson('/api/v1/employer/contact-email/send-code', ['email' => 'hr@ramesh.in'])->assertOk()->assertJsonPath('verified', true);
     $this->postJson('/api/v1/employer/jobs', fullJobPayload())->assertSuccessful();
+});
+
+test('filling in the job form does not use up the contact email code limit', function () {
+    // Every numeric throttle used to share one counter per user, so the
+    // category suggestions typed into the form refused the code with a 429
+    // before any was sent (employer 3965, 2 Dec).
+    Mail::fake();
+    Sanctum::actingAs($this->employer);
+
+    foreach (range(1, 8) as $i) {
+        $this->getJson('/api/v1/employer/jobs/suggest-category?title=Tailor')->assertOk();
+    }
+
+    $this->postJson('/api/v1/employer/contact-email/send-code', ['email' => 'hr@ramesh.in'])
+        ->assertOk()->assertJsonPath('verified', false);
+    Mail::assertQueued(TemplatedMail::class, fn (TemplatedMail $mail) => $mail->hasTo('hr@ramesh.in'));
+});
+
+test('an email typed into the profile still needs its code on a job', function () {
+    // Phone sign-ups start with a verified placeholder; the app's profile
+    // save used to carry that mark over to the real email (employer 3965).
+    Mail::fake();
+    $this->employer->forceFill(['email' => '9582371720@phone.karigar', 'email_verified_at' => now()])->save();
+    Sanctum::actingAs($this->employer);
+
+    $this->putJson('/api/v1/employer/profile', ['email' => 'kriti@phoeniixx.com'])->assertOk();
+
+    expect($this->employer->fresh()->email_verified_at)->toBeNull();
+    $this->postJson('/api/v1/employer/contact-email/send-code', ['email' => 'kriti@phoeniixx.com'])
+        ->assertOk()->assertJsonPath('verified', false);
+    $this->postJson('/api/v1/employer/jobs', fullJobPayload(['contact_mode' => 'both', 'contact_email' => 'kriti@phoeniixx.com']))
+        ->assertStatus(422)->assertJsonValidationErrors(['contact_email']);
 });
 
 test('the sign-up area is kept, and dropped when the city changes without one', function () {

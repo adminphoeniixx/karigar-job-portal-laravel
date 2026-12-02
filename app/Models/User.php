@@ -64,6 +64,21 @@ class User extends Authenticatable implements PasskeyUser
         ];
     }
 
+    protected static function booted(): void
+    {
+        // A new email has not been proved, whichever screen changed it. Phone
+        // sign-ups start with their <phone>@phone.karigar placeholder marked
+        // verified, and the apps' profile saves kept that mark on whatever
+        // email was typed next, so a job's contact email passed as verified
+        // without a code (employer 3965, 2 Dec). A save that sets the mark
+        // itself keeps it.
+        static::updating(function (User $user): void {
+            if ($user->isDirty('email') && ! $user->isDirty('email_verified_at')) {
+                $user->email_verified_at = null;
+            }
+        });
+    }
+
     public function isSuspended(): bool
     {
         return $this->suspended_at !== null;

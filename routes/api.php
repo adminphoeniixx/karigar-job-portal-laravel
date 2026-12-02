@@ -64,9 +64,9 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
     // ---- Public: OTP auth ----
     Route::prefix('auth')->group(function () {
         Route::post('otp/send', [OtpAuthController::class, 'send'])
-            ->middleware('throttle:6,1')->name('api.otp.send');
+            ->middleware('throttle:6,1,api.otp.send')->name('api.otp.send');
         Route::post('otp/verify', [OtpAuthController::class, 'verify'])
-            ->middleware('throttle:10,1')->name('api.otp.verify');
+            ->middleware('throttle:10,1,api.otp.verify')->name('api.otp.verify');
     });
 
     // ---- Public: voice provider callback for automated screening calls ----
@@ -126,7 +126,7 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
         // side joins a single-use audio channel with a short-lived token.
         Route::get('calls', [CallController::class, 'index'])->name('api.calls');
         Route::post('calls', [CallController::class, 'initiate'])
-            ->middleware('throttle:20,1')->name('api.calls.initiate');
+            ->middleware('throttle:20,1,api.calls.initiate')->name('api.calls.initiate');
         Route::post('calls/{call}/answer', [CallController::class, 'answer'])->name('api.calls.answer');
         Route::post('calls/{call}/reject', [CallController::class, 'reject'])->name('api.calls.reject');
         Route::post('calls/{call}/end', [CallController::class, 'end'])->name('api.calls.end');
@@ -159,9 +159,9 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
             // AI resume builder: form → AI draft → save as the resume PDF.
             Route::get('worker/resume/builder', [WorkerResumeBuilderController::class, 'show'])->name('api.worker.resume.builder.show');
             Route::post('worker/resume/builder/draft', [WorkerResumeBuilderController::class, 'draft'])
-                ->middleware('throttle:10,1')->name('api.worker.resume.builder.draft');
+                ->middleware('throttle:10,1,api.worker.resume.builder.draft')->name('api.worker.resume.builder.draft');
             Route::post('worker/resume/builder/preview', [WorkerResumeBuilderController::class, 'preview'])
-                ->middleware('throttle:60,1')->name('api.worker.resume.builder.preview');
+                ->middleware('throttle:60,1,api.worker.resume.builder.preview')->name('api.worker.resume.builder.preview');
             Route::post('worker/resume/builder', [WorkerResumeBuilderController::class, 'store'])->name('api.worker.resume.builder.store');
             Route::patch('worker/availability', [ProfileController::class, 'availability'])->name('api.worker.availability');
 
@@ -170,7 +170,7 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
             Route::put('worker/feed-location', [FeedLocationController::class, 'update'])->name('api.worker.feedLocation.update');
             Route::delete('worker/feed-location', [FeedLocationController::class, 'destroy'])->name('api.worker.feedLocation.destroy');
             Route::get('places', [FeedLocationController::class, 'places'])
-                ->middleware('throttle:30,1')->name('api.places');
+                ->middleware('throttle:30,1,api.places')->name('api.places');
 
             // Jobs
             Route::get('jobs', [JobController::class, 'index'])->name('api.jobs');
@@ -188,9 +188,9 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
             // KYC (optional; 404s while verification is switched off in admin)
             Route::middleware('kyc.enabled')->group(function () {
                 Route::get('kyc', [KycController::class, 'show'])->name('api.kyc.show');
-                Route::post('kyc', [KycController::class, 'store'])->middleware('throttle:20,60')->name('api.kyc.store');
+                Route::post('kyc', [KycController::class, 'store'])->middleware('throttle:20,60,api.kyc.store')->name('api.kyc.store');
                 Route::post('kyc/digilocker', [KycDigilockerController::class, 'start'])
-                    ->middleware('throttle:10,60')->name('api.kyc.digilocker.start');
+                    ->middleware('throttle:10,60,api.kyc.digilocker.start')->name('api.kyc.digilocker.start');
                 Route::get('kyc/digilocker/{reference}', [KycDigilockerController::class, 'status'])->name('api.kyc.digilocker.status');
             });
 
@@ -212,9 +212,9 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
             // Jobs
             // The contact email shown on a job is proved with a code.
             Route::post('employer/contact-email/send-code', [ContactEmailController::class, 'send'])
-                ->middleware('throttle:6,10')->name('api.employer.contact-email.send');
+                ->middleware('throttle:6,10,api.employer.contact-email.send')->name('api.employer.contact-email.send');
             Route::post('employer/contact-email/verify', [ContactEmailController::class, 'verify'])
-                ->middleware('throttle:20,10')->name('api.employer.contact-email.verify');
+                ->middleware('throttle:20,10,api.employer.contact-email.verify')->name('api.employer.contact-email.verify');
 
             Route::get('employer/jobs', [EmployerJobController::class, 'index'])->name('api.employer.jobs');
             Route::post('employer/jobs', [EmployerJobController::class, 'store'])->name('api.employer.jobs.store');
@@ -222,12 +222,12 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
             // {job} route so the literal path is not swallowed by it.
             Route::get('employer/jobs/form-options', [EmployerJobController::class, 'formOptions'])->name('api.employer.jobs.formOptions');
             Route::get('employer/jobs/suggest-description', [EmployerJobController::class, 'suggestDescription'])
-                ->middleware('throttle:20,1')->name('api.employer.jobs.suggestDescription');
+                ->middleware('throttle:20,1,api.employer.jobs.suggestDescription')->name('api.employer.jobs.suggestDescription');
             Route::get('employer/jobs/suggest-category', [EmployerJobController::class, 'suggestCategory'])
-                ->middleware('throttle:60,1')->name('api.employer.jobs.suggestCategory');
+                ->middleware('throttle:60,1,api.employer.jobs.suggestCategory')->name('api.employer.jobs.suggestCategory');
             // Karigars who fit a job before it is posted: a count and the top five.
             Route::get('employer/jobs/matching-karigars', [EmployerJobController::class, 'matchingKarigars'])
-                ->middleware('throttle:30,1')->name('api.employer.jobs.matchingKarigars');
+                ->middleware('throttle:30,1,api.employer.jobs.matchingKarigars')->name('api.employer.jobs.matchingKarigars');
             Route::get('employer/jobs/{job}', [EmployerJobController::class, 'show'])->name('api.employer.jobs.show');
             Route::match(['put', 'patch'], 'employer/jobs/{job}', [EmployerJobController::class, 'update'])->name('api.employer.jobs.update');
             Route::post('employer/jobs/{job}/close', [EmployerJobController::class, 'close'])->name('api.employer.jobs.close');
@@ -269,7 +269,7 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
             Route::match(['put', 'patch'], 'employer/ai-call-settings', [AiCallSettingsController::class, 'update'])->name('api.employer.ai-call-settings.update');
             // AI picks karigars from the database for a job and invites them.
             Route::post('employer/jobs/{job}/ai-shortlist', [AiShortlistController::class, 'store'])
-                ->middleware('throttle:10,60')->name('api.employer.jobs.ai-shortlist');
+                ->middleware('throttle:10,60,api.employer.jobs.ai-shortlist')->name('api.employer.jobs.ai-shortlist');
             Route::delete('employer/applicants/{application}/interview', [EmployerApplicantController::class, 'cancelInterview'])->name('api.employer.applicants.interview.cancel');
             Route::post('employer/jobs/{job}/rescore', [EmployerApplicantController::class, 'rescore'])->name('api.employer.applicants.rescore');
 
@@ -288,9 +288,9 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
             // Business verification (GST / PAN) — same admin toggle as worker KYC.
             Route::middleware('kyc.enabled')->group(function () {
                 Route::get('employer/kyc', [EmployerKycController::class, 'show'])->name('api.employer.kyc.show');
-                Route::post('employer/kyc', [EmployerKycController::class, 'store'])->middleware('throttle:20,60')->name('api.employer.kyc.store');
+                Route::post('employer/kyc', [EmployerKycController::class, 'store'])->middleware('throttle:20,60,api.employer.kyc.store')->name('api.employer.kyc.store');
                 Route::post('employer/kyc/digilocker', [KycDigilockerController::class, 'start'])
-                    ->middleware('throttle:10,60')->name('api.employer.kyc.digilocker.start');
+                    ->middleware('throttle:10,60,api.employer.kyc.digilocker.start')->name('api.employer.kyc.digilocker.start');
                 Route::get('employer/kyc/digilocker/{reference}', [KycDigilockerController::class, 'status'])->name('api.employer.kyc.digilocker.status');
             });
 

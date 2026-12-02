@@ -285,10 +285,16 @@ class JobListingRequest extends FormRequest
         return $this->input('status') !== 'draft' && $this->exists($field);
     }
 
-    /** A job going live from a client that asks for the whole contact. */
+    /**
+     * A job going live from a client that asks for the whole contact, when
+     * karigars may call: an apply-in-the-app job shows no contact, so it
+     * asks for none and the sign-up details stand (tester, 2 Dec).
+     */
     private function needsFullContact(): bool
     {
-        return $this->input('status') === 'active' && $this->exists('contact_company');
+        return $this->input('status') === 'active'
+            && $this->exists('contact_company')
+            && $this->input('contact_mode') !== 'apply';
     }
 
     /**
@@ -342,7 +348,7 @@ class JobListingRequest extends FormRequest
             }
 
             if (! ContactEmails::isVerified($this->user(), $email)) {
-                $validator->errors()->add('contact_email', __('Verify this email with the code we send to it.'));
+                $validator->errors()->add('contact_email', __('Verify your email using the code we sent.'));
             }
         });
 

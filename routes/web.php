@@ -81,9 +81,9 @@ Route::post('locale', [LocaleController::class, 'update'])->name('locale.update'
 // `callback` is our own MeriPehchaan sign-in (must match the Call Back URL on
 // API Setu); it finishes the sign-in and moves on to `return`.
 Route::get('kyc/digilocker/callback', [KycDigilockerController::class, 'callback'])
-    ->middleware('throttle:30,1')->name('kyc.digilocker.callback');
+    ->middleware('throttle:30,1,kyc.digilocker.callback')->name('kyc.digilocker.callback');
 Route::get('kyc/digilocker/return/{reference}', [KycDigilockerController::class, 'return'])
-    ->middleware('throttle:30,1')->name('kyc.digilocker.return');
+    ->middleware('throttle:30,1,kyc.digilocker.return')->name('kyc.digilocker.return');
 
 // Separate, role-specific login & register URLs (post to shared Fortify endpoints)
 Route::middleware('guest')->group(function () {
@@ -124,15 +124,15 @@ Route::middleware(['auth'])->group(function () {
 
     // Where a form's map pin goes for the city and address typed (job form,
     // both profiles).
-    Route::get('map-pin', MapPinController::class)->middleware('throttle:60,1')->name('mapPin');
+    Route::get('map-pin', MapPinController::class)->middleware('throttle:60,1,mapPin')->name('mapPin');
 
     // KYC (any authenticated user) — hidden entirely when admin turns
     // verification off in Settings.
     Route::middleware('kyc.enabled')->group(function () {
         Route::get('kyc', [KycController::class, 'show'])->name('kyc.show');
-        Route::post('kyc', [KycController::class, 'store'])->middleware('throttle:20,60')->name('kyc.store');
+        Route::post('kyc', [KycController::class, 'store'])->middleware('throttle:20,60,kyc.store')->name('kyc.store');
         Route::post('kyc/digilocker', [KycDigilockerController::class, 'start'])
-            ->middleware('throttle:10,60')->name('kyc.digilocker.start');
+            ->middleware('throttle:10,60,kyc.digilocker.start')->name('kyc.digilocker.start');
     });
 
     // Notifications (any authenticated user)
@@ -170,9 +170,9 @@ Route::middleware(['auth'])->group(function () {
         // AI resume builder: fill a form, get an AI draft, save it as the resume PDF.
         Route::get('worker/resume/builder', [ResumeBuilderController::class, 'edit'])->name('worker.resume.builder');
         Route::post('worker/resume/builder/draft', [ResumeBuilderController::class, 'draft'])
-            ->middleware('throttle:10,1')->name('worker.resume.builder.draft');
+            ->middleware('throttle:10,1,worker.resume.builder.draft')->name('worker.resume.builder.draft');
         Route::post('worker/resume/builder/preview', [ResumeBuilderController::class, 'preview'])
-            ->middleware('throttle:60,1')->name('worker.resume.builder.preview');
+            ->middleware('throttle:60,1,worker.resume.builder.preview')->name('worker.resume.builder.preview');
         Route::post('worker/resume/builder', [ResumeBuilderController::class, 'store'])->name('worker.resume.builder.store');
     });
 
@@ -188,15 +188,15 @@ Route::middleware(['auth'])->group(function () {
         // AI description drafts for the job form (create + edit). Throttled
         // because every call reaches the LLM the first time it is asked.
         Route::get('employer/jobs/suggest-description', [JobListingController::class, 'suggestDescription'])
-            ->middleware('throttle:20,1')
+            ->middleware('throttle:20,1,jobs.suggestDescription')
             ->name('jobs.suggestDescription');
         // The category and skills a job title suggests.
         Route::get('employer/jobs/suggest-category', [JobListingController::class, 'suggestCategory'])
-            ->middleware('throttle:60,1')
+            ->middleware('throttle:60,1,jobs.suggestCategory')
             ->name('jobs.suggestCategory');
         // Karigars who fit the job so far: the job form's review step.
         Route::get('employer/jobs/matching-karigars', [JobListingController::class, 'matchingKarigars'])
-            ->middleware('throttle:30,1')
+            ->middleware('throttle:30,1,jobs.matchingKarigars')
             ->name('jobs.matchingKarigars');
 
         Route::get('employer/jobs/{job}/edit', [JobListingController::class, 'edit'])->name('jobs.edit');
@@ -220,7 +220,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('employer/ai-call-settings', [AiCallSettingsController::class, 'edit'])->name('employer.ai-call-settings');
         Route::patch('employer/ai-call-settings', [AiCallSettingsController::class, 'update'])->name('employer.ai-call-settings.update');
         Route::post('employer/jobs/{job}/ai-shortlist', [AiShortlistController::class, 'store'])
-            ->middleware('throttle:10,60')->name('employer.jobs.ai-shortlist');
+            ->middleware('throttle:10,60,employer.jobs.ai-shortlist')->name('employer.jobs.ai-shortlist');
 
         // Shortlist
         Route::get('employer/shortlisted', [ApplicantController::class, 'shortlisted'])->name('applicants.shortlisted');
