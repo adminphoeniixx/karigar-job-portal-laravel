@@ -43,6 +43,8 @@ class JobDetailResource extends JsonResource
                 $this->city,
                 $this->state,
             ])->filter()->join(', ') ?: null,
+            // km from the karigar, as on the job card (null without a point).
+            'distance_km' => $this->resource->getAttribute('distance_km'),
             'latitude' => $this->latitude !== null ? (float) $this->latitude : null,
             'longitude' => $this->longitude !== null ? (float) $this->longitude : null,
             // Where the work is done (on_site | remote | both) and how the

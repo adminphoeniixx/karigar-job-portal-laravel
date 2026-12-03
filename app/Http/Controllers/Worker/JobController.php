@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Worker;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\JobBrowseController;
 use App\Models\JobListing;
+use App\Support\JobFeed;
 use App\Support\JobSearch;
 use App\Support\WorkerVerification;
 use Illuminate\Http\Request;
@@ -25,10 +26,15 @@ class JobController extends Controller
         // Not available for work: no jobs, just the switch to come back.
         $unavailable = $request->user()->isUnavailableWorker();
 
+        // Nearest first from the karigar's point, as in the app.
+        $origin = $unavailable ? null : JobFeed::for($request->user())->point();
+
         return Inertia::render('worker/Jobs', [
             'jobs' => $unavailable
                 ? new LengthAwarePaginator([], 0, 15)
-                : JobSearch::paginate($filters)->through(fn (JobListing $job) => $job->forPublicPage()),
+                : JobSearch::paginate($filters, origin: $origin)->through(fn (JobListing $job) => $job
+                    ->setAttribute('distance_km', JobSearch::distanceTo($origin, $job))
+                    ->forPublicPage()),
             'filters' => $filters,
             'unavailable' => $unavailable,
         ]);
@@ -45,7 +51,7 @@ class JobController extends Controller
         $application = $job->applications()->where('worker_id', $user->id)->first();
 
         return Inertia::render('worker/JobShow', [
-            'job' => $job->forPublicPage(),
+            'job' => $job->setAttribute('distance_km', JobSearch::distanceTo(JobFeed::for($user)->point(), $job))->forPublicPage(),
             'employerRating' => $job->employer ? [
                 'average' => $job->employer->averageRating(),
                 'count' => $job->employer->reviewsReceived()->count(),

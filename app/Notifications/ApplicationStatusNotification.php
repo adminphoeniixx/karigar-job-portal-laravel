@@ -69,7 +69,9 @@ class ApplicationStatusNotification extends Notification
     {
         return $this->hired()
             ? __('You\'re hired! 🎉')
-            : __('Application :status', ['status' => $this->application->status->label()]);
+            : ($this->application->status === ApplicationStatus::Rejected
+                ? __('Not selected this time')
+                : __('Application :status', ['status' => $this->application->status->workerLabel()]));
     }
 
     /**
@@ -81,8 +83,10 @@ class ApplicationStatusNotification extends Notification
         $job = $this->application->job->title;
 
         if (! $this->hired()) {
-            // Mid-sentence: "was rejected", not "was Rejected".
-            return __('Your application for ":job" was :status.', ['job' => $job, 'status' => mb_strtolower($this->application->status->label())]);
+            // The karigar is never told "rejected", nor why.
+            return $this->application->status === ApplicationStatus::Rejected
+                ? __('Your application for ":job" was not selected this time. Keep applying, new jobs come in every day.', ['job' => $job])
+                : __('Your application for ":job" was :status.', ['job' => $job, 'status' => mb_strtolower($this->application->status->workerLabel())]);
         }
 
         $offer = $this->application->offerForWorker();

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DiscountType;
+use App\Support\Rupees;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -109,7 +110,7 @@ class Coupon extends Model
         }
 
         if ($this->min_amount !== null && $amount < (float) $this->min_amount) {
-            return __('This coupon requires a minimum amount of :amount.', ['amount' => '₹'.number_format((float) $this->min_amount)]);
+            return __('This coupon requires a minimum amount of :amount.', ['amount' => Rupees::format((float) $this->min_amount)]);
         }
 
         return null;

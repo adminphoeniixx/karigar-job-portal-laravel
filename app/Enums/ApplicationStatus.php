@@ -18,4 +18,18 @@ enum ApplicationStatus: string
             self::Withdrawn => 'Withdrawn',
         };
     }
+
+    /**
+     * What the karigar is shown: never "Rejected" (3 Dec 2026 QA). The
+     * employer screens keep label().
+     */
+    public function workerLabel(): string
+    {
+        return match ($this) {
+            self::Pending => 'Applied',
+            self::Accepted => 'Selected',
+            self::Rejected => 'Not selected',
+            self::Withdrawn => 'Withdrawn',
+        };
+    }
 }

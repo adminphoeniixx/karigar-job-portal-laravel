@@ -177,7 +177,7 @@ final class JobDetailLabels
             return null;
         }
 
-        $rupees = fn (mixed $amount) => '₹'.number_format((float) $amount);
+        $rupees = fn (mixed $amount) => Rupees::format((float) $amount);
 
         $line = match (true) {
             $min === null || (float) $min <= 0 => __('Up to :amount a month', ['amount' => $rupees($max)]),

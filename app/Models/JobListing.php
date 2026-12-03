@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\JobStatus;
 use App\Support\JobDetailLabels;
 use App\Support\ReferenceData;
+use App\Support\Rupees;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -635,7 +636,7 @@ class JobListing extends Model
             return __('Not disclosed');
         }
 
-        $money = fn (float $n): string => '₹'.number_format($n);
+        $money = fn (float $n): string => Rupees::format($n);
         // "/ month", not "/ monthly" (wrong English, 3 Dec QA).
         $unit = ['monthly' => 'month', 'daily' => 'day', 'weekly' => 'week', 'hourly' => 'hour'][$this->wage_type] ?? $this->wage_type;
         $suffix = $unit ? ' / '.$unit : '';

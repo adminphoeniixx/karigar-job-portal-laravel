@@ -12,6 +12,7 @@ file, each with that app's own endpoints.
 
 | Date | Employer app | Worker app |
 |---|---|---|
+| [2026-12-03](2026-12-03/) | — | [Worker QA: `status_label` Applied/Selected/Not selected (never Rejected), search nearest first, `distance_km` on the job page, Indian ₹ grouping](2026-12-03/worker-qa-fixes-not-selected-search-distance.md) |
 | [2026-12-03](2026-12-03/) | [Applicants: `rejection` (who + why), reject `reason`/`note`, interview reschedule says old → new time](2026-12-03/employer-reject-reasons-and-reschedule.md) | — |
 | [2026-12-03](2026-12-03/) | [Karigar Database "Matching skills": `match_job` filter + `match_jobs` choices; Manage Job header without the empty craft chip](2026-12-03/employer-database-matching-skills-filter.md) | — |
 | [2026-12-03](2026-12-03/) | [Karigar Database: `applied_similar_count` and applicants of other employers' jobs in the craft filter; areas now include OSM mohallas and villages](2026-12-03/employer-similar-job-applicants-and-more-areas.md) | — |

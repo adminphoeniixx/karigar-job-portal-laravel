@@ -15,6 +15,7 @@ use App\Services\InterviewScheduling;
 use App\Services\Screening\ScreeningService;
 use App\Support\ApplicantSignals;
 use App\Support\ReferenceData;
+use App\Support\Rupees;
 use App\Support\TemplatedMailer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -152,7 +153,7 @@ class ApplicantController extends Controller
             'employer_name' => $job->employer->name,
             'job_title' => $job->title,
             'job_location' => trim(implode(', ', array_filter([$job->city, $job->state]))),
-            'expected_wage' => $application->expected_wage !== null ? '₹'.number_format((float) $application->expected_wage) : '—',
+            'expected_wage' => $application->expected_wage !== null ? Rupees::format((float) $application->expected_wage) : '—',
             'cover_note' => $application->cover_note ?: '—',
             'action_url' => $application->status === ApplicationStatus::Accepted
                 ? url('/worker/applications')
@@ -203,7 +204,7 @@ class ApplicantController extends Controller
             'employer_name' => $job->employer->name,
             'job_title' => $job->title,
             'job_location' => trim(implode(', ', array_filter([$job->city, $job->state]))),
-            'expected_wage' => $application->expected_wage !== null ? '₹'.number_format((float) $application->expected_wage) : '—',
+            'expected_wage' => $application->expected_wage !== null ? Rupees::format((float) $application->expected_wage) : '—',
             'cover_note' => $application->cover_note ?: '—',
             'action_url' => url('/worker/applications'),
         ]);

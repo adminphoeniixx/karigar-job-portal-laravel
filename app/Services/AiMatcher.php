@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\JobApplication;
 use App\Models\JobListing;
 use App\Models\User;
+use App\Support\Rupees;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -143,7 +144,7 @@ class AiMatcher
         // The wage asked on this application beats the profile's general one.
         $expected = $application?->expected_wage ?? $profile?->expected_wage;
         $wage = $expected !== null
-            ? '₹'.number_format((float) $expected).' / '.($profile?->wage_type ?: 'monthly')
+            ? Rupees::format((float) $expected).' / '.($profile?->wage_type ?: 'monthly')
             : '—';
 
         $lines = [
@@ -177,8 +178,8 @@ class AiMatcher
             return 'Not disclosed';
         }
         $range = implode('–', array_filter([
-            $min !== null ? '₹'.number_format((float) $min) : null,
-            $max !== null ? '₹'.number_format((float) $max) : null,
+            $min !== null ? Rupees::format((float) $min) : null,
+            $max !== null ? Rupees::format((float) $max) : null,
         ]));
 
         return $range.($type ? ' / '.$type : '');

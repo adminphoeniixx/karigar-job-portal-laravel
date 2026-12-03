@@ -30,6 +30,8 @@ export default {
         saveChanges: 'Save changes',
         optional: 'optional',
     },
+    // What a karigar reads about their own application: never "Rejected".
+    workerStatus: { pending: 'Applied', accepted: 'Selected', rejected: 'Not selected', withdrawn: 'Withdrawn' },
     status: {
         underReview: 'Under review',
         checking: 'Checking…',
@@ -90,6 +92,7 @@ export default {
         noLongerHiring: 'This job is no longer taking applications.',
         by: 'by',
         locationNA: 'Location N/A',
+        kmAway: '{km} km away',
         negotiable: 'Negotiable',
         filters: {
             search: 'Search',
@@ -480,7 +483,7 @@ export default {
         reachLabel: 'Karigars from',
         reachNearby: 'Within {km} km',
         reachCity: 'Anywhere in {city}',
-        relocation: 'Karigars from other cities who will move here can apply',
+        relocation: 'Karigars from farther away can also apply if they will move here',
         feeFor: 'for {purpose}',
         bonusLine: 'Bonus up to {amount} a month',
     },
@@ -726,7 +729,8 @@ export default {
         replace: 'Replace',
         uploading: 'Uploading…',
         hint: 'PDF only, up to 4 MB. A scanned photo will not work — the text must be selectable.',
-        parsed: '{count} characters read for matching',
+        parsed: 'Employers’ AI can read your resume',
+        unreadable: 'We could not read the text in this PDF. Upload a clearer one.',
         uploadedAgo: 'Uploaded {when}',
         confirmRemove: 'Remove your resume? New applications will be matched on your profile alone.',
         buildWithAi: 'Make my resume with AI',

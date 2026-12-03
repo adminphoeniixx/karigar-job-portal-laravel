@@ -25,18 +25,26 @@ class JobSearch
         $search = JobListing::search(trim((string) ($filters['q'] ?? '')) ?: '*')
             ->query(fn ($query) => $query->with('employer:id,name', 'employer.kyc', 'employer.employerProfile:id,user_id,company_name')->hiring());
 
-        if ($filterBy !== '') {
-            $search->options(['filter_by' => $filterBy]);
+        // The karigar's point: $origin (the feed's point: picked place, phone,
+        // then profile pin), else the request's lat/lng.
+        $origin ??= isset($filters['lat'], $filters['lng']) ? [(float) $filters['lat'], (float) $filters['lng']] : null;
+
+        $options = $filterBy !== '' ? ['filter_by' => $filterBy] : [];
+
+        // Nearest first, like the feed (QA 3 Dec 2026: "welder" listed
+        // Chandigarh 1,165 km above Bhopal 353 km). Every hit still matches
+        // the words; jobs without a pin go last.
+        if ($origin !== null) {
+            $options['sort_by'] = sprintf('location(%F, %F):asc,_text_match:desc', $origin[0], $origin[1]);
+        }
+
+        if ($options !== []) {
+            $search->options($options);
         }
 
         $page = $search->paginate($perPage)->withQueryString();
 
-        // The feed sorts by distance and sends "2.5 km away"; search results
-        // came without it. Give each job its distance from the karigar: from
-        // $origin (the feed's point: picked place, phone, then profile pin),
-        // else from the request's lat/lng.
-        $origin ??= isset($filters['lat'], $filters['lng']) ? [(float) $filters['lat'], (float) $filters['lng']] : null;
-
+        // Each job's distance, for "2.5 km away".
         if ($origin !== null) {
             [$lat, $lng] = $origin;
             $page->getCollection()->each(function (JobListing $job) use ($lat, $lng) {
@@ -47,6 +55,21 @@ class JobSearch
         }
 
         return $page;
+    }
+
+    /**
+     * km from the karigar's point to the job's pin, or null when either is
+     * missing. For the job page, which the card's "79 km away" must match.
+     *
+     * @param  array{0: float, 1: float}|null  $origin
+     */
+    public static function distanceTo(?array $origin, JobListing $job): ?float
+    {
+        if ($origin === null || $job->latitude === null || $job->longitude === null) {
+            return null;
+        }
+
+        return round(self::kmBetween($origin[0], $origin[1], (float) $job->latitude, (float) $job->longitude), 1);
     }
 
     /** Great-circle distance in km. */

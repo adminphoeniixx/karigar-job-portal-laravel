@@ -37,15 +37,17 @@ it('names the city once in the offer address', function () {
         ->toBeNull();
 });
 
-it('writes the status in lower case inside the alert sentence', function () {
+it('never tells the karigar "rejected" in the alert (QA 3 Dec 2026)', function () {
     $application = $this->job->applications()->create([
         'worker_id' => $this->worker->id,
         'status' => ApplicationStatus::Rejected->value,
     ]);
 
-    $message = (new ApplicationStatusNotification($application))->toArray($this->worker)['message'];
+    $data = (new ApplicationStatusNotification($application))->toArray($this->worker);
 
-    expect($message)->toBe('Your application for "Tailor" was rejected.');
+    expect($data['title'])->toBe('Not selected this time')
+        ->and($data['message'])->toBe('Your application for "Tailor" was not selected this time. Keep applying, new jobs come in every day.')
+        ->and(strtolower($data['title'].$data['message']))->not->toContain('reject');
 });
 
 it('tells the worker app when an applied job is closed', function () {

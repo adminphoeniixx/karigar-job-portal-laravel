@@ -8,6 +8,7 @@ use App\Notifications\Channels\TemplatedMailChannel;
 use App\Notifications\Messages\FcmMessage;
 use App\Notifications\Messages\TemplatedMailMessage;
 use App\Services\Billing\PlanReminders;
+use App\Support\Rupees;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
@@ -154,6 +155,6 @@ class PlanReminderNotification extends Notification
 
     private function amount(): string
     {
-        return '₹'.number_format($this->subscription->renewalAmount(), 2);
+        return Rupees::format($this->subscription->renewalAmount(), 2);
     }
 }

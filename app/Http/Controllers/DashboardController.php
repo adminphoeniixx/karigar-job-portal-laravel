@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\ContactUnlocks;
 use App\Support\JobFeed;
 use App\Support\LocalTime;
+use App\Support\Rupees;
 use App\Support\Verification;
 use Carbon\CarbonInterface;
 use Closure;
@@ -118,7 +119,8 @@ class DashboardController extends Controller
             ->pluck('total', 'status');
 
         $segments = array_map(fn (ApplicationStatus $status) => [
-            'label' => $status->label(),
+            // A karigar's own donut never says "Rejected".
+            'label' => $user->role === UserRole::Worker ? $status->workerLabel() : $status->label(),
             'value' => (int) ($counts[$status->value] ?? 0),
         ], ApplicationStatus::cases());
 
@@ -213,7 +215,7 @@ class DashboardController extends Controller
                 'rows' => ($feed ? $feed->limit(8)->get() : collect())->map(fn ($j) => [
                     $j->title,
                     collect([$j->city, $j->state])->filter()->join(', ') ?: '—',
-                    $j->wage_min ? '₹'.number_format((float) $j->wage_min).'/month' : '—',
+                    $j->wage_min ? Rupees::format((float) $j->wage_min).'/month' : '—',
                     $j->category ?? '—',
                 ]),
             ],

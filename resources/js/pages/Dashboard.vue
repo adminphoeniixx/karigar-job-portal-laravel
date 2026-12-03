@@ -84,6 +84,10 @@ const backendKeys: Record<string, string> = {
     'Rejected': 'status.rejected',
     'Accepted': 'status.accepted',
     'Withdrawn': 'status.withdrawn',
+    // A karigar's own donut (ApplicationStatus::workerLabel()).
+    'Applied': 'workerStatus.pending',
+    'Selected': 'workerStatus.accepted',
+    'Not selected': 'workerStatus.rejected',
     'Title': 'myJobs.titleCol',
     'Location': 'common.location',
     'Wage': 'jobs.wage',

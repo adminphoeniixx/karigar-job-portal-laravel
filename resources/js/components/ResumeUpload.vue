@@ -56,7 +56,7 @@ const remove = () => {
                 <p class="text-xs text-muted-foreground">
                     <span v-if="resume.uploaded_ago">{{ $t('resume.uploadedAgo', { when: resume.uploaded_ago }) }}</span>
                     <span v-if="!compact">
-                        <span v-if="resume.uploaded_ago"> · </span>{{ $t('resume.parsed', { count: resume.characters }) }}
+                        <span v-if="resume.uploaded_ago"> · </span>{{ resume.characters > 0 ? $t('resume.parsed') : $t('resume.unreadable') }}
                     </span>
                 </p>
             </div>

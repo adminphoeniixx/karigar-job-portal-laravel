@@ -4,6 +4,7 @@ namespace App\Services\Billing;
 
 use App\Models\Invoice;
 use App\Models\User;
+use App\Support\Rupees;
 use App\Support\TemplatedMailer;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Throwable;
@@ -151,7 +152,7 @@ class InvoiceDocument
             $attachments = [];
         }
 
-        $inr = fn ($v) => '₹'.number_format((float) $v, 2);
+        $inr = fn ($v) => Rupees::format((float) $v, 2);
 
         $fields = [
             'employer_name' => $data['buyer']['name'],
@@ -191,7 +192,7 @@ class InvoiceDocument
     private function gstLine(): string
     {
         $s = $this->invoice;
-        $inr = fn ($v) => '₹'.number_format((float) $v, 2);
+        $inr = fn ($v) => Rupees::format((float) $v, 2);
         $rate = (float) $s->gst_percent;
         $half = rtrim(rtrim(number_format($rate / 2, 2), '0'), '.');
         $full = rtrim(rtrim(number_format($rate, 2), '0'), '.');

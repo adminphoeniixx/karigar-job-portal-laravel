@@ -105,6 +105,15 @@ class JobController extends Controller
         $job->load('employer:id,name', 'employer.kyc', 'employer.employerProfile:id,user_id,company_name');
         $application = $job->applications()->where('worker_id', $user->id)->first();
 
+        // The same distance the card showed: from the phone's lat/lng when
+        // sent, else the feed's point (picked place, then profile pin).
+        $point = $request->validate(['lat' => ['nullable', 'numeric', 'between:-90,90'], 'lng' => ['nullable', 'numeric', 'between:-180,180']]);
+        $job->setAttribute('distance_km', JobSearch::distanceTo(JobFeed::for(
+            $user,
+            isset($point['lat'], $point['lng']) ? (float) $point['lat'] : null,
+            isset($point['lat'], $point['lng']) ? (float) $point['lng'] : null,
+        )->point(), $job));
+
         return (new JobDetailResource($job))->additional([
             'meta' => [
                 'employer_rating' => $job->employer ? [
@@ -113,7 +122,7 @@ class JobController extends Controller
                 ] : null,
                 'application' => $application ? [
                     'status' => $application->status->value,
-                    'status_label' => $application->status->label(),
+                    'status_label' => $application->status->workerLabel(),
                     'created_ago' => $application->created_at?->diffForHumans(),
                 ] : null,
                 'is_saved' => $user->savedJobs()->where('job_listing_id', $job->id)->exists(),

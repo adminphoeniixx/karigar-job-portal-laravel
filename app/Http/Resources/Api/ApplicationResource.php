@@ -27,7 +27,7 @@ class ApplicationResource extends JsonResource
         return [
             'id' => $this->id,
             'status' => $this->status->value,
-            'status_label' => $this->status->label(),
+            'status_label' => $this->status->workerLabel(),
             'cover_note' => $this->cover_note,
             'expected_wage' => $this->expected_wage,
             'shortlisted_at' => $this->shortlisted_at?->toIso8601String(),

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\Rupees;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Throwable;
@@ -479,7 +480,7 @@ class ResumeWriter
             'accent' => $input['accent'],
             'show_photo' => $input['show_photo'],
             'expected_wage' => $input['expected_wage']
-                ? '₹'.number_format($input['expected_wage']).($input['language'] === 'hi' ? ' / महीना' : ' / month')
+                ? Rupees::format($input['expected_wage']).($input['language'] === 'hi' ? ' / महीना' : ' / month')
                 : null,
         ];
     }

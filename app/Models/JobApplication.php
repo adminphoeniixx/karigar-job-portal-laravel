@@ -6,6 +6,7 @@ use App\Enums\ApplicationStatus;
 use App\Enums\ScreeningCallStatus;
 use App\Http\Controllers\Api\Worker\ReviewController;
 use App\Support\ReferenceData;
+use App\Support\Rupees;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -240,7 +241,7 @@ class JobApplication extends Model
         return [
             'wage' => $this->offered_wage,
             // Wages are monthly everywhere in the app.
-            'wage_label' => $this->offered_wage !== null ? '₹'.number_format((float) $this->offered_wage).' / '.__('month') : null,
+            'wage_label' => $this->offered_wage !== null ? Rupees::format((float) $this->offered_wage).' / '.__('month') : null,
             'start_date' => $this->start_date?->toDateString(),
             'start_date_label' => $this->start_date?->format('d M Y'),
             'message' => $this->offer_message,
