@@ -132,7 +132,7 @@ interface Job {
     interview_start?: string | null;
     interview_end?: string | null;
     interview_address?: string | null;
-    hiring_urgency?: 'immediate' | 'can_wait' | null;
+    hiring_urgency?: 'asap' | 'soon' | 'immediate' | 'can_wait' | null;
     other_requirements?: string | null;
 }
 
@@ -603,7 +603,8 @@ const shiftOptions = computed(() => [
     { value: 'flexible', label: t('jobForm.shiftFlexible') },
 ]);
 const urgencyOptions = computed(() => [
-    { value: 'immediate', label: t('jobForm.urgencyImmediate'), desc: t('jobForm.urgencyImmediateDesc') },
+    { value: 'asap', label: t('jobForm.urgencyAsap'), desc: t('jobForm.urgencyAsapDesc') },
+    { value: 'soon', label: t('jobForm.urgencySoon'), desc: t('jobForm.urgencySoonDesc') },
     { value: 'can_wait', label: t('jobForm.urgencyCanWait'), desc: t('jobForm.urgencyCanWaitDesc') },
 ]);
 const yesNo = computed(() => [
@@ -2024,7 +2025,6 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                         <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
                             <div class="flex items-start justify-between gap-3">
                                 <h2 class="text-2xl font-bold tracking-tight">{{ form.title || $t('jobForm.titleLabel') }}</h2>
-                                <span v-if="form.hiring_urgency === 'immediate'" class="shrink-0 rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white">{{ $t('jobDetail.urgency.immediate') }}</span>
                             </div>
                             <p class="mt-1 text-sm text-muted-foreground">
                                 {{ [companyName, [form.city, form.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ') }}

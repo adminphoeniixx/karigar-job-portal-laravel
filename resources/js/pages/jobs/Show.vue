@@ -155,7 +155,6 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
                 <div class="flex flex-wrap items-start justify-between gap-4">
                     <div class="flex flex-wrap items-center gap-3">
                         <div class="label-rule text-primary">{{ job.category || $t('jobs.browseTitle') }}</div>
-                        <span v-if="job.hiring_urgency === 'immediate'" class="rounded-sm bg-rose-600 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white">{{ $t('jobDetail.urgency.immediate') }}</span>
                     </div>
                     <button
                         v-if="isAuthed"

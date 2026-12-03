@@ -166,7 +166,6 @@ const fmtDate = (iso: string | null): string =>
             <div class="lg:col-span-2">
                 <div class="rounded-2xl border bg-card p-6 shadow-sm">
                     <div class="flex flex-wrap items-center gap-2">
-                        <span v-if="job.hiring_urgency === 'immediate'" class="rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white">{{ $t('jobDetail.urgency.immediate') }}</span>
                         <span v-if="job.category" class="rounded-full bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-600 dark:text-orange-300">{{ job.category }}</span>
                         <span class="inline-flex items-center gap-1 text-sm text-muted-foreground"><MapPin class="size-4" /> {{ [job.city, job.state].filter(Boolean).join(', ') || 'Location N/A' }}</span>
                         <span class="inline-flex items-center gap-1 text-sm text-muted-foreground"><Clock class="size-4" /> {{ $t('jobs.posted') }} {{ fmtDate(job.created_at) }}</span>

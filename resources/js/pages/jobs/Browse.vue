@@ -155,7 +155,7 @@ const selectClass = inputClass;
                         <p class="mt-1.5 text-[13px] text-muted-foreground">{{ t('jobs.by') }} {{ job.employer.name }}</p>
                     </div>
                     <div class="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                        <MapPin class="size-3.5" /> {{ [job.city, job.state].filter(Boolean).join(', ') || t('jobs.locationNA') }}<template v-if="job.work_mode === 'remote' || job.work_mode === 'both'"> · <span class="font-semibold text-violet-700 dark:text-violet-300">{{ t(job.work_mode === 'remote' ? 'jobs.workRemote' : 'jobs.workBoth') }}</span></template><template v-if="job.hiring_urgency === 'immediate'"> · <span class="font-bold text-rose-600 dark:text-rose-400">{{ t('jobDetail.urgency.immediate') }}</span></template>
+                        <MapPin class="size-3.5" /> {{ [job.city, job.state].filter(Boolean).join(', ') || t('jobs.locationNA') }}<template v-if="job.work_mode === 'remote' || job.work_mode === 'both'"> · <span class="font-semibold text-violet-700 dark:text-violet-300">{{ t(job.work_mode === 'remote' ? 'jobs.workRemote' : 'jobs.workBoth') }}</span></template>
                     </div>
                     <div class="text-sm font-semibold">{{ wage(job) }}</div>
                     <div class="flex items-center justify-end gap-4">
