@@ -2,11 +2,13 @@
 
 use App\Enums\KycStatus;
 use App\Enums\UserRole;
+use App\Models\Category;
 use App\Models\KycDocument;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 // Employer sign-up, 2026-11-20: someone hiring for their own home picks a
 // type of work and how often they hire (step 2), step 4 offers the skills of
@@ -38,28 +40,31 @@ function suIndividualKyc(array $overrides = []): array
     ];
 }
 
-it('gives the apps the types of work, how often, and the skills of each industry', function () {
+it('gives the apps the types of work, how often, and the platform crafts for step 4', function () {
+    foreach (['Tailoring', 'Kadhai / Embroidery', 'Weaving', 'Electrician', 'Handmade Jewellery'] as $i => $name) {
+        Category::create(['name' => $name, 'slug' => Str::slug($name), 'is_active' => true, 'sort_order' => $i]);
+    }
+    Category::flushCache();
+
     $reference = $this->getJson('/api/v1/reference')->assertOk();
 
-    $reference->assertJsonPath('individual_work_types.0', ['name' => 'Home Repair & Maintenance', 'skills' => ['Plumber', 'Electrician', 'Carpenter', 'Painter']])
-        ->assertJsonPath('individual_work_types.2.skills', ['Driver', 'Gardener', 'Cook', 'Cleaner'])
+    // Groups of the real crafts, not Plumber / Driver / Cook (3 Dec QA).
+    $reference->assertJsonPath('individual_work_types.0', ['name' => 'Clothes & stitching', 'skills' => ['Tailoring', 'Kadhai / Embroidery']])
+        ->assertJsonPath('individual_work_types.3.skills', ['Electrician'])
         ->assertJsonPath('individual_work_types.4', ['name' => 'Other', 'skills' => []])
         ->assertJsonPath('hiring_frequencies', [
             ['key' => 'one_time', 'label' => 'One-time work'],
             ['key' => 'occasional', 'label' => 'Occasional'],
             ['key' => 'regular', 'label' => 'Regular / Monthly'],
         ])
-        ->assertJsonPath('hiring_skills.Event & Personal Work', ['Tailor', 'Decorator', 'Helper'])
-        ->assertJsonPath('hiring_skills.Hospitality', ['Cook', 'Kitchen helper', 'Waiter', 'Housekeeping', 'Cleaner']);
+        ->assertJsonPath('hiring_skills.Jewellery, bags & accessories', ['Handmade Jewellery']);
 
-    // "Other" offers every skill, each once.
-    $other = $reference->json('hiring_skills.Other');
-    expect($other)->toContain('Plumber', 'Waiter', 'Machine operator', 'Decorator')
-        ->and($other)->toHaveCount(count(array_unique($other)));
-
-    // Every business industry has its own list.
+    // "Other", the old types and every business industry offer every craft.
+    $all = ['Tailoring', 'Kadhai / Embroidery', 'Weaving', 'Electrician', 'Handmade Jewellery'];
+    expect($reference->json('hiring_skills.Other'))->toBe($all)
+        ->and($reference->json('hiring_skills')['Event & Personal Work'])->toBe($all);
     foreach ($reference->json('industries') as $industry) {
-        expect($reference->json('hiring_skills')[$industry] ?? null)->not->toBeEmpty();
+        expect($reference->json('hiring_skills')[$industry])->toBe($all);
     }
 });
 

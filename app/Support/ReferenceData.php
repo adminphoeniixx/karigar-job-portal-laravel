@@ -124,36 +124,40 @@ class ReferenceData
      * "Type of work" for someone hiring for their own home (sign-up step 2
      * when hiring as an individual), in place of the business industries.
      * Saved in `industry`, like an industry; "Other" may come with the
-     * person's own words in `industry_other`.
+     * person's own words in `industry_other`. Each is a group of the
+     * platform's crafts ({@see CRAFT_GROUPS}); it offered Plumber, Driver and
+     * Cook before (3 Dec QA), none of them a craft here.
      *
      * @var list<string>
      */
     public const INDIVIDUAL_WORK_TYPES = [
-        'Home Repair & Maintenance', 'Construction & Renovation', 'Household & Domestic Help', 'Event & Personal Work', 'Other',
+        'Clothes & stitching', 'Home decor & handicrafts', 'Jewellery, bags & accessories', 'Electrical & appliance repair', 'Other',
     ];
 
     /**
-     * The skills (trades) offered on sign-up step 4, by the industry or
-     * type of work picked on step 2. "Other", or anything not listed, gets
-     * every skill. The employer may add their own as well ("+ Other").
-     * Saved in `hiring_categories`.
+     * The crafts (category names) of each individual type of work. Only the
+     * active ones are offered.
      *
      * @var array<string, list<string>>
      */
-    public const HIRING_SKILLS = [
-        // An individual's type of work.
-        'Home Repair & Maintenance' => ['Plumber', 'Electrician', 'Carpenter', 'Painter'],
-        'Construction & Renovation' => ['Mason', 'Tile setter', 'Welder'],
-        'Household & Domestic Help' => ['Driver', 'Gardener', 'Cook', 'Cleaner'],
-        'Event & Personal Work' => ['Tailor', 'Decorator', 'Helper'],
-        // A business's or contractor's industry.
-        'Construction & Real Estate' => ['Mason', 'Tile setter', 'Welder', 'Plumber', 'Electrician', 'Carpenter', 'Painter', 'Helper'],
-        'Interiors & Furnishing' => ['Carpenter', 'Painter', 'POP / False ceiling', 'Tile setter', 'Electrician', 'Upholstery', 'Tailor'],
-        'Facility & Maintenance' => ['Electrician', 'Plumber', 'AC technician', 'Cleaner', 'Gardener', 'Housekeeping'],
-        'Manufacturing' => ['Machine operator', 'Welder', 'Fitter', 'Tailor', 'Packer', 'Helper'],
-        'Home Services' => ['Plumber', 'Electrician', 'Carpenter', 'Painter', 'Cook', 'Cleaner', 'Driver'],
-        'Hospitality' => ['Cook', 'Kitchen helper', 'Waiter', 'Housekeeping', 'Cleaner'],
-        'Logistics & Transport' => ['Driver', 'Loader', 'Packer', 'Delivery', 'Helper'],
+    public const CRAFT_GROUPS = [
+        'Clothes & stitching' => ['Tailoring', 'Kadhai / Embroidery', 'Bunai / Knitting', 'Crochet'],
+        'Home decor & handicrafts' => [
+            'Weaving', 'Painting & Coloring', 'Pottery / Handmade Pots', 'Wood Carving', 'Basket / Cane Work',
+            'Decorative Handicrafts', 'Clay Work', 'Traditional / Artisan Crafts',
+        ],
+        'Jewellery, bags & accessories' => ['Handmade Jewellery', 'Handmade Bags / Accessories'],
+        'Electrical & appliance repair' => ['Electrician', 'AC & Appliance Repair'],
+    ];
+
+    /**
+     * Types of work saved before 3 Dec 2026, so an account that has one
+     * still gets crafts on step 4.
+     *
+     * @var list<string>
+     */
+    public const OLD_WORK_TYPES = [
+        'Home Repair & Maintenance', 'Construction & Renovation', 'Household & Domestic Help', 'Event & Personal Work',
     ];
 
     /**
@@ -168,34 +172,28 @@ class ReferenceData
     ];
 
     /**
-     * Every skill of {@see HIRING_SKILLS} once, in the order first listed:
-     * what "Other" offers.
+     * What sign-up step 4 offers for each industry or type of work: the
+     * platform's active crafts. A type of work offers its own group; a
+     * business industry, "Other" and the old types offer every craft.
      *
-     * @return list<string>
-     */
-    public static function allHiringSkills(): array
-    {
-        return array_values(array_unique(array_merge(...array_values(self::HIRING_SKILLS))));
-    }
-
-    /**
-     * The skills sign-up step 4 offers for an industry or type of work.
-     *
-     * @return list<string>
-     */
-    public static function hiringSkillsFor(?string $industry): array
-    {
-        return self::HIRING_SKILLS[(string) $industry] ?? self::allHiringSkills();
-    }
-
-    /**
-     * {@see HIRING_SKILLS} with "Other" filled in, for the apps.
-     *
+     * @param  list<string>  $crafts  the active category names
      * @return array<string, list<string>>
      */
-    public static function hiringSkills(): array
+    public static function hiringSkills(array $crafts): array
     {
-        return self::HIRING_SKILLS + ['Other' => self::allHiringSkills()];
+        $crafts = array_values($crafts);
+        $skills = [];
+
+        foreach (self::CRAFT_GROUPS as $type => $group) {
+            $own = array_values(array_filter($crafts, fn (string $c) => in_array($c, $group, true)));
+            $skills[$type] = $own === [] ? $crafts : $own;
+        }
+
+        foreach ([...self::INDUSTRIES, ...self::OLD_WORK_TYPES, 'Other'] as $key) {
+            $skills[$key] ??= $crafts;
+        }
+
+        return $skills;
     }
 
     /**

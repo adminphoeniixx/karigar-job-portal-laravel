@@ -381,6 +381,11 @@ class JobController extends Controller
             'state' => ['nullable', 'string', 'max:80'],
             // en | hi (Devanagari)
             'language' => ['nullable', 'string', 'in:'.implode(',', JobDescriptionWriter::LANGUAGES)],
+            // The rest of the form so far, as "Shift: 9 AM – 6 PM" lines, so
+            // the draft doesn't say "timings can be discussed" about timings
+            // already given.
+            'details' => ['nullable', 'array', 'max:20'],
+            'details.*' => ['string', 'max:200'],
         ]);
 
         return response()->json([
@@ -391,6 +396,7 @@ class JobController extends Controller
                 $data['city'] ?? null,
                 $data['state'] ?? null,
                 $data['language'] ?? 'en',
+                array_values($data['details'] ?? []),
             ),
         ]);
     }

@@ -31,7 +31,7 @@ class EmployerJobResource extends JsonResource
             'wage_min' => $this->wage_min,
             'wage_max' => $this->wage_max,
             'wage_type' => $this->wage_type,
-            // Same wording as the worker app and the web: "₹23,400 – ₹28,600 / monthly".
+            // Same wording as the worker app and the web: "₹23,400 – ₹28,600 / month".
             'wage_label' => $this->resource->wageLabel(),
             // The street address the map pin is placed from.
             'address' => $this->address,

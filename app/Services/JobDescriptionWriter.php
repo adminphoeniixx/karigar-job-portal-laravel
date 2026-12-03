@@ -29,10 +29,13 @@ class JobDescriptionWriter
 
     /**
      * @param  list<string>  $skills
+     * @param  list<string>  $details  what else the form has, as "Shift: 9 AM – 6 PM" lines
      * @return list<string>
      */
-    public function suggest(string $title, ?string $category = null, array $skills = [], ?string $city = null, ?string $state = null, string $language = 'en'): array
+    public function suggest(string $title, ?string $category = null, array $skills = [], ?string $city = null, ?string $state = null, string $language = 'en', array $details = []): array
     {
+        $details = array_values(array_filter(array_map(fn ($d) => trim((string) $d), $details)));
+
         $title = trim($title);
         $language = in_array($language, self::LANGUAGES, true) ? $language : 'en';
 
@@ -44,14 +47,14 @@ class JobDescriptionWriter
             return [$this->template($title, $category, $skills, $city, $state, $language)];
         }
 
-        $key = 'job-description:'.md5(mb_strtolower(implode('|', [$title, $category, implode(',', $skills), $city, $state, $language])));
+        $key = 'job-description:'.md5(mb_strtolower(implode('|', [$title, $category, implode(',', $skills), $city, $state, $language, implode(';', $details)])));
 
         /** @var list<string> $cached */
-        $cached = Cache::remember($key, self::CACHE_TTL, function () use ($title, $category, $skills, $city, $state, $language): array {
+        $cached = Cache::remember($key, self::CACHE_TTL, function () use ($title, $category, $skills, $city, $state, $language, $details): array {
             try {
                 $raw = $this->ai->chat(
                     $this->systemPrompt($language),
-                    $this->userPrompt($title, $category, $skills, $city, $state),
+                    $this->userPrompt($title, $category, $skills, $city, $state, $details),
                     maxTokens: 700,
                     temperature: 0.7,
                     json: true,
@@ -91,8 +94,11 @@ class JobDescriptionWriter
         Rules:
         - 50 to 90 words each, in {$writing}.
         - Cover the actual work, who should apply (experience/tools), and timing.
-        - Invent nothing specific that was not given: no wages, no company name,
-          no phone number, no address beyond the city given.
+        - Use every detail given (pay, bonus, shift timings, working days,
+          experience, openings, perks, any fee or deposit) exactly as given.
+          Never write that a given detail "can be discussed later".
+        - Invent nothing specific that was not given: no wages that were not
+          given, no company name, no phone number, no address beyond the city.
         - Plain text only. No markdown, no bullet characters, no headings.
         - Vary the two: one straightforward, one warmer and more inviting.
         Reply with ONLY a JSON object in exactly this shape:
@@ -102,8 +108,9 @@ class JobDescriptionWriter
 
     /**
      * @param  list<string>  $skills
+     * @param  list<string>  $details
      */
-    private function userPrompt(string $title, ?string $category, array $skills, ?string $city, ?string $state): string
+    private function userPrompt(string $title, ?string $category, array $skills, ?string $city, ?string $state, array $details = []): string
     {
         $lines = ["Job title: {$title}"];
 
@@ -117,6 +124,10 @@ class JobDescriptionWriter
         $location = trim(implode(', ', array_filter([$city, $state])));
         if ($location !== '') {
             $lines[] = "Location: {$location}";
+        }
+
+        foreach ($details as $detail) {
+            $lines[] = $detail;
         }
 
         return implode("\n", $lines)."\n\nReturn the JSON now.";

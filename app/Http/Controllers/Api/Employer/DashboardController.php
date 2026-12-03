@@ -94,6 +94,11 @@ class DashboardController extends Controller
                         ->whereColumn('conversations.worker_id', 'chat_messages.sender_id'))
                     ->count(),
                 'verified' => $account->isKycVerified(),
+                // not_started | pending | verified | rejected: Home said
+                // "Complete KYC" right after the proofs were sent.
+                'kyc_status' => $account->kyc?->status?->value ?? 'not_started',
+                // Home says "Welcome", not "Welcome back", on the first day.
+                'first_day' => $account->created_at?->gt(now()->subDay()) ?? false,
                 'profile_completion' => (new EmployerProfileResource($profile))->toArray($request)['completion'],
             ],
             // Admin-controlled feature flags; the app hides its KYC screens when

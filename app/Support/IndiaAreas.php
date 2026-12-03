@@ -6,7 +6,9 @@ namespace App\Support;
  * The areas (localities) of each city, for "State → City → Area": the post
  * offices of India Post's All India Pincode Directory (data.gov.in),
  * one gzipped file per state in resources/data/areas, built by
- * `areas:build`.
+ * `areas:build`, plus OpenStreetMap's localities and villages (mohallas and
+ * gaon without a post office of their own) in resources/data/localities,
+ * built by `areas:localities`.
  *
  * A city's areas are the post offices around its centre — further out the
  * bigger the city — and, where too few are mapped, the rest of the district
@@ -63,9 +65,9 @@ final class IndiaAreas
         // Many towns' post offices carry no (or a wrong) map point: the
         // offices named after the town, and every office sharing their PIN
         // codes, are its areas ("Bhusawal", "Bhusawal Kutchery", 425201 …).
-        if (count($found) < self::ENOUGH) {
-            $found = [...$found, ...self::byTownName($rows, $city)];
-        }
+        // Always, not only when few were found: the villages around a town
+        // fill its radius, yet its own office must still be listed.
+        $found = [...$found, ...self::byTownName($rows, $city)];
 
         // A city named like its district (Kanpur Dehat, Jaipur) is picked for
         // the whole district: every office in it is listed, not only those
@@ -199,6 +201,15 @@ final class IndiaAreas
         return resource_path('data/areas/'.str_replace(' ', '-', mb_strtolower($state)).'.json.gz');
     }
 
+    /**
+     * Where one state's OpenStreetMap localities and villages are kept, built
+     * by `areas:localities`; same row shape as the post offices.
+     */
+    public static function localitiesPath(string $state): string
+    {
+        return resource_path('data/localities/'.str_replace(' ', '-', mb_strtolower($state)).'.json.gz');
+    }
+
     private static function stateName(?string $state): ?string
     {
         $wanted = mb_strtolower(trim((string) $state));
@@ -233,8 +244,19 @@ final class IndiaAreas
      */
     private static function rows(string $state): array
     {
-        return self::$states[$state] ??= is_file(self::path($state))
-            ? json_decode((string) gzdecode((string) file_get_contents(self::path($state))), true)
+        return self::$states[$state] ??= [
+            ...self::read(self::path($state)),
+            ...self::read(self::localitiesPath($state)),
+        ];
+    }
+
+    /**
+     * @return list<array{0: string, 1: string, 2: string, 3: float|null, 4: float|null}>
+     */
+    private static function read(string $path): array
+    {
+        return is_file($path)
+            ? (json_decode((string) gzdecode((string) file_get_contents($path)), true) ?: [])
             : [];
     }
 

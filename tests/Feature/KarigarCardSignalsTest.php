@@ -9,6 +9,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Models\WorkerContactUnlock;
 use App\Models\WorkerRejection;
+use App\Services\SimilarJobApplicants;
 use App\Services\WorkerRejections;
 use App\Support\KarigarLocation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -253,4 +254,33 @@ it('gives the area of a place picked from the search', function () {
     $this->actingAs($this->worker, 'sanctum')->getJson('/api/v1/places?q=Sanganer')
         ->assertJsonPath('places.0.area', 'Sanganer')
         ->assertJsonPath('places.0.city', 'Jaipur');
+});
+
+// ───────────────────────── Applied to similar jobs ─────────────────────────
+
+it('counts a karigar who applied to another employer’s job of the craft, and lists them under it', function () {
+    $other = User::factory()->create(['role' => UserRole::Employer->value]);
+    $tailor = fn (User $by, string $title) => $by->jobListings()->create([
+        'title' => $title, 'description' => 'Stitching', 'category' => 'Tailoring', 'skills' => ['Tailoring'],
+        'status' => JobStatus::Active->value, 'vacancies' => 1, 'city' => 'Jaipur', 'state' => 'Rajasthan',
+    ]);
+
+    // Ramesh lists only Weaving, but applied to two tailoring jobs elsewhere
+    // and one of this employer's own (which doesn't count as "similar").
+    foreach ([$tailor($other, 'Tailor'), $tailor($other, 'Blouse tailor'), $tailor($this->employer, 'Own tailor')] as $job) {
+        $job->applications()->create(['worker_id' => $this->worker->id, 'status' => ApplicationStatus::Pending->value]);
+    }
+
+    $similar = SimilarJobApplicants::for($this->employer);
+
+    expect($similar->userIds('tailoring'))->toBe([$this->worker->id])
+        ->and($similar->userIds('Weaving'))->toBe([])
+        ->and($similar->counts([$this->worker->id], 'Tailoring'))->toBe([$this->worker->id => 2])
+        // No craft picked: the crafts this employer hires for (its jobs).
+        ->and($similar->counts([$this->worker->id]))->toBe([$this->worker->id => 2]);
+
+    $this->actingAs($this->employer, 'sanctum')
+        ->getJson('/api/v1/employer/workers?q=Ramesh&skill=Tailoring')
+        ->assertOk()
+        ->assertJsonPath('workers.data.0.applied_similar_count', 2);
 });

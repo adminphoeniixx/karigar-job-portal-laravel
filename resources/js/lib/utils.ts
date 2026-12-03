@@ -23,13 +23,16 @@ export function plainNumber(v: Amount): string {
     return v === null || v === undefined || v === '' ? '' : String(Number(v));
 }
 
-/** "₹12,000–20,000 / monthly", or null when no wage was given. */
+const wageUnits: Record<string, string> = { monthly: 'month', daily: 'day', weekly: 'week', hourly: 'hour' };
+
+/** "₹12,000–20,000 / month", or null when no wage was given. */
 export function wageText(min: Amount, max: Amount, type?: string | null): string | null {
     if (!min && !max) {
         return null;
     }
 
     const range = [min, max].filter(Boolean).map(rupees).join('–');
+    const unit = type ? (wageUnits[type] ?? type) : '';
 
-    return `₹${range}${type ? ' / ' + type : ''}`;
+    return `₹${range}${unit ? ' / ' + unit : ''}`;
 }

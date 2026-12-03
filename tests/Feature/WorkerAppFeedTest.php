@@ -229,5 +229,5 @@ it('turns stored daily and hourly wages into monthly ones, once', function () {
         ->and((float) $monthly->fresh()->wage_min)->toBe(18000.0)
         ->and((float) $application->fresh()->expected_wage)->toBe(23400.0)
         ->and((float) $this->worker->workerProfile->fresh()->expected_wage)->toBe(18200.0)
-        ->and($daily->fresh()->wageLabel())->toBe('₹20,800 – ₹26,000 / monthly');
+        ->and($daily->fresh()->wageLabel())->toBe('₹20,800 – ₹26,000 / month');
 });

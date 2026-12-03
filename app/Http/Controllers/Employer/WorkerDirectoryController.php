@@ -7,6 +7,7 @@ use App\Http\Controllers\ReviewController;
 use App\Models\WorkerProfile;
 use App\Services\ContactList;
 use App\Services\ContactUnlocks;
+use App\Services\SimilarJobApplicants;
 use App\Services\WorkerRejections;
 use App\Support\KarigarLocation;
 use Illuminate\Http\RedirectResponse;
@@ -35,7 +36,7 @@ class WorkerDirectoryController extends Controller
         // plan's reach, and wait under the "Rejected" tab.
         $rejections = WorkerRejections::for($request->user());
         $onlyRejected = (bool) ($filters['rejected'] ?? false);
-        $filterBy = collect([$this->buildFilterBy($filters), $rejections->searchFilter($onlyRejected)])->filter()->join(' && ');
+        $filterBy = collect([$this->buildFilterBy($filters, SimilarJobApplicants::for($request->user())), $rejections->searchFilter($onlyRejected)])->filter()->join(' && ');
 
         $search = WorkerProfile::search(trim($filters['q'] ?? '') ?: '*')
             ->query(fn ($query) => $query->with('user:id,name,email,phone'));
@@ -58,7 +59,7 @@ class WorkerDirectoryController extends Controller
             ? new LengthAwarePaginator([], 0, $perPage, $page, ['path' => $request->url()])
             : $search->paginate($perPage)->withQueryString();
 
-        $point = KarigarLocation::employerOrigin($request->user());
+        $point = KarigarLocation::directoryOrigin($request->user())['point'];
         $othersUnlocked = $wallet->othersUnlockCounts($workers->getCollection()->pluck('user_id')->all());
 
         $index = 0;
@@ -114,7 +115,7 @@ class WorkerDirectoryController extends Controller
 
         $wallet = ContactUnlocks::for($request->user());
         $unlocked = $worker->user !== null && $wallet->contactVisible($worker->user_id);
-        $point = KarigarLocation::employerOrigin($request->user());
+        $point = KarigarLocation::directoryOrigin($request->user())['point'];
 
         return Inertia::render('workers/Show', [
             'worker' => [
@@ -218,7 +219,7 @@ class WorkerDirectoryController extends Controller
     /**
      * @param  array<string, mixed>  $filters
      */
-    private function buildFilterBy(array $filters): string
+    private function buildFilterBy(array $filters, ?SimilarJobApplicants $similar = null): string
     {
         $parts = [];
 
@@ -228,8 +229,14 @@ class WorkerDirectoryController extends Controller
             }
         }
 
+        // Karigars who applied to another employer's job of this craft
+        // count as looking for it too ({@see SimilarJobApplicants}).
         if (! empty($filters['skill'])) {
-            $parts[] = 'skills:=`'.str_replace('`', '', $filters['skill']).'`';
+            $skill = 'skills:=`'.str_replace('`', '', $filters['skill']).'`';
+            $applied = $similar?->userIds($filters['skill']) ?? [];
+            $parts[] = $applied === []
+                ? $skill
+                : '('.$skill.' || user_id:=['.implode(',', array_map(fn (int $id) => '`'.$id.'`', $applied)).'])';
         }
 
         return implode(' && ', $parts);

@@ -7,6 +7,7 @@ use App\Http\Resources\Api\ReviewResource;
 use App\Models\WorkerProfile;
 use App\Services\ContactList;
 use App\Services\ContactUnlocks;
+use App\Services\SimilarJobApplicants;
 use App\Services\WorkerRejections;
 use App\Support\KarigarLocation;
 use App\Support\ReferenceData;
@@ -47,16 +48,21 @@ class WorkerDirectoryController extends Controller
             'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
             'radius_km' => ['nullable', 'numeric', 'min:1', 'max:500'],
+            // Measure distances from this job's site (default: the newest
+            // live job with a pin).
+            'job_id' => ['nullable', 'integer'],
             // The "Rejected" tab: only the karigars this employer turned down.
             'rejected' => ['nullable', 'boolean'],
         ]);
 
         // "Nearest" and the radius filter measure from the employer's own
         // location when the app sent no point.
-        $point = KarigarLocation::employerOrigin(
+        $origin = KarigarLocation::directoryOrigin(
             $request->user(),
             isset($filters['latitude'], $filters['longitude']) ? [(float) $filters['latitude'], (float) $filters['longitude']] : null,
+            isset($filters['job_id']) ? (int) $filters['job_id'] : null,
         );
+        $point = $origin['point'];
         $search = $point === null ? $filters : ['latitude' => $point[0], 'longitude' => $point[1]] + $filters;
 
         // Rejected karigars leave the list (so the next ones move up into the
@@ -64,8 +70,12 @@ class WorkerDirectoryController extends Controller
         $rejections = WorkerRejections::for($request->user());
         $onlyRejected = (bool) ($filters['rejected'] ?? false);
 
+        // Karigars who applied to another employer's job of this craft show
+        // up under it too, whatever their own skills say.
+        $similar = SimilarJobApplicants::for($request->user());
+
         $options = array_filter([
-            'filter_by' => collect([$this->buildFilterBy($search), $rejections->searchFilter($onlyRejected)])->filter()->join(' && '),
+            'filter_by' => collect([$this->buildFilterBy($search, $similar), $rejections->searchFilter($onlyRejected)])->filter()->join(' && '),
             'sort_by' => $this->buildSortBy($search),
         ], fn ($v) => $v !== '');
 
@@ -92,9 +102,10 @@ class WorkerDirectoryController extends Controller
         (new Collection($workers->items()))->load('user:id,name,phone', 'user.kyc');
 
         $othersUnlocked = $wallet->othersUnlockCounts($workers->getCollection()->pluck('user_id')->all());
+        $appliedSimilar = $similar->counts($workers->getCollection()->pluck('user_id')->map(fn ($id) => (int) $id)->all(), $filters['skill'] ?? null);
 
         $index = 0;
-        $workers->getCollection()->transform(function (WorkerProfile $w) use (&$index, $offset, $quota, $point, $unlockedIds, $othersUnlocked, $rejections) {
+        $workers->getCollection()->transform(function (WorkerProfile $w) use (&$index, $offset, $quota, $point, $unlockedIds, $othersUnlocked, $rejections, $appliedSimilar) {
             $inQuota = $quota > 0 && ($offset + $index) < $quota;
             // A number shows while the database is open to the employer.
             $paidFor = isset($unlockedIds[$w->user_id]);
@@ -121,6 +132,10 @@ class WorkerDirectoryController extends Controller
                 ...KarigarLocation::for($w, $point),
                 // Other employers who unlocked this karigar's number.
                 'unlocked_by_count' => $othersUnlocked[$w->user_id] ?? 0,
+                // Other employers' jobs of this craft (the skill filter, or
+                // the crafts this employer hires for) the karigar applied to:
+                // "Applied to 2 similar jobs".
+                'applied_similar_count' => $appliedSimilar[$w->user_id] ?? 0,
                 'rejected' => $rejections->has($w->user_id),
                 // The profile phone is an optional override; most karigars
                 // only have their login phone.
@@ -146,6 +161,9 @@ class WorkerDirectoryController extends Controller
             'contact_counts' => ContactList::for($request->user())->counts(),
             // For the "Rejected (3)" tab.
             'rejected_count' => $rejections->count(),
+            // "Distances from Tailor · Malviya Nagar, Jaipur"; label null =
+            // from the business address.
+            'origin' => ['job_id' => $origin['job_id'], 'label' => $origin['label']],
         ]);
     }
 
@@ -160,7 +178,10 @@ class WorkerDirectoryController extends Controller
 
         $wallet = ContactUnlocks::for($request->user());
         $unlocked = $worker->user !== null && $wallet->contactVisible($worker->user_id);
-        $point = KarigarLocation::employerOrigin($request->user());
+        $point = KarigarLocation::directoryOrigin(
+            $request->user(),
+            jobId: $request->filled('job_id') ? $request->integer('job_id') : null,
+        )['point'];
 
         $reviews = $worker->user
             ? $worker->user->reviewsReceived()->with('reviewer:id,name', 'job:id,title')->latest()->limit(10)->get()
@@ -282,7 +303,7 @@ class WorkerDirectoryController extends Controller
      *
      * @param  array<string, mixed>  $filters
      */
-    private function buildFilterBy(array $filters): string
+    private function buildFilterBy(array $filters, ?SimilarJobApplicants $similar = null): string
     {
         $parts = [];
 
@@ -293,7 +314,11 @@ class WorkerDirectoryController extends Controller
         }
 
         if (! empty($filters['skill'])) {
-            $parts[] = 'skills:='.$this->quote($filters['skill']);
+            $skill = 'skills:='.$this->quote($filters['skill']);
+            $applied = $similar?->userIds($filters['skill']) ?? [];
+            $parts[] = $applied === []
+                ? $skill
+                : '('.$skill.' || user_id:=['.implode(',', array_map(fn (int $id) => '`'.$id.'`', $applied)).'])';
         }
 
         if (! empty($filters['languages'])) {

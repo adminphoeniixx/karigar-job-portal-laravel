@@ -8,6 +8,7 @@ use App\Models\JobListing;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AiCredits;
+use App\Services\ContactEmails;
 use App\Services\Screening\ScreeningService;
 
 /**
@@ -100,6 +101,56 @@ final class JobFormOptions
             // Per category, the requirements most of its jobs ask for (the
             // empty key: the usual ones). Filled in once a category is picked.
             'requirement_defaults' => JobRequirementDefaults::all(),
+            // How long a job on the current plan stays live, and the date a
+            // new job starts on: the form used a fixed 14 days while the
+            // plan said 30.
+            ...self::liveDays($account),
+            // The contact on this employer's last job, to start a new one
+            // with: the same person was typed (and the email verified) again
+            // on every post.
+            'contact_defaults' => self::contactDefaults($account),
+        ];
+    }
+
+    /**
+     * @return array{job_live_days: int|null, default_expires_at: string|null}
+     */
+    public static function liveDays(User $account): array
+    {
+        $plan = $account->employerAccount()->activeSubscription()?->plan;
+        $days = $plan !== null && ! $plan->isDatabase() ? $plan->jobLiveDays() : null;
+
+        return [
+            'job_live_days' => $days,
+            'default_expires_at' => $days === null ? null : now()->addDays($days)->toDateString(),
+        ];
+    }
+
+    /**
+     * The newest job's contact person, company, email and address, with the
+     * account's name when no job has one yet. `email_verified` says whether
+     * the email needs no code again.
+     *
+     * @return array{name: string|null, designation: string|null, company: string|null, email: string|null, email_verified: bool, address: string|null}
+     */
+    public static function contactDefaults(User $account): array
+    {
+        $employer = $account->employerAccount();
+        $last = JobListing::where('employer_id', $employer->id)
+            ->whereNotNull('contact_name')
+            ->where('contact_name', '!=', '')
+            ->latest('id')
+            ->first(['contact_name', 'contact_designation', 'contact_company', 'contact_email', 'contact_address']);
+
+        $email = $last?->contact_email ?: ($employer->email && ! str_ends_with((string) $employer->email, '@phone.karigar') ? $employer->email : null);
+
+        return [
+            'name' => $last?->contact_name ?: ($account->name ?: null),
+            'designation' => $last?->contact_designation ?: null,
+            'company' => $last?->contact_company ?: ($employer->employerProfile?->company_name ?: null),
+            'email' => $email,
+            'email_verified' => ContactEmails::isVerified($account, $email),
+            'address' => $last?->contact_address ?: null,
         ];
     }
 

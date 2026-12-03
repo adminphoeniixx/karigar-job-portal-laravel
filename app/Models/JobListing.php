@@ -622,8 +622,8 @@ class JobListing extends Model
     }
 
     /**
-     * A ready-to-display wage string, e.g. "₹900 – ₹1,200 / monthly",
-     * "₹900 / monthly", or "Not disclosed" when no wage is set. Kept here so the
+     * A ready-to-display wage string, e.g. "₹900 – ₹1,200 / month",
+     * "₹900 / month", or "Not disclosed" when no wage is set. Kept here so the
      * web, worker app and employer app all render the wage the same way.
      */
     public function wageLabel(): string
@@ -636,7 +636,9 @@ class JobListing extends Model
         }
 
         $money = fn (float $n): string => '₹'.number_format($n);
-        $suffix = $this->wage_type ? ' / '.$this->wage_type : '';
+        // "/ month", not "/ monthly" (wrong English, 3 Dec QA).
+        $unit = ['monthly' => 'month', 'daily' => 'day', 'weekly' => 'week', 'hourly' => 'hour'][$this->wage_type] ?? $this->wage_type;
+        $suffix = $unit ? ' / '.$unit : '';
 
         if ($min !== null && $max !== null) {
             $amount = $min === $max ? $money($min) : $money($min).' – '.$money($max);

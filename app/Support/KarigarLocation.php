@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\JobStatus;
 use App\Models\JobListing;
 use App\Models\User;
 use App\Models\WorkerProfile;
@@ -70,6 +71,42 @@ final class KarigarLocation
         }
 
         return app(Geocoder::class)->cityCentre($profile?->city, $profile?->state, lookup: false);
+    }
+
+    /**
+     * Where the Worker Database measures from: the point the app sent, else
+     * the given job's pin, else the employer's newest live job with a pin,
+     * else its own pin or city. A Jaipur karigar showed "~1,629 km" from the
+     * Chennai office while the employer was hiring for Jaipur.
+     *
+     * @param  array{0: float, 1: float}|null  $point
+     * @return array{point: array{0: float, 1: float}|null, job_id: int|null, label: string|null}
+     */
+    public static function directoryOrigin(User $employer, ?array $point = null, ?int $jobId = null): array
+    {
+        if ($point !== null) {
+            return ['point' => $point, 'job_id' => null, 'label' => null];
+        }
+
+        $jobs = JobListing::where('employer_id', $employer->employerAccount()->id)
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude');
+
+        $job = $jobId !== null
+            ? (clone $jobs)->whereKey($jobId)->first()
+            : (clone $jobs)->where('status', JobStatus::Active->value)->latest('published_at')->latest('id')->first();
+
+        if ($job !== null) {
+            $place = collect([$job->area, $job->city])->map(fn ($p) => trim((string) $p))->filter()->unique()->join(', ');
+
+            return [
+                'point' => [(float) $job->latitude, (float) $job->longitude],
+                'job_id' => $job->id,
+                'label' => trim($job->title.($place !== '' ? ' · '.$place : '')),
+            ];
+        }
+
+        return ['point' => self::employerOrigin($employer), 'job_id' => null, 'label' => null];
     }
 
     /**
