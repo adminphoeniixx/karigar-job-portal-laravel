@@ -10,6 +10,7 @@ use App\Services\ContactUnlocks;
 use App\Services\SimilarJobApplicants;
 use App\Services\WorkerRejections;
 use App\Support\KarigarLocation;
+use App\Support\MatchingSkills;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -28,6 +29,8 @@ class WorkerDirectoryController extends Controller
             'state' => ['nullable', 'string', 'max:100'],
             'city' => ['nullable', 'string', 'max:100'],
             'skill' => ['nullable', 'string', 'max:50'],
+            // "Matching skills": all live jobs, or one job's id.
+            'match_job' => MatchingSkills::RULE,
             // The "Rejected" tab.
             'rejected' => ['nullable', 'boolean'],
         ]);
@@ -36,7 +39,14 @@ class WorkerDirectoryController extends Controller
         // plan's reach, and wait under the "Rejected" tab.
         $rejections = WorkerRejections::for($request->user());
         $onlyRejected = (bool) ($filters['rejected'] ?? false);
-        $filterBy = collect([$this->buildFilterBy($filters, SimilarJobApplicants::for($request->user())), $rejections->searchFilter($onlyRejected)])->filter()->join(' && ');
+        $similar = SimilarJobApplicants::for($request->user());
+        $matchJobs = MatchingSkills::jobs($request->user());
+        $matchCrafts = MatchingSkills::crafts($matchJobs, $filters['match_job'] ?? null);
+        $filterBy = collect([
+            $this->buildFilterBy($filters, $similar),
+            $matchCrafts !== null ? MatchingSkills::filter($matchCrafts, $similar) : null,
+            $rejections->searchFilter($onlyRejected),
+        ])->filter()->join(' && ');
 
         $search = WorkerProfile::search(trim($filters['q'] ?? '') ?: '*')
             ->query(fn ($query) => $query->with('user:id,name,email,phone'));
@@ -59,7 +69,12 @@ class WorkerDirectoryController extends Controller
             ? new LengthAwarePaginator([], 0, $perPage, $page, ['path' => $request->url()])
             : $search->paginate($perPage)->withQueryString();
 
-        $point = KarigarLocation::directoryOrigin($request->user())['point'];
+        // A job picked under "Matching skills" is where distances are from.
+        $point = KarigarLocation::directoryOrigin(
+            $request->user(),
+            null,
+            ctype_digit((string) ($filters['match_job'] ?? '')) ? (int) $filters['match_job'] : null,
+        )['point'];
         $othersUnlocked = $wallet->othersUnlockCounts($workers->getCollection()->pluck('user_id')->all());
 
         $index = 0;
@@ -106,6 +121,8 @@ class WorkerDirectoryController extends Controller
             'unlocks' => $this->unlocks($wallet),
             'contactCounts' => ContactList::for($request->user())->counts(),
             'rejectedCount' => $rejections->count(),
+            // The "Matching skills" choices: this employer's live jobs.
+            'matchJobs' => MatchingSkills::choices($matchJobs),
         ]);
     }
 

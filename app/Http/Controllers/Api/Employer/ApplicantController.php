@@ -9,9 +9,9 @@ use App\Jobs\ScoreApplication;
 use App\Models\JobApplication;
 use App\Models\JobListing;
 use App\Notifications\ApplicationStatusNotification;
-use App\Notifications\InterviewScheduledNotification;
 use App\Notifications\ShortlistedNotification;
 use App\Services\ApplicantAccess;
+use App\Services\InterviewScheduling;
 use App\Services\Screening\ScreeningService;
 use App\Support\ApplicantSignals;
 use App\Support\ReferenceData;
@@ -106,19 +106,28 @@ class ApplicantController extends Controller
             'offered_wage' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
             'start_date' => ['nullable', 'date'],
             'message' => ['nullable', 'string', 'max:1000'],
+            // Reject: why, for the employer's own record (the karigar is not
+            // told). Optional so older app builds keep working.
+            'reason' => ['nullable', 'string', 'in:'.implode(',', array_keys(ReferenceData::EMPLOYER_REJECTION_REASONS))],
+            'note' => ['nullable', 'string', 'max:500'],
         ]);
 
         $status = ApplicationStatus::from($data['status']);
+        $wasStatus = $application->status;
 
-        $application->update([
-            'status' => $status,
-            'status_changed_at' => $application->status === $status ? $application->status_changed_at : now(),
-            ...($status === ApplicationStatus::Accepted ? [
+        $application->update(match ($status) {
+            ApplicationStatus::Rejected => [
+                ...JobApplication::rejectionFields(JobApplication::REJECTED_BY_EMPLOYER, $data['reason'] ?? null, $data['note'] ?? null),
+                'status_changed_at' => $wasStatus === $status ? $application->status_changed_at : now(),
+            ],
+            default => [
+                'status' => $status,
+                'status_changed_at' => $wasStatus === $status ? $application->status_changed_at : now(),
                 'offered_wage' => $data['offered_wage'] ?? $application->offered_wage,
                 'start_date' => $data['start_date'] ?? $application->start_date,
                 'offer_message' => $data['message'] ?? $application->offer_message,
-            ] : []),
-        ]);
+            ],
+        });
         $application->loadMissing('job.employer', 'worker.workerProfile', 'worker.kyc');
 
         // A second tap on Hire (or Reject) with nothing new must not send the
@@ -224,19 +233,11 @@ class ApplicantController extends Controller
             'note' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $application->update([
-            'interview_at' => $data['interview_at'],
-            'interview_mode' => $data['mode'],
-            'interview_note' => $data['note'] ?? null,
-            // Interviewing implies the applicant is shortlisted.
-            'shortlisted_at' => $application->shortlisted_at ?? now(),
-        ]);
-
-        $application->loadMissing('job.employer', self::CONTACT_FIELDS, 'worker.workerProfile', 'worker.kyc');
-        $application->worker->notify(new InterviewScheduledNotification($application));
+        $rescheduled = InterviewScheduling::schedule($application, $data['interview_at'], $data['mode'], $data['note'] ?? null);
+        $application->loadMissing(self::CONTACT_FIELDS, 'worker.workerProfile', 'worker.kyc');
 
         return response()->json([
-            'message' => __('Interview invite sent.'),
+            'message' => $rescheduled ? __('Interview rescheduled. The karigar has been told the new time.') : __('Interview invite sent.'),
             'applicant' => new ApplicantResource($application),
         ]);
     }
@@ -248,11 +249,7 @@ class ApplicantController extends Controller
     {
         $this->authorize('update', $application->job);
 
-        $application->update([
-            'interview_at' => null,
-            'interview_mode' => null,
-            'interview_note' => null,
-        ]);
+        InterviewScheduling::cancel($application);
 
         $application->loadMissing(self::CONTACT_FIELDS, 'worker.workerProfile', 'worker.kyc', 'job:id,title');
 

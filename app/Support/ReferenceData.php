@@ -204,6 +204,27 @@ class ReferenceData
     public const INTERVIEW_MODES = ['site', 'phone', 'video'];
 
     /**
+     * Why an applicant was rejected, shown to the employer only. The first
+     * group is what the employer picks; the ai_* ones are written by the AI
+     * (low match score, or the karigar ruled themselves out on its call).
+     */
+    public const EMPLOYER_REJECTION_REASONS = [
+        'skills_mismatch' => 'Skills don’t match',
+        'less_experience' => 'Not enough experience',
+        'wage_too_high' => 'Asks for more pay',
+        'too_far' => 'Lives too far',
+        'not_reachable' => 'Didn’t answer the phone',
+        'position_filled' => 'Position already filled',
+        'other' => 'Other',
+    ];
+
+    public const REJECTION_REASONS = self::EMPLOYER_REJECTION_REASONS + [
+        'ai_low_match' => 'Low AI match',
+        'ai_not_interested' => 'Not interested (said on the AI call)',
+        'ai_already_placed' => 'Already has a job (said on the AI call)',
+    ];
+
+    /**
      * Where a job's work is done: at the employer's place, from the karigar's
      * home, or either.
      */

@@ -2,16 +2,15 @@
 
 namespace App\Http\Controllers\Api\Employer;
 
-use App\Enums\JobStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\ReviewResource;
-use App\Models\JobListing;
 use App\Models\WorkerProfile;
 use App\Services\ContactList;
 use App\Services\ContactUnlocks;
 use App\Services\SimilarJobApplicants;
 use App\Services\WorkerRejections;
 use App\Support\KarigarLocation;
+use App\Support\MatchingSkills;
 use App\Support\ReferenceData;
 use App\Support\Verification;
 use Illuminate\Database\Eloquent\Collection;
@@ -55,7 +54,7 @@ class WorkerDirectoryController extends Controller
             'job_id' => ['nullable', 'integer'],
             // "Matching skills": karigars whose craft is that of one live job
             // (its id) or of any live job ("all").
-            'match_job' => ['nullable', 'string', 'regex:/^(all|\d+)$/'],
+            'match_job' => MatchingSkills::RULE,
             // The "Rejected" tab: only the karigars this employer turned down.
             'rejected' => ['nullable', 'boolean'],
         ]);
@@ -81,11 +80,10 @@ class WorkerDirectoryController extends Controller
         // Karigars who applied to another employer's job of this craft show
         // up under it too, whatever their own skills say.
         $similar = SimilarJobApplicants::for($request->user());
-        $matchJobs = $this->matchJobs($request);
-        if (! empty($filters['match_job'])) {
-            $search['match_crafts'] = $filters['match_job'] === 'all'
-                ? $matchJobs->pluck('category')->unique(fn ($c) => mb_strtolower($c))->values()->all()
-                : $matchJobs->where('id', $matchJobId)->pluck('category')->all();
+        $matchJobs = MatchingSkills::jobs($request->user());
+        $matchCrafts = MatchingSkills::crafts($matchJobs, $filters['match_job'] ?? null);
+        if ($matchCrafts !== null) {
+            $search['match_crafts'] = $matchCrafts;
         }
 
         $options = array_filter([
@@ -179,7 +177,7 @@ class WorkerDirectoryController extends Controller
             // from the business address.
             'origin' => ['job_id' => $origin['job_id'], 'label' => $origin['label']],
             // The "Matching skills" choices: this employer's live jobs.
-            'match_jobs' => $matchJobs->map(fn ($j) => ['id' => $j->id, 'title' => $j->title, 'category' => $j->category])->values(),
+            'match_jobs' => MatchingSkills::choices($matchJobs),
         ]);
     }
 
@@ -319,21 +317,6 @@ class WorkerDirectoryController extends Controller
      *
      * @param  array<string, mixed>  $filters
      */
-    /**
-     * This employer's live jobs that have a craft, newest first.
-     *
-     * @return \Illuminate\Support\Collection<int, JobListing>
-     */
-    private function matchJobs(Request $request)
-    {
-        return JobListing::query()
-            ->where('employer_id', $request->user()->employerAccount()->id)
-            ->where('status', JobStatus::Active->value)
-            ->whereNotNull('category')->where('category', '!=', '')
-            ->latest('published_at')->latest('id')
-            ->get(['id', 'title', 'category']);
-    }
-
     private function buildFilterBy(array $filters, ?SimilarJobApplicants $similar = null): string
     {
         $parts = [];
@@ -352,22 +335,9 @@ class WorkerDirectoryController extends Controller
                 : '('.$skill.' || user_id:=['.implode(',', array_map(fn (int $id) => '`'.$id.'`', $applied)).'])';
         }
 
-        // "Matching skills": the craft of the picked live job(s), or an
-        // application to another employer's job of it. A job with no craft
-        // matches nobody rather than everybody.
+        // "Matching skills" ({@see MatchingSkills}).
         if (array_key_exists('match_crafts', $filters)) {
-            $crafts = $filters['match_crafts'];
-            if ($crafts === []) {
-                $parts[] = 'user_id:=[`0`]';
-            } else {
-                $applied = $similar === null ? [] : collect($crafts)
-                    ->flatMap(fn (string $craft) => $similar->userIds($craft))
-                    ->unique()->take(2000)->values()->all();
-                $match = 'skills:=['.collect($crafts)->map(fn ($c) => $this->quote($c))->join(',').']';
-                $parts[] = $applied === []
-                    ? $match
-                    : '('.$match.' || user_id:=['.implode(',', array_map(fn (int $id) => '`'.$id.'`', $applied)).'])';
-            }
+            $parts[] = MatchingSkills::filter($filters['match_crafts'], $similar);
         }
 
         if (! empty($filters['languages'])) {

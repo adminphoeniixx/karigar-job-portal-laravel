@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ApplicationStatus;
 use App\Enums\ScreeningCallStatus;
 use App\Http\Controllers\Api\Worker\ReviewController;
+use App\Support\ReferenceData;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * @property int $id
@@ -45,7 +47,13 @@ class JobApplication extends Model
         'offered_wage', 'start_date', 'offer_message',
         'interview_at', 'interview_mode', 'interview_note', 'interview_reminded_at',
         'ai_score', 'ai_recommendation', 'ai_summary', 'ai_matched_skills', 'ai_red_flags', 'ai_scored_at',
+        'rejected_by', 'rejection_reason', 'rejection_note',
     ];
+
+    /** Who can reject: the employer, or the AI (scoring or a screening call). */
+    public const REJECTED_BY_EMPLOYER = 'employer';
+
+    public const REJECTED_BY_AI = 'ai';
 
     protected function casts(): array
     {
@@ -329,6 +337,47 @@ class JobApplication extends Model
         return $this->hasOne(InterviewReminderCall::class)->latestOfMany();
     }
 
+    /**
+     * The fields a rejection writes: status, who, why.
+     *
+     * @return array<string, mixed>
+     */
+    public static function rejectionFields(string $by, ?string $reason = null, ?string $note = null): array
+    {
+        $note = $note !== null ? trim($note) : null;
+
+        return [
+            'status' => ApplicationStatus::Rejected,
+            'status_changed_at' => now(),
+            'rejected_by' => $by,
+            'rejection_reason' => $reason,
+            'rejection_note' => $note === '' || $note === null ? null : mb_substr($note, 0, 500),
+        ];
+    }
+
+    /**
+     * Why this applicant was rejected, for the employer only. Null unless
+     * rejected.
+     *
+     * @return array{by: string|null, reason: string|null, label: string|null, note: string|null, at: string|null}|null
+     */
+    public function rejectionInfo(): ?array
+    {
+        if ($this->status !== ApplicationStatus::Rejected) {
+            return null;
+        }
+
+        return [
+            'by' => $this->rejected_by,
+            'reason' => $this->rejection_reason,
+            'label' => $this->rejection_reason !== null
+                ? __(ReferenceData::REJECTION_REASONS[$this->rejection_reason] ?? Str::headline($this->rejection_reason))
+                : null,
+            'note' => $this->rejection_note,
+            'at' => $this->status_changed_at?->toIso8601String(),
+        ];
+    }
+
     protected static function booted(): void
     {
         // A moved interview is a new interview as far as the morning reminder
@@ -344,6 +393,14 @@ class JobApplication extends Model
                 $application->interview_at = null;
                 $application->interview_mode = null;
                 $application->interview_note = null;
+            }
+
+            // Out of "rejected" by any path (shortlist again, hire): the old
+            // reason no longer describes the application.
+            if ($application->isDirty('status') && $application->status !== ApplicationStatus::Rejected) {
+                $application->rejected_by = null;
+                $application->rejection_reason = null;
+                $application->rejection_note = null;
             }
 
             if ($application->isDirty('interview_at') && ! $application->isDirty('interview_reminded_at')) {

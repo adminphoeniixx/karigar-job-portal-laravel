@@ -11,9 +11,11 @@ use App\Models\JobListing;
 use App\Notifications\ApplicationStatusNotification;
 use App\Notifications\ShortlistedNotification;
 use App\Services\ApplicantAccess;
+use App\Services\InterviewScheduling;
 use App\Services\PayoutService;
 use App\Services\Screening\ScreeningService;
 use App\Support\ApplicantSignals;
+use App\Support\ReferenceData;
 use App\Support\TemplatedMailer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -78,9 +80,14 @@ class ApplicantController extends Controller
                 // Automated screening call: the latest one and whether another
                 // is allowed. Absent entirely when calling is not switched on.
                 'screening' => $this->screeningPayload($a, $screening),
+                // Rejected only: who (ai / employer) and why. Employer-only.
+                'rejection' => $a->rejectionInfo(),
                 'interview' => $a->interview_at !== null ? [
                     'at' => $a->interview_at->format('d M Y, g:i A'),
+                    // For the reschedule form: the wall-clock time as typed.
+                    'at_input' => $a->interview_at->format('Y-m-d\\TH:i'),
                     'mode' => $a->interview_mode,
+                    'note' => $a->interview_note,
                     // The morning-of reminder call, once one exists for this
                     // interview time: did the karigar confirm?
                     'reminder' => $a->latestInterviewReminderCall !== null && $a->latestInterviewReminderCall->interview_at->equalTo($a->interview_at)
@@ -195,19 +202,32 @@ class ApplicantController extends Controller
 
         $data = $request->validate([
             'status' => ['required', 'in:accepted,rejected'],
+            // Reject: why, for the employer only (the karigar is not told).
+            'reason' => ['nullable', 'string', 'in:'.implode(',', array_keys(ReferenceData::EMPLOYER_REJECTION_REASONS))],
+            'note' => ['nullable', 'string', 'max:500'],
         ]);
 
         $status = ApplicationStatus::from($data['status']);
 
-        // Already in that state: nothing to tell the karigar again.
+        // Already in that state: nothing to tell the karigar again (a new
+        // reason on a rejection is still kept).
         if ($application->status === $status) {
+            if ($status === ApplicationStatus::Rejected && isset($data['reason'])) {
+                $application->update([
+                    'rejection_reason' => $data['reason'],
+                    'rejection_note' => JobApplication::rejectionFields(JobApplication::REJECTED_BY_EMPLOYER, null, $data['note'] ?? null)['rejection_note'],
+                ]);
+            }
+
             return back()->with('toast', [
                 'type' => 'success',
                 'message' => __('Applicant :status.', ['status' => $status->label()]),
             ]);
         }
 
-        $application->update(['status' => $status, 'status_changed_at' => now()]);
+        $application->update($status === ApplicationStatus::Rejected
+            ? JobApplication::rejectionFields(JobApplication::REJECTED_BY_EMPLOYER, $data['reason'] ?? null, $data['note'] ?? null)
+            : ['status' => $status, 'status_changed_at' => now()]);
         $application->loadMissing('job.employer', 'worker');
         $application->worker->notify(new ApplicationStatusNotification($application));
 
@@ -278,6 +298,40 @@ class ApplicantController extends Controller
         return Inertia::render('employer/Shortlisted', [
             'applications' => $applications,
         ]);
+    }
+
+    /**
+     * Book an interview, or move the booked one: the karigar is told the new
+     * time (and the old one when it moved).
+     */
+    public function scheduleInterview(Request $request, JobApplication $application): RedirectResponse
+    {
+        $this->authorize('update', $application->job);
+
+        $data = $request->validate([
+            'interview_at' => ['required', 'date', 'after:now'],
+            'mode' => ['required', 'string', 'in:'.implode(',', ReferenceData::INTERVIEW_MODES)],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $rescheduled = InterviewScheduling::schedule($application, $data['interview_at'], $data['mode'], $data['note'] ?? null);
+
+        return back()->with('toast', [
+            'type' => 'success',
+            'message' => $rescheduled ? __('Interview rescheduled. The karigar has been told the new time.') : __('Interview invite sent.'),
+        ]);
+    }
+
+    /**
+     * Cancel the booked interview (back to shortlisted).
+     */
+    public function cancelInterview(JobApplication $application): RedirectResponse
+    {
+        $this->authorize('update', $application->job);
+
+        InterviewScheduling::cancel($application);
+
+        return back()->with('toast', ['type' => 'success', 'message' => __('Interview cancelled.')]);
     }
 
     /**

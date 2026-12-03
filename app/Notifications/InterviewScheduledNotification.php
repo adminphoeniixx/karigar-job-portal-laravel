@@ -7,6 +7,7 @@ use App\Notifications\Channels\FcmChannel;
 use App\Notifications\Channels\TemplatedMailChannel;
 use App\Notifications\Messages\FcmMessage;
 use App\Notifications\Messages\TemplatedMailMessage;
+use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
@@ -14,7 +15,11 @@ class InterviewScheduledNotification extends Notification
 {
     use Queueable;
 
-    public function __construct(public JobApplication $application) {}
+    /**
+     * @param  \DateTimeInterface|null  $previousAt  set when an already booked
+     *                                               interview was moved
+     */
+    public function __construct(public JobApplication $application, public ?\DateTimeInterface $previousAt = null) {}
 
     /**
      * @return array<int, string>
@@ -27,7 +32,7 @@ class InterviewScheduledNotification extends Notification
     public function toFcm(object $notifiable): FcmMessage
     {
         return FcmMessage::create(
-            __('Interview scheduled'),
+            $this->previousAt !== null ? __('Interview time changed') : __('Interview scheduled'),
             $this->line(),
             [
                 'type' => 'application.interview',
@@ -81,6 +86,8 @@ class InterviewScheduledNotification extends Notification
             'job_title' => $this->application->job->title,
             'interview_at' => $this->application->interview_at?->toIso8601String(),
             'interview_mode' => $this->application->interview_mode,
+            'rescheduled' => $this->previousAt !== null,
+            'previous_interview_at' => $this->previousAt !== null ? Carbon::instance($this->previousAt)->toIso8601String() : null,
             'message' => $this->line(),
             'url' => '/worker/applications',
         ];
@@ -89,6 +96,14 @@ class InterviewScheduledNotification extends Notification
     private function line(): string
     {
         $when = $this->application->interview_at?->format('d M, g:i A') ?? '—';
+
+        if ($this->previousAt !== null) {
+            return __('Interview for ":job" moved from :old to :when.', [
+                'job' => $this->application->job->title,
+                'old' => Carbon::instance($this->previousAt)->format('d M, g:i A'),
+                'when' => $when,
+            ]);
+        }
 
         return __('Interview for ":job" on :when.', [
             'job' => $this->application->job->title,

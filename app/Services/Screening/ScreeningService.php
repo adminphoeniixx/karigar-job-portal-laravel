@@ -4,6 +4,7 @@ namespace App\Services\Screening;
 
 use App\Enums\ApplicationStatus;
 use App\Enums\ScreeningCallStatus;
+use App\Enums\ScreeningOutcome;
 use App\Jobs\PlaceScreeningCall;
 use App\Models\JobApplication;
 use App\Models\ScreeningCall;
@@ -366,10 +367,11 @@ class ScreeningService
             return;
         }
 
-        $application->update([
-            'status' => ApplicationStatus::Rejected,
-            'status_changed_at' => now(),
-        ]);
+        $application->update(JobApplication::rejectionFields(
+            JobApplication::REJECTED_BY_AI,
+            $call->outcome === ScreeningOutcome::AlreadyPlaced ? 'ai_already_placed' : 'ai_not_interested',
+            $call->summary ?? null,
+        ));
     }
 
     /**

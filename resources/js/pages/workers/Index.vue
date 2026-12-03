@@ -36,11 +36,13 @@ interface Worker {
 
 const props = defineProps<{
     workers: { data: Worker[]; links: { url: string | null; label: string; active: boolean }[] };
-    filters: { q?: string; state?: string; city?: string; skill?: string; rejected?: string | boolean };
+    filters: { q?: string; state?: string; city?: string; skill?: string; match_job?: string; rejected?: string | boolean };
     access: { quota: number; accessible: number; total: number; has_plan: boolean };
     unlocks: { used: number; limit: number; remaining: number | null };
     contactCounts: { database_total: number; applicants_total: number };
     rejectedCount: number;
+    // "Matching skills" choices: the employer's live jobs with a craft.
+    matchJobs: { id: number; title: string; category: string }[];
 }>();
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Karigar Database', href: '/employer/workers' }] } });
@@ -50,6 +52,8 @@ const form = reactive({
     city: props.filters.city ?? '',
     state: props.filters.state ?? '',
     skill: props.filters.skill ?? '',
+    // "Matching skills": '' (any), 'all' (every live job) or a job id.
+    match_job: props.filters.match_job ?? '',
     // The "Rejected" tab.
     rejected: props.filters.rejected === true || props.filters.rejected === '1' ? '1' : '',
 });
@@ -68,6 +72,7 @@ watch(() => form.state, () => {
     submit();
 });
 watch(() => form.city, submit);
+watch(() => form.match_job, submit);
 
 const go = (url: string | null) => {
     if (url) router.get(url, {}, { preserveState: true, preserveScroll: true });
@@ -125,7 +130,7 @@ const unlockedByText = (n: number) => `${n} HR${n === 1 ? '' : 's'} unlocked thi
             <Link href="/subscription#database" class="shrink-0 text-xs font-semibold text-orange-600 hover:underline dark:text-orange-400">Need more? Upgrade →</Link>
         </div>
 
-        <form class="grid gap-3 rounded-2xl border bg-card p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-5" @submit.prevent="submit">
+        <form class="grid gap-3 rounded-2xl border bg-card p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-6" @submit.prevent="submit">
             <div class="relative lg:col-span-2">
                 <Search class="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <input v-model="form.q" placeholder="Skill, name…" class="w-full rounded-xl border bg-background py-2.5 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
@@ -134,6 +139,15 @@ const unlockedByText = (n: number) => `${n} HR${n === 1 ? '' : 's'} unlocked thi
             <datalist id="worker-skill-options">
                 <option v-for="sk in commonSkills" :key="sk" :value="sk" />
             </datalist>
+            <select
+                v-model="form.match_job"
+                :title="matchJobs.length ? 'Karigars with this craft, or who applied to a similar job.' : 'Post a job to see karigars matching its skills.'"
+                class="rounded-xl border bg-background px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+            >
+                <option value="">Matching skills: Any</option>
+                <option v-if="matchJobs.length" value="all">Skills of all my live jobs</option>
+                <option v-for="j in matchJobs" :key="j.id" :value="String(j.id)">{{ j.title }} · {{ j.category }}</option>
+            </select>
             <select v-model="form.state" class="rounded-xl border bg-background px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40">
                 <option value="">All states</option>
                 <option v-for="st in indianStates" :key="st" :value="st">{{ st }}</option>

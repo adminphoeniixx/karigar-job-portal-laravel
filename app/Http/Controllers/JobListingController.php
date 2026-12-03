@@ -303,11 +303,18 @@ class JobListingController extends Controller
             JobAnnouncer::announce($job);
         }
 
-        Inertia::flash('toast', $this->savedToast($job, $check, match (true) {
+        $toast = $this->savedToast($job, $check, match (true) {
             $goingLive => __('Job posted.'),
             $job->isDraft() => __('Draft saved.'),
             default => __('Job updated.'),
-        }));
+        });
+
+        // An edit of a job that was already live: same words as the app.
+        if (! $goingLive && $job->published_at !== null && $toast['type'] === 'info') {
+            $toast['message'] = __('Changes saved. We’ll notify you once the updated job goes live.');
+        }
+
+        Inertia::flash('toast', $toast);
 
         return to_route('jobs.index');
     }

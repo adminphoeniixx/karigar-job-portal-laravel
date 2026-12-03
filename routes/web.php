@@ -225,6 +225,8 @@ Route::middleware(['auth'])->group(function () {
         // Shortlist
         Route::get('employer/shortlisted', [ApplicantController::class, 'shortlisted'])->name('applicants.shortlisted');
         Route::post('employer/applications/{application}/shortlist', [ApplicantController::class, 'toggleShortlist'])->name('applicants.shortlist');
+        Route::post('employer/applications/{application}/interview', [ApplicantController::class, 'scheduleInterview'])->name('applicants.interview');
+        Route::delete('employer/applications/{application}/interview', [ApplicantController::class, 'cancelInterview'])->name('applicants.interview.cancel');
 
         // Escrow payments (employer funds → holds → releases to worker)
         Route::post('employer/applications/{application}/escrow', [EscrowController::class, 'fund'])->name('escrow.fund');

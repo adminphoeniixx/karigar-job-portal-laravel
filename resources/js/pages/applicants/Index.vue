@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { CalendarClock, Check, ChevronDown, FileText, IndianRupee, Lock, Mail, MapPin, MessageSquare, Phone, PhoneCall, Send, Sparkles, Star, TriangleAlert, Users, UsersRound, X } from '@lucide/vue';
+import { CalendarClock, Check, ChevronDown, FileText, IndianRupee, Lock, Mail, MapPin, MessageSquare, Phone, PhoneCall, Send, Sparkles, Star, TriangleAlert, UserX, Users, UsersRound, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import ApplicationTracker from '@/components/ApplicationTracker.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -53,9 +53,13 @@ interface Applicant {
     ai: AiMatch | null;
     resume: { name: string | null; uploaded_at: string | null } | null;
     screening: Screening | null;
+    // Rejected only: who (ai / employer) and why. Never shown to the karigar.
+    rejection: { by: 'ai' | 'employer' | null; reason: string | null; label: string | null; note: string | null; at: string | null } | null;
     interview: {
         at: string;
+        at_input: string;
         mode: string | null;
+        note: string | null;
         reminder: { status: string; status_label: string; outcome: string | null; outcome_label: string | null; summary: string | null; proposed_interview_label: string | null } | null;
     } | null;
     escrow: { id: number; status: string; status_label: string; amount: string; payout_amount: string } | null;
@@ -106,6 +110,45 @@ const statusPill: Record<string, string> = {
 
 const setStatus = (id: number, status: 'accepted' | 'rejected') => {
     router.patch(`/employer/applications/${id}`, { status }, { preserveScroll: true });
+};
+
+// ── Reject with a reason (employer-only; the karigar is just "not selected") ──
+const rejectReasons = ['skills_mismatch', 'less_experience', 'wage_too_high', 'too_far', 'not_reachable', 'position_filled', 'other'] as const;
+const rejectFor = ref<Applicant | null>(null);
+const rejectForm = useForm<{ status: 'rejected'; reason: string | null; note: string }>({ status: 'rejected', reason: null, note: '' });
+const canReject = computed(() => rejectForm.reason !== null && (rejectForm.reason !== 'other' || rejectForm.note.trim() !== ''));
+const openReject = (a: Applicant) => {
+    rejectFor.value = a;
+    rejectForm.reset();
+    rejectForm.clearErrors();
+};
+const submitReject = () => {
+    if (rejectFor.value === null || !canReject.value) return;
+    rejectForm
+        .transform((d) => ({ ...d, note: d.note.trim() || null }))
+        .patch(`/employer/applications/${rejectFor.value.id}`, { preserveScroll: true, onSuccess: () => (rejectFor.value = null) });
+};
+
+// ── Schedule / reschedule / cancel an interview ──
+const interviewFor = ref<Applicant | null>(null);
+const interviewForm = useForm({ interview_at: '', mode: (props.job.interview_mode ?? 'site') as string, note: '' });
+const openInterview = (a: Applicant) => {
+    interviewFor.value = a;
+    interviewForm.clearErrors();
+    // interview_at is Indian wall-clock as typed: keep the digits.
+    interviewForm.interview_at = a.interview?.at_input ?? '';
+    interviewForm.mode = a.interview?.mode ?? props.job.interview_mode ?? 'site';
+    interviewForm.note = a.interview?.note ?? '';
+};
+const submitInterview = () => {
+    if (interviewFor.value === null) return;
+    interviewForm.post(`/employer/applications/${interviewFor.value.id}/interview`, {
+        preserveScroll: true,
+        onSuccess: () => (interviewFor.value = null),
+    });
+};
+const cancelInterview = (a: Applicant) => {
+    router.delete(`/employer/applications/${a.id}/interview`, { preserveScroll: true });
 };
 
 // Opens (or re-opens) the chat thread with this applicant, pinned to this job.
@@ -435,6 +478,29 @@ const submitReview = () => {
                     <span class="font-semibold">{{ a.interview.at }}</span>
                     <span v-if="a.interview.mode" class="text-muted-foreground">· {{ $t(`applicants.screening.modes.${a.interview.mode}`) }}</span>
                 </p>
+                <p v-if="a.interview?.note" class="mt-1 text-sm text-muted-foreground">{{ a.interview.note }}</p>
+                <div v-if="a.interview && a.status !== 'rejected' && a.status !== 'withdrawn'" class="mt-2 flex flex-wrap gap-2">
+                    <button class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition hover:bg-muted" @click="openInterview(a)">
+                        <CalendarClock class="size-3.5 text-orange-600" /> {{ $t('applicants.interview.reschedule') }}
+                    </button>
+                    <button class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 dark:hover:bg-rose-500/10" @click="cancelInterview(a)">
+                        {{ $t('applicants.interview.cancel') }}
+                    </button>
+                </div>
+
+                <!-- Who rejected and why (employer-only). Rejections from before
+                     3 Dec 2026 don't say who: no panel rather than a guess. -->
+                <div v-if="a.status === 'rejected' && a.rejection?.by" class="mt-3 flex items-start gap-2.5 rounded-xl bg-rose-500/5 p-3 text-sm ring-1 ring-inset ring-rose-500/15">
+                    <Sparkles v-if="a.rejection.by === 'ai'" class="mt-0.5 size-4 shrink-0 text-rose-600" />
+                    <UserX v-else class="mt-0.5 size-4 shrink-0 text-rose-600" />
+                    <div>
+                        <p class="font-semibold">
+                            {{ a.rejection.by === 'ai' ? $t('applicants.rejection.byAi') : $t('applicants.rejection.byYou') }}<template v-if="a.rejection.reason"> · {{ $te(`applicants.rejection.reasons.${a.rejection.reason}`) ? $t(`applicants.rejection.reasons.${a.rejection.reason}`) : a.rejection.label }}</template>
+                        </p>
+                        <p v-if="a.rejection.note" class="mt-0.5 text-muted-foreground">{{ a.rejection.note }}</p>
+                        <p v-if="a.rejection.by === 'ai'" class="mt-0.5 text-xs text-muted-foreground">{{ $t('applicants.rejection.aiWrong') }}</p>
+                    </div>
+                </div>
                 <!-- What the interview-day reminder call found out -->
                 <p v-if="a.interview?.reminder" class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                     <PhoneCall class="size-4 text-orange-600" />
@@ -461,13 +527,13 @@ const submitReview = () => {
                     <button
                         v-if="a.status !== 'withdrawn'"
                         class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition"
-                        :class="a.shortlisted
+                        :class="a.shortlisted && a.status !== 'rejected'
                             ? 'bg-orange-500/10 text-orange-600 ring-1 ring-inset ring-orange-500/30 hover:bg-orange-500/20 dark:text-orange-300'
                             : 'border text-muted-foreground hover:bg-muted hover:text-foreground'"
                         @click="toggleShortlist(a.id)"
                     >
-                        <Star class="size-3.5" :fill="a.shortlisted ? 'currentColor' : 'none'" />
-                        {{ a.shortlisted ? $t('applicants.shortlisted') : $t('applicants.shortlist') }}
+                        <Star class="size-3.5" :fill="a.shortlisted && a.status !== 'rejected' ? 'currentColor' : 'none'" />
+                        {{ a.status === 'rejected' ? $t('applicants.rejection.shortlistAgain') : a.shortlisted ? $t('applicants.shortlisted') : $t('applicants.shortlist') }}
                     </button>
                     <button
                         class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground"
@@ -498,7 +564,10 @@ const submitReview = () => {
                         <button class="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-700" @click="setStatus(a.id, 'accepted')">
                             <Check class="size-3.5" /> {{ $t('applicants.accept') }}
                         </button>
-                        <button class="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 dark:border-rose-500/30 dark:hover:bg-rose-500/10" @click="setStatus(a.id, 'rejected')">
+                        <button v-if="!a.interview" class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground" @click="openInterview(a)">
+                            <CalendarClock class="size-3.5 text-orange-500" /> {{ $t('applicants.interview.schedule') }}
+                        </button>
+                        <button class="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 dark:border-rose-500/30 dark:hover:bg-rose-500/10" @click="openReject(a)">
                             <X class="size-3.5" /> {{ $t('applicants.reject') }}
                         </button>
                     </template>
@@ -660,6 +729,73 @@ const submitReview = () => {
                 <button class="rounded-xl border px-4 py-2 text-sm font-semibold transition hover:bg-muted" @click="confirmFor = null">{{ $t('common.cancel') }}</button>
                 <button :disabled="confirmForm.processing" class="rounded-xl bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-orange-700 disabled:opacity-60" @click="submitConfirm">
                     {{ $t('applicants.screening.confirm') }}
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reject with a reason -->
+    <div v-if="rejectFor !== null" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="rejectFor = null">
+        <div class="w-full max-w-md rounded-2xl border bg-card p-6 shadow-xl">
+            <h3 class="text-lg font-semibold">{{ $t('applicants.rejection.title', { name: rejectFor.worker.name }) }}</h3>
+            <p class="mt-1 text-sm text-muted-foreground">{{ $t('applicants.rejection.hint') }}</p>
+            <div class="mt-4 flex flex-wrap gap-2">
+                <button
+                    v-for="r in rejectReasons"
+                    :key="r"
+                    type="button"
+                    class="rounded-full border px-3 py-1.5 text-xs font-semibold transition"
+                    :class="rejectForm.reason === r ? 'border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-300' : 'text-muted-foreground hover:bg-muted hover:text-foreground'"
+                    @click="rejectForm.reason = r"
+                >
+                    {{ $t(`applicants.rejection.reasons.${r}`) }}
+                </button>
+            </div>
+            <label class="mt-4 block text-xs font-semibold text-muted-foreground">{{ rejectForm.reason === 'other' ? $t('applicants.rejection.noteRequired') : $t('applicants.rejection.noteOptional') }}</label>
+            <textarea v-model="rejectForm.note" rows="2" maxlength="500" :placeholder="$t('applicants.rejection.notePlaceholder')" class="mt-1 w-full rounded-xl border bg-background px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40"></textarea>
+            <p v-if="rejectForm.errors.reason || rejectForm.errors.note" class="mt-1 text-xs text-rose-500">{{ rejectForm.errors.reason ?? rejectForm.errors.note }}</p>
+            <div class="mt-5 flex justify-end gap-2">
+                <button class="rounded-xl border px-4 py-2 text-sm font-semibold transition hover:bg-muted" @click="rejectFor = null">{{ $t('common.cancel') }}</button>
+                <button :disabled="!canReject || rejectForm.processing" class="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-50" @click="submitReject">
+                    {{ $t('applicants.reject') }}
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Schedule or move an interview -->
+    <div v-if="interviewFor !== null" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="interviewFor = null">
+        <div class="w-full max-w-md rounded-2xl border bg-card p-6 shadow-xl">
+            <h3 class="text-lg font-semibold">
+                {{ interviewFor.interview ? $t('applicants.interview.rescheduleTitle', { name: interviewFor.worker.name }) : $t('applicants.interview.scheduleTitle', { name: interviewFor.worker.name }) }}
+            </h3>
+            <p v-if="interviewFor.interview" class="mt-1 text-sm text-muted-foreground">{{ $t('applicants.interview.rescheduleHint') }}</p>
+
+            <label class="mt-4 block text-xs font-semibold text-muted-foreground">{{ $t('applicants.screening.when') }}</label>
+            <input v-model="interviewForm.interview_at" type="datetime-local" class="mt-1 w-full rounded-xl border bg-background px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+            <p v-if="interviewForm.errors.interview_at" class="mt-1 text-xs text-rose-500">{{ interviewForm.errors.interview_at }}</p>
+
+            <label class="mt-4 block text-xs font-semibold text-muted-foreground">{{ $t('applicants.screening.mode') }}</label>
+            <div class="mt-1 inline-flex rounded-xl border bg-card p-1">
+                <button
+                    v-for="m in (['site', 'phone', 'video'] as const)"
+                    :key="m"
+                    type="button"
+                    class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+                    :class="interviewForm.mode === m ? 'bg-orange-500/10 text-orange-600 dark:text-orange-300' : 'text-muted-foreground hover:text-foreground'"
+                    @click="interviewForm.mode = m"
+                >
+                    {{ $t(`applicants.screening.modes.${m}`) }}
+                </button>
+            </div>
+
+            <label class="mt-4 block text-xs font-semibold text-muted-foreground">{{ $t('applicants.interview.note') }}</label>
+            <textarea v-model="interviewForm.note" rows="2" maxlength="1000" :placeholder="$t('applicants.interview.notePlaceholder')" class="mt-1 w-full rounded-xl border bg-background px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40"></textarea>
+
+            <div class="mt-5 flex justify-end gap-2">
+                <button class="rounded-xl border px-4 py-2 text-sm font-semibold transition hover:bg-muted" @click="interviewFor = null">{{ $t('common.cancel') }}</button>
+                <button :disabled="!interviewForm.interview_at || interviewForm.processing" class="rounded-xl bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-orange-700 disabled:opacity-60" @click="submitInterview">
+                    {{ $t('applicants.interview.save') }}
                 </button>
             </div>
         </div>

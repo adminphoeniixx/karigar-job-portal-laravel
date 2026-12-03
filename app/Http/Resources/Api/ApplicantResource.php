@@ -33,6 +33,9 @@ class ApplicantResource extends JsonResource
             'status_label' => $this->status->label(),
             'stage' => $this->stage(),
             'shortlisted' => $this->shortlisted_at !== null,
+            // Rejected only: by "ai" or "employer", the reason code + label
+            // and a note ("AI match 28%: …"). The karigar never sees this.
+            'rejection' => $this->rejectionInfo(),
             'cover_note' => $this->cover_note,
             'expected_wage' => $this->expected_wage,
             // Always true: an applicant's number shows without an unlock.

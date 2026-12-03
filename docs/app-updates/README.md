@@ -12,6 +12,7 @@ file, each with that app's own endpoints.
 
 | Date | Employer app | Worker app |
 |---|---|---|
+| [2026-12-03](2026-12-03/) | [Applicants: `rejection` (who + why), reject `reason`/`note`, interview reschedule says old → new time](2026-12-03/employer-reject-reasons-and-reschedule.md) | — |
 | [2026-12-03](2026-12-03/) | [Karigar Database "Matching skills": `match_job` filter + `match_jobs` choices; Manage Job header without the empty craft chip](2026-12-03/employer-database-matching-skills-filter.md) | — |
 | [2026-12-03](2026-12-03/) | [Karigar Database: `applied_similar_count` and applicants of other employers' jobs in the craft filter; areas now include OSM mohallas and villages](2026-12-03/employer-similar-job-applicants-and-more-areas.md) | — |
 | [2026-12-03](2026-12-03/) | [QA round: `contact_defaults`, `default_expires_at`, `job_live_days` in form-options; `details[]` for AI drafts; database `job_id` + `origin`; craft-based sign-up lists; dashboard `kyc_status` + `first_day`; "/ month"](2026-12-03/employer-qa-round-job-form-database-signup-home.md) | — |

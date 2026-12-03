@@ -28,6 +28,10 @@ A karigar profile lists crafts only (Tailoring, Crochet…), not job sub-skills 
 - **Manage Job header:** the craft chip is hidden when a job has no craft. It used to draw an empty chip that looked like a blank circle (live job 183 "Driver" has no category). The status pill now sits beside the title.
 - **Strings:** new text in Hindi and Hinglish.
 
+## Web panel (same as the app)
+
+The web Karigar Database (`/employer/workers`) has the same **Matching skills** dropdown: Any, "Skills of all my live jobs", or one live job. It takes the same `match_job` value, and a picked job is where distances are measured from. The app API and the web share `App\Support\MatchingSkills`, so both give the same list.
+
 ## Admin (web)
 
 In Admin → Users, the employer "Bonus" box now reads "Extra database contacts (not AI credits)", with an "Add AI credits →" link. The save message also says what changed. A tester had typed 600 there expecting AI credits, which showed as 620 Karigar Database contacts.

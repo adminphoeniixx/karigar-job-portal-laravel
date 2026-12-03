@@ -4,6 +4,7 @@ use App\Enums\JobStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Api\Employer\WorkerDirectoryController;
 use App\Models\User;
+use App\Support\MatchingSkills;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 // Karigar Database "Matching skills" (3 Dec 2026): karigars whose craft is
@@ -58,4 +59,22 @@ it('filters on the crafts of the picked job or of every live job', function () {
         // A job of another employer's (or one without a craft) matches nobody.
         ->and(matchFilter(['match_crafts' => []]))->toBe('user_id:=[`0`]')
         ->and(matchFilter([]))->toBe('');
+});
+
+it('offers the same matching choices on the web Karigar Database', function () {
+    $this->actingAs($this->employer)
+        ->get('/employer/workers?match_job='.$this->tailor->id)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('workers/Index')
+            ->has('matchJobs', 2)
+            ->where('matchJobs.1.category', 'Tailoring')
+            ->where('filters.match_job', (string) $this->tailor->id));
+
+    $this->actingAs($this->employer)->get('/employer/workers?match_job=nonsense')->assertSessionHasErrors('match_job');
+});
+
+it('builds the same filter for the app and the web', function () {
+    expect(MatchingSkills::filter(['Tailoring']))->toBe('skills:=[`Tailoring`]')
+        ->and(MatchingSkills::filter([]))->toBe('user_id:=[`0`]');
 });

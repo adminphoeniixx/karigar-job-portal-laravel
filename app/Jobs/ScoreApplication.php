@@ -115,6 +115,17 @@ class ScoreApplication implements ShouldQueue
      * never touches an application the employer has already moved on, nor one
      * on a job where the employer switched the AI shortlist off.
      */
+    /**
+     * "AI match 28%: …" from what the scorer said, for the employer's card.
+     */
+    private function rejectionNote(JobApplication $application, int $score): string
+    {
+        $flags = collect((array) ($application->ai_red_flags ?? []))->map(fn ($f) => trim((string) $f))->filter()->take(3);
+        $why = $flags->isNotEmpty() ? $flags->join('; ') : trim((string) ($application->ai_summary ?? ''));
+
+        return trim(__('AI match :score%', ['score' => $score]).($why !== '' ? ': '.$why : ''));
+    }
+
     private function maybeAutoReject(JobApplication $application, int $score): void
     {
         if (! Setting::bool(self::REJECT_ENABLED_KEY, false) || ! $application->job->ai_shortlist_enabled) {
@@ -133,10 +144,11 @@ class ScoreApplication implements ShouldQueue
             return;
         }
 
-        $application->update([
-            'status' => ApplicationStatus::Rejected,
-            'status_changed_at' => now(),
-        ]);
+        $application->update(JobApplication::rejectionFields(
+            JobApplication::REJECTED_BY_AI,
+            'ai_low_match',
+            $this->rejectionNote($application, $score),
+        ));
 
         $application->worker->notify(new ApplicationStatusNotification($application));
     }
