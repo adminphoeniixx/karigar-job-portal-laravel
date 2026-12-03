@@ -1,8 +1,9 @@
-"""Pull localities (suburb / neighbourhood / quarter) and villages out of an
-OSM .pbf as TSV: name, place, lat, lng. The area list is in English like the
-post-office names: name:en or a Latin name first, else a Hindi / Marathi
-(Devanagari) name spelt in English by hindi_roman.py: most villages in UP,
-Bihar and MP carry only those."""
+"""Pull localities (suburb / neighbourhood / quarter), villages and hamlets
+out of an OSM .pbf as TSV: name, place, lat, lng. The area list is in English
+like the post-office names: name:en or a Latin name first, else a Hindi /
+Marathi (Devanagari) name spelt in English by hindi_roman.py. Hamlets (the
+purwa / majra of a village) are most of what OSM has in UP and Bihar beyond
+the villages that already have a post office."""
 import re
 import sys
 
@@ -13,7 +14,7 @@ import osmium
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hindi_roman import is_devanagari, romanize  # noqa: E402
 
-PLACES = {'suburb', 'neighbourhood', 'quarter', 'village'}
+PLACES = {'suburb', 'neighbourhood', 'quarter', 'village', 'hamlet'}
 LATIN = re.compile(r"^[A-Za-z0-9 .,'()&/\-]+$")
 
 
