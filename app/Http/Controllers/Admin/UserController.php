@@ -126,6 +126,6 @@ class UserController extends Controller
             'contact_quota_bonus' => $data['contact_quota_bonus'],
         ]);
 
-        return back()->with('success', __('Contact quota updated for :name.', ['name' => $user->name]));
+        return back()->with('success', __('Extra Karigar Database contacts for :name set to :n (AI credits are added under AI Credits).', ['name' => $user->name, 'n' => $data['contact_quota_bonus']]));
     }
 }

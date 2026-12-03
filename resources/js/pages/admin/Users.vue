@@ -104,8 +104,8 @@ const roleBadge: Record<string, string> = {
                     <div class="truncate text-xs text-muted-foreground">{{ [u.phone, u.email].filter(Boolean).join(' · ') }} · joined {{ u.created_at }}</div>
                     <!-- Employer worker-database quota -->
                     <div v-if="u.is_employer" class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                        <span class="inline-flex items-center gap-1 text-muted-foreground"><Database class="size-3.5" /> DB access: <strong class="text-foreground">{{ (u.quota_total ?? 0).toLocaleString('en-IN') }}</strong> contacts</span>
-                        <span class="text-muted-foreground">Bonus:</span>
+                        <span class="inline-flex items-center gap-1 text-muted-foreground"><Database class="size-3.5" /> Karigar Database contacts: <strong class="text-foreground">{{ (u.quota_total ?? 0).toLocaleString('en-IN') }}</strong> (plan + extra)</span>
+                        <span class="text-muted-foreground">Extra database contacts (not AI credits):</span>
                         <input
                             type="number"
                             min="0"
@@ -114,6 +114,7 @@ const roleBadge: Record<string, string> = {
                             @input="bonuses[u.id] = Number(($event.target as HTMLInputElement).value)"
                         />
                         <button class="rounded-lg bg-orange-500/10 px-2.5 py-1 font-medium text-orange-600 transition hover:bg-orange-500/20 dark:text-orange-300" @click="saveQuota(u)">Save</button>
+                        <Link href="/admin/ai-credits" class="text-muted-foreground underline underline-offset-2 hover:text-foreground">Add AI credits →</Link>
                     </div>
                 </div>
                 <div class="flex shrink-0 items-center gap-1">
