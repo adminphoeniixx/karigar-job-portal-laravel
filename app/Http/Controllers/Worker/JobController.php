@@ -27,16 +27,36 @@ class JobController extends Controller
         $unavailable = $request->user()->isUnavailableWorker();
 
         // Nearest first from the karigar's point, as in the app.
-        $origin = $unavailable ? null : JobFeed::for($request->user())->point();
+        $user = $request->user();
+        $origin = $unavailable ? null : JobFeed::for($user)->point();
+
+        // No search typed: the app's feed (own crafts, nearest first, jobs
+        // already applied to left out), with a link to every job. The web
+        // listed all crafts and applied jobs with no mark, while the
+        // dashboard counted 16 (QA 4 Dec 2026).
+        $forYou = ! $unavailable && collect($filters)->filter(fn ($value) => filled($value))->isEmpty() && ! $request->boolean('all');
+
+        $jobs = match (true) {
+            $unavailable => new LengthAwarePaginator([], 0, 15),
+            $forYou => JobFeed::for($user)->query()->paginate(15)->withQueryString(),
+            default => JobSearch::paginate($filters, origin: $origin),
+        };
+
+        // Jobs the karigar applied to say so ("Applied", "Selected"...).
+        $mine = $jobs->isEmpty() ? collect() : $user->applications()
+            ->whereIn('job_listing_id', collect($jobs->items())->pluck('id'))
+            ->get(['job_listing_id', 'status'])
+            ->mapWithKeys(fn ($application) => [$application->job_listing_id => $application->status->workerLabel()]);
 
         return Inertia::render('worker/Jobs', [
-            'jobs' => $unavailable
-                ? new LengthAwarePaginator([], 0, 15)
-                : JobSearch::paginate($filters, origin: $origin)->through(fn (JobListing $job) => $job
-                    ->setAttribute('distance_km', JobSearch::distanceTo($origin, $job))
-                    ->forPublicPage()),
+            'jobs' => $jobs->through(fn (JobListing $job) => $job
+                ->setAttribute('distance_km', JobSearch::distanceTo($origin, $job))
+                ->setAttribute('my_status', $mine[$job->id] ?? null)
+                ->forPublicPage()),
             'filters' => $filters,
             'unavailable' => $unavailable,
+            'forYou' => $forYou,
+            'showingAll' => $request->boolean('all'),
         ]);
     }
 

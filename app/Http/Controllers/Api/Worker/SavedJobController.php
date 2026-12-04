@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\Worker;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\SavedJobResource;
 use App\Models\JobListing;
+use App\Support\JobFeed;
+use App\Support\JobSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -23,6 +25,11 @@ class SavedJobController extends Controller
             ->with('job', 'job.employer:id,name', 'job.employer.kyc', 'job.employer.employerProfile:id,user_id,company_name')
             ->latest()
             ->paginate(15);
+
+        // km from where the karigar's feed measures, as on every other job
+        // card (it was null here, QA 4 Dec 2026).
+        $origin = JobFeed::for($request->user())->point();
+        $saved->getCollection()->each(fn ($item) => $item->job?->setAttribute('distance_km', JobSearch::distanceTo($origin, $item->job)));
 
         return SavedJobResource::collection($saved);
     }

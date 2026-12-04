@@ -160,8 +160,9 @@ class JobListingRequest extends FormRequest
             'category' => ['nullable', 'string', 'max:100'],
             'skills' => ['nullable', 'array', 'max:30'],
             'skills.*' => ['string', 'max:50'],
-            'wage_min' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
-            'wage_max' => ['nullable', 'numeric', 'min:0', 'max:10000000', 'gte:wage_min'],
+            // Monthly pay: ₹20,00,091 a month went through (QA 4 Dec 2026).
+            'wage_min' => ['nullable', 'numeric', 'min:0', 'max:500000'],
+            'wage_max' => ['nullable', 'numeric', 'min:0', 'max:500000', 'gte:wage_min'],
             'wage_type' => ['nullable', 'string', Rule::in(ReferenceData::WAGE_TYPES)],
             'address' => ['nullable', 'string', 'max:255'],
             'city' => ['nullable', 'string', 'max:100'],
@@ -305,6 +306,9 @@ class JobListingRequest extends FormRequest
         return [
             'contact_designation.required' => __('Enter the contact person’s designation, e.g. Owner or Supervisor.'),
             'reach_city.required' => __('Pick the city the karigars should come from.'),
+            'wage_min.max' => __('Monthly pay can be at most ₹5,00,000.'),
+            'wage_max.max' => __('Monthly pay can be at most ₹5,00,000.'),
+            'wage_max.gte' => __('Maximum wage cannot be lower than minimum wage.'),
             'incentive_min.lte' => __('The minimum bonus cannot be more than the maximum.'),
             'worker_fee_receiver.required' => __('Say who receives the fee or deposit.'),
             'worker_fee_note.required' => __('Explain why this fee or deposit is required.'),

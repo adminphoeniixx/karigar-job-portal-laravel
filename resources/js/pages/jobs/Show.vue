@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { craftName } from '@/lib/crafts';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, ArrowRight, BadgeCheck, Bookmark, Briefcase, Check, Clock, Gift, IndianRupee, MapPin, Phone, Sun, UserPlus, Users, Wallet } from '@lucide/vue';
 import { computed, ref } from 'vue';
@@ -23,6 +24,7 @@ interface Job extends JobRequirementFields {
     wage_type: string | null;
     address: string | null;
     city: string | null;
+    distance_km?: number | null;
     state: string | null;
     latitude: string | null;
     longitude: string | null;
@@ -154,7 +156,7 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
             <div class="mt-8 border-b border-foreground/15 pb-8">
                 <div class="flex flex-wrap items-start justify-between gap-4">
                     <div class="flex flex-wrap items-center gap-3">
-                        <div class="label-rule text-primary">{{ job.category || $t('jobs.browseTitle') }}</div>
+                        <div class="label-rule text-primary">{{ craftName(job.category) || $t('jobs.browseTitle') }}</div>
                     </div>
                     <button
                         v-if="isAuthed"
@@ -168,7 +170,7 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
 
                 <h1 class="display-lg mt-5 max-w-3xl">{{ job.title }}</h1>
                 <p class="mt-4 inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                    <MapPin class="size-4" /> {{ [job.city, job.state].filter(Boolean).join(', ') || $t('jobs.locationNA') }}
+                    <MapPin class="size-4" /> <template v-if="job.distance_km != null"><b class="font-semibold text-foreground">{{ $t('jobs.kmAway', { km: job.distance_km < 10 ? job.distance_km : Math.round(job.distance_km) }) }}</b> · </template>{{ [job.city, job.state].filter(Boolean).join(', ') || $t('jobs.locationNA') }}
                     <span class="text-foreground/25">·</span> {{ $t('jobs.by') }} {{ job.employer.name }}
                 </p>
             </div>
@@ -267,7 +269,7 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
                         <div class="flex items-center gap-2 text-sm font-bold"><Check class="size-4" /> {{ $t('jobs.applied') }}</div>
                         <p v-if="!isOpen" class="mt-2 text-sm">{{ $t('jobs.noLongerHiring') }}</p>
                         <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                            <span class="inline-flex items-center gap-1.5 capitalize"><Clock class="size-3.5" /> {{ $t(`status.${application.status}`) }}</span>
+                            <span class="inline-flex items-center gap-1.5"><Clock class="size-3.5" /> {{ $t(`workerStatus.${application.status}`) }}</span>
                             <span class="text-xs opacity-70">{{ application.created_at }}</span>
                         </div>
                         <Link href="/worker/applications" class="link-underline mt-3 inline-flex items-center gap-1 text-sm font-semibold">

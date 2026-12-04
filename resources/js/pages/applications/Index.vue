@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ChevronDown, FileText, MapPin, Star } from '@lucide/vue';
+import { CalendarCheck, ChevronDown, FileText, MapPin, Star } from '@lucide/vue';
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ApplicationTracker from '@/components/ApplicationTracker.vue';
@@ -15,6 +15,11 @@ interface Application {
     created_at: string;
     shortlisted_at: string | null;
     tracking_steps: TrackStep[];
+    // The booked interview; the time is IST as typed, shown as sent.
+    interview: { at: string; at_label: string; mode: 'site' | 'phone' | 'video' | null; mode_label: string; note: string | null } | null;
+    offer: { wage_label: string | null; start_date_label: string | null; message: string | null; address: string | null; contact_name: string | null; contact_phone: string | null } | null;
+    company: string;
+    job_open: boolean;
     job: {
         id: number;
         title: string;
@@ -26,16 +31,24 @@ interface Application {
     };
 }
 
-defineProps<{
+const props = defineProps<{
     applications: { data: Application[]; links: { url: string | null; label: string; active: boolean }[] };
+    status: string | null;
 }>();
+
+// The app's tabs (QA 4 Dec 2026).
+const tabs = ['all', 'pending', 'accepted', 'rejected', 'withdrawn'] as const;
+const pickTab = (tab: string) =>
+    router.get('/worker/applications', tab === 'all' ? {} : { status: tab }, { preserveScroll: true, preserveState: true });
+const go = (url: string | null) => url && router.visit(url);
 
 const { t } = useI18n();
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'My Applications', href: '/worker/applications' }] } });
 
 const statusPill: Record<string, string> = {
-    accepted: 'bg-orange-500/10 text-orange-600 ring-orange-500/20 dark:text-orange-300',
+    // Selected is good news: green, as in the app.
+    accepted: 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300',
     rejected: 'bg-rose-500/10 text-rose-600 ring-rose-500/20 dark:text-rose-300',
     withdrawn: 'bg-muted text-muted-foreground ring-border',
     pending: 'bg-amber-500/10 text-amber-600 ring-amber-500/20 dark:text-amber-300',
@@ -62,6 +75,18 @@ const withdraw = (id: number) => {
     <div class="flex flex-col gap-6 p-4 md:p-6">
         <PageHeader :icon="FileText" :title="$t('applications.title')" :description="$t('applications.subtitle')" />
 
+        <div class="-mb-2 flex gap-1.5 overflow-x-auto pb-1">
+            <button
+                v-for="tab in tabs"
+                :key="tab"
+                class="shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition"
+                :class="(props.status ?? 'all') === tab ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300' : 'hover:bg-muted'"
+                @click="pickTab(tab)"
+            >
+                {{ $t(`applicationsTabs.${tab}`) }}
+            </button>
+        </div>
+
         <div class="overflow-hidden rounded-2xl border bg-card shadow-sm">
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
@@ -83,8 +108,32 @@ const withdraw = (id: number) => {
                                 <div class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                                     <span class="inline-flex items-center gap-1"><MapPin class="size-3" /> {{ [a.job.city, a.job.state].filter(Boolean).join(', ') || '—' }}</span>
                                     <span>{{ $t('jobs.posted') }} {{ fmtDate(a.job.created_at) }}</span>
-                                    <span v-if="a.job.expires_at" class="font-medium text-rose-500 dark:text-rose-400">{{ $t('jobs.expires') }} {{ fmtDate(a.job.expires_at) }}</span>
-                                    <span class="sm:hidden">{{ a.job.employer.name }} · {{ $t('applications.applied') }} {{ fmtDate(a.created_at) }}</span>
+                                    <span v-if="!a.job_open" class="font-medium text-muted-foreground">{{ $t('applicationsTabs.jobClosed') }}</span>
+                                    <span v-else-if="a.job.expires_at" class="font-medium text-rose-500 dark:text-rose-400">{{ $t('jobs.expires') }} {{ fmtDate(a.job.expires_at) }}</span>
+                                    <span class="sm:hidden">{{ a.company }} · {{ $t('applications.applied') }} {{ fmtDate(a.created_at) }}</span>
+                                </div>
+                                <div
+                                    v-if="a.interview && (a.status === 'pending' || a.status === 'accepted')"
+                                    class="mt-2 flex items-start gap-1.5 rounded-lg bg-orange-500/10 px-2.5 py-1.5 text-xs text-orange-700 dark:text-orange-300"
+                                >
+                                    <CalendarCheck class="mt-0.5 size-3.5 shrink-0" />
+                                    <span>
+                                        <span class="font-semibold">{{ $t('workerInterview.title') }} · {{ a.interview.at_label }}</span>
+                                        · {{ $t(`workerInterview.${a.interview.mode ?? 'unknown'}`) }}
+                                        <span v-if="a.interview.note" class="block text-muted-foreground">{{ a.interview.note }}</span>
+                                    </span>
+                                </div>
+                                <!-- The hire offer, as the app shows it. -->
+                                <div v-if="a.offer" class="mt-2 rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-xs text-emerald-800 dark:text-emerald-200">
+                                    <p class="font-semibold">{{ $t('workerOffer.title') }}</p>
+                                    <p v-if="a.offer.wage_label">{{ $t('workerOffer.pay') }}: {{ a.offer.wage_label }}</p>
+                                    <p v-if="a.offer.start_date_label">{{ $t('workerOffer.joining') }}: {{ a.offer.start_date_label }}</p>
+                                    <p v-if="a.offer.address" class="text-muted-foreground">{{ a.offer.address }}</p>
+                                    <p v-if="a.offer.contact_phone">
+                                        {{ $t('workerOffer.contact') }}: {{ a.offer.contact_name }} ·
+                                        <a :href="`tel:${a.offer.contact_phone}`" class="font-semibold underline">{{ a.offer.contact_phone }}</a>
+                                    </p>
+                                    <p v-if="a.offer.message" class="italic">“{{ a.offer.message }}”</p>
                                 </div>
                                 <!-- Phones: the status sits under the job instead of in its own column. -->
                                 <div class="mt-2 flex items-center gap-1.5 sm:hidden">
@@ -96,14 +145,14 @@ const withdraw = (id: number) => {
                                 </span>
                                 <span
                                     v-else
-                                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 ring-inset"
+                                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset"
                                     :class="statusPill[a.status]"
                                 >
                                     {{ $t(`workerStatus.${a.status}`) }}
                                 </span>
                                 </div>
                             </td>
-                            <td class="hidden px-5 py-3.5 text-muted-foreground sm:table-cell">{{ a.job.employer.name }}</td>
+                            <td class="hidden px-5 py-3.5 text-muted-foreground sm:table-cell">{{ a.company }}</td>
                             <td class="hidden px-5 py-3.5 whitespace-nowrap text-muted-foreground sm:table-cell">{{ fmtDate(a.created_at) }}</td>
                             <td class="hidden px-5 py-3.5 sm:table-cell">
                                 <!-- One pill: "Shortlisted" while the employer decides, then the decision itself. -->
@@ -116,7 +165,7 @@ const withdraw = (id: number) => {
                                     </span>
                                     <span
                                         v-else
-                                        class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 ring-inset"
+                                        class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset"
                                         :class="statusPill[a.status]"
                                     >
                                         {{ $t(`workerStatus.${a.status}`) }}
@@ -159,6 +208,19 @@ const withdraw = (id: number) => {
                     </tbody>
                 </table>
             </div>
+        </div>
+
+        <!-- Only 15 a page: the rest were out of reach (QA 4 Dec 2026). -->
+        <div v-if="applications.links.length > 3" class="flex flex-wrap items-center justify-center gap-1">
+            <button
+                v-for="link in applications.links"
+                :key="link.label"
+                :disabled="!link.url"
+                class="min-w-9 rounded-lg border px-3 py-1.5 text-sm transition disabled:opacity-40"
+                :class="link.active ? 'border-orange-500 bg-orange-500/10 font-semibold text-orange-600 dark:text-orange-300' : 'hover:bg-muted'"
+                @click="go(link.url)"
+                v-html="link.label"
+            />
         </div>
     </div>
 </template>

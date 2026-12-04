@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 import PageHeader from '@/components/PageHeader.vue';
 import { citiesFor, indianStates } from '@/data/indianLocations';
 import { commonSkills } from '@/data/skills';
+import { craftName } from '@/lib/crafts';
 import { wageText } from '@/lib/utils';
 
 interface Job {
@@ -24,6 +25,8 @@ interface Job {
     employer: { id: number; name: string };
     // km from the karigar's point, as in the app (null without one).
     distance_km?: number | null;
+    // "Applied", "Selected", "Not selected" or "Withdrawn" once applied.
+    my_status?: string | null;
 }
 
 const props = defineProps<{
@@ -31,6 +34,9 @@ const props = defineProps<{
     filters: Record<string, string | number | null>;
     // "Available for work" is off: no jobs, only the switch to come back.
     unavailable?: boolean;
+    // No search typed: the app's feed (own crafts, nearest first, not applied).
+    forYou?: boolean;
+    showingAll?: boolean;
 }>();
 
 const turningOn = ref(false);
@@ -41,7 +47,16 @@ const turnOn = () => {
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Browse Jobs', href: '/worker/jobs' }] } });
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const craft = (name: string | null) => craftName(name, locale.value);
+// The karigar's own status words, as on My Applications.
+const statusKey: Record<string, string> = { Applied: 'workerStatus.pending', Selected: 'workerStatus.accepted', 'Not selected': 'workerStatus.rejected', Withdrawn: 'status.withdrawn' };
+const statusClass: Record<string, string> = {
+    Applied: 'bg-sky-500/10 text-sky-700 dark:text-sky-300',
+    Selected: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+    'Not selected': 'bg-muted text-muted-foreground',
+    Withdrawn: 'bg-muted text-muted-foreground',
+};
 const page = usePage();
 const categories = computed(() => (page.props.categories as string[] | undefined) ?? []);
 
@@ -64,13 +79,14 @@ const searching = ref(false);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 const run = () => {
-    const params = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== '' && v !== null));
+    const params: Record<string, string> = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== '' && v !== null));
+    if (props.showingAll) params.all = '1';
     searching.value = true;
     router.get('/worker/jobs', params, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
-        only: ['jobs', 'filters'],
+        only: ['jobs', 'filters', 'forYou', 'showingAll'],
         onFinish: () => (searching.value = false),
     });
 };
@@ -95,7 +111,7 @@ const clearAll = () => {
 const hasFilters = computed(() => Object.values(form).some((v) => v !== ''));
 
 // The same wording as the public job list and the job page: "₹12,000–20,000 / month".
-const wage = (j: Job) => wageText(j.wage_min, j.wage_max, j.wage_type) ?? t('jobs.negotiable');
+const wage = (j: Job) => wageText(j.wage_min, j.wage_max, j.wage_type)?.replace('/ month', '/ ' + t('jobs.month')) ?? t('jobs.negotiable');
 
 const fmtDate = (iso: string | null): string =>
     iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -161,6 +177,14 @@ const fmtDate = (iso: string | null): string =>
             </div>
         </div>
 
+        <!-- The app's feed when nothing is typed; a link to every job -->
+        <div v-if="forYou || (showingAll && !hasFilters)" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 text-sm">
+            <span class="text-muted-foreground">{{ forYou ? $t('jobs.forYouTitle') : '' }}</span>
+            <Link :href="forYou ? '/worker/jobs?all=1' : '/worker/jobs'" class="font-semibold text-primary hover:underline">
+                {{ forYou ? $t('jobs.forYouAll') : $t('jobs.forYouBack') }}
+            </Link>
+        </div>
+
         <!-- Results -->
         <div v-if="jobs.data.length" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Link
@@ -170,8 +194,9 @@ const fmtDate = (iso: string | null): string =>
                 class="group flex flex-col rounded-2xl border bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
             >
                 <div class="flex items-center justify-between">
-                    <span v-if="job.category" class="rounded-full bg-orange-500/10 px-2.5 py-0.5 text-xs font-semibold text-orange-600 dark:text-orange-300">{{ job.category }}</span>
+                    <span v-if="job.category" class="rounded-full bg-orange-500/10 px-2.5 py-0.5 text-xs font-semibold text-orange-600 dark:text-orange-300">{{ craft(job.category) }}</span>
                     <span v-else></span>
+                    <span v-if="job.my_status" class="ml-auto mr-2 rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="statusClass[job.my_status] ?? 'bg-muted text-muted-foreground'">{{ statusKey[job.my_status] ? $t(statusKey[job.my_status]) : job.my_status }}</span>
                     <ArrowUpRight class="size-4 text-muted-foreground/40 transition group-hover:text-orange-500" />
                 </div>
                 <h3 class="mt-3 text-lg font-bold leading-snug">{{ job.title }}</h3>
@@ -192,7 +217,7 @@ const fmtDate = (iso: string | null): string =>
         <div v-else class="rounded-2xl border border-dashed bg-card px-5 py-16 text-center">
             <div class="mx-auto flex size-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground"><Briefcase class="size-7" /></div>
             <p class="mt-4 font-medium">{{ $t('jobs.noJobs') }}</p>
-            <p class="mt-1 text-sm text-muted-foreground">Try a different search or location.</p>
+            <p class="mt-1 text-sm text-muted-foreground">{{ $t('jobs.tryDifferent') }}</p>
         </div>
 
         <!-- Pagination -->

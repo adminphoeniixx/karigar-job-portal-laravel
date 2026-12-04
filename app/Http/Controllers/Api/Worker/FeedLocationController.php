@@ -44,17 +44,33 @@ class FeedLocationController extends Controller
     public function update(Request $request, Geocoder $geocoder): JsonResponse
     {
         $data = $request->validate([
-            'latitude' => ['required', 'numeric', 'between:-90,90'],
-            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            // profile=true: the pin on the karigar's profile. A karigar who
+            // had picked another town had no way back to it (QA 4 Dec 2026).
+            'profile' => ['nullable', 'boolean'],
+            'latitude' => ['exclude_if:profile,true', 'required', 'numeric', 'between:-90,90'],
+            'longitude' => ['exclude_if:profile,true', 'required', 'numeric', 'between:-180,180'],
             'label' => ['nullable', 'string', 'max:150'],
             'all' => ['nullable', 'boolean'],
         ]);
 
+        $user = $request->user();
+        $profile = $user->workerProfile()->firstOrCreate([]);
+
+        if ($request->boolean('profile')) {
+            if ($profile->latitude === null || $profile->longitude === null) {
+                return response()->json([
+                    'message' => __('Your profile has no location yet. Add it in Edit Profile.'),
+                    'errors' => ['profile' => [__('Your profile has no location yet. Add it in Edit Profile.')]],
+                ], 422);
+            }
+            $data['latitude'] = (float) $profile->latitude;
+            $data['longitude'] = (float) $profile->longitude;
+            $data['label'] = collect([$profile->area ?? null, $profile->city])->filter()->unique()->join(', ') ?: __('Your profile location');
+        }
+
         $label = trim((string) ($data['label'] ?? ''))
             ?: ($geocoder->reverse((float) $data['latitude'], (float) $data['longitude'])['label'] ?? __('Pinned location'));
 
-        $user = $request->user();
-        $profile = $user->workerProfile()->firstOrCreate([]);
         $profile->update([
             'feed_location_label' => $label,
             'feed_latitude' => $data['latitude'],
@@ -86,8 +102,16 @@ class FeedLocationController extends Controller
         $profile->update(['feed_location_label' => null, 'feed_latitude' => null, 'feed_longitude' => null]);
         $user->setRelation('workerProfile', $profile);
 
+        // Without the phone's position the feed falls back to the profile
+        // pin; the message said "current location" either way.
+        $message = isset($data['lat'])
+            ? __('Showing jobs near your current location.')
+            : ($profile->latitude !== null && $profile->longitude !== null
+                ? __('Showing jobs near your profile location.')
+                : __('Showing jobs near your city.'));
+
         return response()->json([
-            'message' => __('Showing jobs near your current location.'),
+            'message' => $message,
             'location' => $profile->feedLocation(),
             'jobs' => $this->jobs(
                 $request,

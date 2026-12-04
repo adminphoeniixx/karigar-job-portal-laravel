@@ -51,8 +51,22 @@ class WorkerDirectoryController extends Controller
         $search = WorkerProfile::search(trim($filters['q'] ?? '') ?: '*')
             ->query(fn ($query) => $query->with('user:id,name,email,phone'));
 
-        if ($filterBy !== '') {
-            $search->options(['filter_by' => $filterBy]);
+        // A job picked under "Matching skills" is where distances are from.
+        $point = KarigarLocation::directoryOrigin(
+            $request->user(),
+            null,
+            ctype_digit((string) ($filters['match_job'] ?? '')) ? (int) $filters['match_job'] : null,
+        )['point'];
+
+        // Nearest first when nothing was typed, as in the app; the web listed
+        // karigars in index order (QA 4 Dec 2026).
+        $sortBy = $point !== null && trim((string) ($filters['q'] ?? '')) === ''
+            ? sprintf('location(%F, %F):asc', $point[0], $point[1])
+            : '';
+
+        $options = array_filter(['filter_by' => $filterBy, 'sort_by' => $sortBy], fn ($v) => $v !== '');
+        if ($options !== []) {
+            $search->options($options);
         }
 
         // The plan (+ admin bonus) decides how far down the results the
@@ -69,12 +83,6 @@ class WorkerDirectoryController extends Controller
             ? new LengthAwarePaginator([], 0, $perPage, $page, ['path' => $request->url()])
             : $search->paginate($perPage)->withQueryString();
 
-        // A job picked under "Matching skills" is where distances are from.
-        $point = KarigarLocation::directoryOrigin(
-            $request->user(),
-            null,
-            ctype_digit((string) ($filters['match_job'] ?? '')) ? (int) $filters['match_job'] : null,
-        )['point'];
         $othersUnlocked = $wallet->othersUnlockCounts($workers->getCollection()->pluck('user_id')->all());
 
         $index = 0;

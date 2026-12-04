@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Employer;
 
 use App\Enums\ApplicationStatus;
+use App\Enums\JobStatus;
 use App\Enums\ScreeningCallStatus;
 use App\Http\Controllers\Controller;
 use App\Jobs\ScoreApplication;
@@ -62,7 +63,7 @@ class ApplicantController extends Controller
                 'status' => $a->status->value,
                 'cover_note' => $a->cover_note,
                 'expected_wage' => $a->expected_wage,
-                'shortlisted' => $a->shortlisted_at !== null,
+                'shortlisted' => $a->shortlisted_at !== null && $a->status === ApplicationStatus::Pending,
                 'created_at' => $a->created_at?->diffForHumans(),
                 'tracking_steps' => $a->trackingSteps(),
                 // AI match scoring — null until the ScoreApplication job ran.
@@ -119,7 +120,8 @@ class ApplicantController extends Controller
 
         return Inertia::render('applicants/Index', [
             // interview_mode: what the confirm-interview modal starts from.
-            'job' => [...$job->only('id', 'title'), 'interview_mode' => $job->bookedInterviewMode()],
+            // open: a closed job offers no actions (QA 4 Dec 2026).
+            'job' => [...$job->only('id', 'title'), 'interview_mode' => $job->bookedInterviewMode(), 'open' => $job->status === JobStatus::Active],
             'applications' => $applications,
             'sort' => $sort,
             'access' => $access->summary($job),
@@ -222,7 +224,7 @@ class ApplicantController extends Controller
 
             return back()->with('toast', [
                 'type' => 'success',
-                'message' => __('Applicant :status.', ['status' => $status->label()]),
+                'message' => $status->employerMessage(),
             ]);
         }
 
@@ -252,7 +254,7 @@ class ApplicantController extends Controller
 
         return back()->with('toast', [
             'type' => 'success',
-            'message' => __('Applicant :status.', ['status' => $application->status->label()]),
+            'message' => $application->status->employerMessage(),
         ]);
     }
 
@@ -262,6 +264,8 @@ class ApplicantController extends Controller
     public function shortlisted(Request $request): Response
     {
         $applications = JobApplication::whereNotNull('shortlisted_at')
+            // Open ones only: a rejected or hired applicant is out of the list.
+            ->where('status', ApplicationStatus::Pending)
             ->whereHas('job', fn ($q) => $q->where('employer_id', $request->user()->employerAccount()->id))
             ->with('worker:id,name,email,phone', 'worker.workerProfile', 'job:id,title,city,state')
             ->orderByDesc('shortlisted_at')
@@ -314,6 +318,10 @@ class ApplicantController extends Controller
             'mode' => ['required', 'string', 'in:'.implode(',', ReferenceData::INTERVIEW_MODES)],
             'note' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        if ($refusal = InterviewScheduling::refusal($application)) {
+            return back()->with('toast', ['type' => 'error', 'message' => $refusal]);
+        }
 
         $rescheduled = InterviewScheduling::schedule($application, $data['interview_at'], $data['mode'], $data['note'] ?? null);
 

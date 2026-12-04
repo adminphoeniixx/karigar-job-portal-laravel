@@ -67,7 +67,7 @@ it('emails the worker when an interview is scheduled, with the placeholders fill
             ->and($mail->bodyHtml)->toContain('Ramesh Kumar')
             ->and($mail->bodyHtml)->toContain('Sharma Builders')
             // The mode is shown as an instruction, not as the stored enum.
-            ->and($mail->bodyHtml)->toContain('In person, at the worksite')
+            ->and($mail->bodyHtml)->toContain('In person, at the workplace')
             ->and($mail->bodyHtml)->not->toContain('{{');
 
         return $mail->hasTo('ramesh@example.com');

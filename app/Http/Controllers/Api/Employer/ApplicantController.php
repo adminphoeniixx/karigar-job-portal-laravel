@@ -72,6 +72,8 @@ class ApplicantController extends Controller
     public function shortlisted(Request $request): AnonymousResourceCollection
     {
         $applications = JobApplication::whereNotNull('shortlisted_at')
+            // Open ones only: a rejected or hired applicant is out of the list.
+            ->where('status', ApplicationStatus::Pending)
             ->whereHas('job', fn ($q) => $q->where('employer_id', $request->user()->employerAccount()->id))
             ->with(self::CONTACT_FIELDS, 'worker.workerProfile', 'worker.kyc', 'job:id,title,city,state', 'latestScreeningCall', 'latestInterviewReminderCall')
             ->orderByDesc('shortlisted_at')
@@ -136,7 +138,7 @@ class ApplicantController extends Controller
         // still does.
         if (! $application->wasChanged(['status', 'offered_wage', 'start_date', 'offer_message'])) {
             return response()->json([
-                'message' => __('Applicant :status.', ['status' => $application->status->label()]),
+                'message' => $application->status->employerMessage(),
                 'applicant' => new ApplicantResource($application),
             ]);
         }
@@ -161,7 +163,7 @@ class ApplicantController extends Controller
         ]);
 
         return response()->json([
-            'message' => __('Applicant :status.', ['status' => $application->status->label()]),
+            'message' => $application->status->employerMessage(),
             'applicant' => new ApplicantResource($application),
         ]);
     }
@@ -229,10 +231,14 @@ class ApplicantController extends Controller
         $this->authorize('update', $application->job);
 
         $data = $request->validate([
-            'interview_at' => ['required', 'date'],
+            'interview_at' => ['required', 'date', 'after:now'],
             'mode' => ['required', 'string', 'in:'.implode(',', ReferenceData::INTERVIEW_MODES)],
             'note' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        if ($refusal = InterviewScheduling::refusal($application)) {
+            return response()->json(['message' => $refusal, 'code' => 'interview_not_allowed'], 422);
+        }
 
         $rescheduled = InterviewScheduling::schedule($application, $data['interview_at'], $data['mode'], $data['note'] ?? null);
         $application->loadMissing(self::CONTACT_FIELDS, 'worker.workerProfile', 'worker.kyc');

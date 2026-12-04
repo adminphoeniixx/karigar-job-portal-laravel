@@ -48,7 +48,7 @@ class JobController extends Controller
         $jobs = $request->user()->employerAccount()->jobListings()
             ->withCount([
                 'applications',
-                'applications as shortlisted_count' => fn ($q) => $q->whereNotNull('shortlisted_at'),
+                'applications as shortlisted_count' => fn ($q) => $q->whereNotNull('shortlisted_at')->whereIn('status', [ApplicationStatus::Pending, ApplicationStatus::Accepted]),
                 'applications as interview_count' => fn ($q) => $q->whereNotNull('interview_at')
                     ->whereNotIn('status', [ApplicationStatus::Accepted, ApplicationStatus::Rejected]),
                 'applications as hired_count' => fn ($q) => $q->where('status', ApplicationStatus::Accepted),
@@ -74,7 +74,7 @@ class JobController extends Controller
 
         $job->loadCount([
             'applications',
-            'applications as shortlisted_count' => fn ($q) => $q->whereNotNull('shortlisted_at'),
+            'applications as shortlisted_count' => fn ($q) => $q->whereNotNull('shortlisted_at')->whereIn('status', [ApplicationStatus::Pending, ApplicationStatus::Accepted]),
             'applications as interview_count' => fn ($q) => $q->whereNotNull('interview_at')
                 ->whereNotIn('status', [ApplicationStatus::Accepted, ApplicationStatus::Rejected]),
             'applications as hired_count' => fn ($q) => $q->where('status', ApplicationStatus::Accepted),

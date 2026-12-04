@@ -125,7 +125,7 @@ const unlockedByText = (n: number) => `${n} HR${n === 1 ? '' : 's'} unlocked thi
             <span>
                 Your plan gives access to <strong>{{ num(access.quota) }}</strong> karigar contacts.
                 <span v-if="unlocksLeft !== null"><strong>{{ num(unlocksLeft) }}</strong> contact unlocks left.</span>
-                <span v-else>Unlimited contact unlocks.</span>{{ ' ' }}<span class="text-muted-foreground">Unlocking a karigar reveals their number and uses one unlock, same as unlocking an applicant.</span>
+                <span v-else>Unlimited contact unlocks.</span>{{ ' ' }}<span class="text-muted-foreground">Unlocking a karigar shows their number and uses one unlock. Applicants’ numbers are always free.</span>
             </span>
             <Link href="/subscription#database" class="shrink-0 text-xs font-semibold text-orange-600 hover:underline dark:text-orange-400">Need more? Upgrade →</Link>
         </div>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { Activity, Bookmark, BriefcaseBusiness, Building2, ChartColumn, ClipboardCheck, Coins, CreditCard, Crown, FileText, Gauge, HardHat, Layers, LayoutGrid, Mail, MessageSquare, PhoneCall, Plus, Search, Send, Settings, ShieldCheck, SlidersHorizontal, Sparkles, Star, Tags, TicketPercent, UserRound, Users, UsersRound } from '@lucide/vue';
+import { Activity, Bookmark, BriefcaseBusiness, Building2, ChartColumn, ClipboardCheck, Coins, CreditCard, Crown, FileText, Gauge, HardHat, Layers, LayoutGrid, LifeBuoy, Mail, MessageSquare, PhoneCall, Plus, Search, Send, Settings, ShieldCheck, SlidersHorizontal, Sparkles, Star, Tags, TicketPercent, UserRound, Users, UsersRound } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppLogo from '@/components/AppLogo.vue';
@@ -21,6 +21,7 @@ import type { NavItem } from '@/types';
 const { t } = useI18n();
 const page = usePage();
 const role = computed(() => page.props.auth.user?.role ?? 'worker');
+const employerPlan = computed(() => (page.props.employerPlan as string | null | undefined) ?? null);
 const teamRole = computed(() => (page.props.auth as { teamRole?: string | null }).teamRole ?? 'owner');
 const chatUnread = computed(() => (page.props.chatUnread as number | undefined) ?? 0);
 
@@ -32,7 +33,10 @@ const navByRole = computed((): Record<string, NavItem[]> => ({
         { title: t('nav.savedJobs'), href: '/worker/saved', icon: Bookmark },
         { title: t('nav.myProfile'), href: '/worker/profile', icon: UserRound },
         { title: t('nav.aiResume'), href: '/worker/resume/builder', icon: Sparkles },
+        // Chats with employers: the app has them, the web sidebar did not.
+        { title: t('nav.messages'), href: '/messages', icon: MessageSquare, badge: chatUnread.value },
         { title: t('nav.kyc'), href: '/kyc', icon: ShieldCheck },
+        { title: t('help.menu'), href: '/help', icon: LifeBuoy },
     ],
     employer: [
         { title: t('nav.dashboard'), href: dashboard().url, icon: LayoutGrid },
@@ -48,6 +52,7 @@ const navByRole = computed((): Record<string, NavItem[]> => ({
         { title: t('nav.subscription'), href: '/subscription', icon: CreditCard },
         { title: t('nav.companyProfile'), href: '/employer/profile', icon: UserRound },
         { title: t('nav.kyc'), href: '/kyc', icon: ShieldCheck },
+        { title: t('help.menu'), href: '/help', icon: LifeBuoy },
     ],
     admin: [
         { title: 'Dashboard', href: dashboard().url, icon: LayoutGrid },
@@ -125,7 +130,7 @@ const mainNavItems = computed(() => {
             >
                 <Crown class="size-5 shrink-0" />
                 <div class="leading-tight">
-                    <div class="text-sm font-semibold">{{ t('auth.employer') }} {{ t('nav.plan') }}</div>
+                    <div class="text-sm font-semibold">{{ employerPlan ? `${employerPlan} ${t('nav.plan')}` : t('dashboard.planCard.noPlan') }}</div>
                     <div class="text-[11px] text-white/80">{{ t('nav.manageAccount') }}</div>
                 </div>
             </Link>

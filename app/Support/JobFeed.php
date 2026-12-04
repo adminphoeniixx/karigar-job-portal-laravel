@@ -203,7 +203,7 @@ final class JobFeed
     /**
      * What the feed was built from, for the app to say so.
      *
-     * @return array{type: string, categories: list<string>, location: string, location_label: string|null}
+     * @return array{type: string, categories: list<string>, location: string, location_label: string|null, latitude: float|null, longitude: float|null}
      */
     public function meta(): array
     {
@@ -215,25 +215,33 @@ final class JobFeed
             'location' => $this->locationSource,
             // The picked place's name while `location` is chosen.
             'location_label' => $this->locationLabel,
+            // The point distances are measured from, so the app's map
+            // picker opens there instead of the middle of India.
+            'latitude' => $this->point[0] ?? null,
+            'longitude' => $this->point[1] ?? null,
         ];
     }
 
     /**
-     * Distance in km from the karigar to a job's pin, NULL without a pin. An
-     * equirectangular approximation: plain arithmetic every database runs,
-     * and within a few percent at Indian latitudes and distances.
+     * Distance in km from the karigar to a job's pin, NULL without a pin.
+     * Great-circle (haversine), the same as search (Typesense) and the job
+     * page (JobSearch::distanceTo), so a job shows one km everywhere. Only
+     * SQRT/SIN/COS/ASIN/RADIANS: Postgres has them all; SQLite (tests) gets
+     * them from its math functions.
      *
      * @return array{0: string, 1: list<float>}
      */
     private function distanceSql(): array
     {
         [$lat, $lng] = $this->point;
-        $kmPerLngDegree = 111.32 * cos(deg2rad($lat));
 
         return [
             'CASE WHEN latitude IS NULL OR longitude IS NULL THEN NULL ELSE '
-                .'SQRT(((latitude - ?) * 111.32) * ((latitude - ?) * 111.32) + ((longitude - ?) * ?) * ((longitude - ?) * ?)) END',
-            [$lat, $lat, $lng, $kmPerLngDegree, $lng, $kmPerLngDegree],
+                .'12742 * ASIN(SQRT('
+                .'SIN(RADIANS(latitude - ?) / 2) * SIN(RADIANS(latitude - ?) / 2) + '
+                .'COS(RADIANS(?)) * COS(RADIANS(latitude)) * SIN(RADIANS(longitude - ?) / 2) * SIN(RADIANS(longitude - ?) / 2)'
+                .')) END',
+            [$lat, $lat, $lat, $lng, $lng],
         ];
     }
 }

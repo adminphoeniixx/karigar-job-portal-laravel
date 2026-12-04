@@ -41,7 +41,7 @@ class JobApplication extends Model
      * The employer's pipeline, in order: New → Shortlisted → Interview →
      * Hired / Rejected. Every application is in exactly one.
      */
-    public const STAGES = ['pending', 'shortlisted', 'interview', 'hired', 'rejected'];
+    public const STAGES = ['pending', 'shortlisted', 'interview', 'hired', 'rejected', 'withdrawn'];
 
     protected $fillable = [
         'job_listing_id', 'worker_id', 'cover_note', 'expected_wage', 'status', 'contact_unlocked', 'shortlisted_at', 'status_changed_at',
@@ -145,6 +145,8 @@ class JobApplication extends Model
         return match (true) {
             $this->status === ApplicationStatus::Accepted => 'hired',
             $this->status === ApplicationStatus::Rejected => 'rejected',
+            // It read "Pending" (QA 4 Dec 2026).
+            $this->status === ApplicationStatus::Withdrawn => 'withdrawn',
             $this->interview_at !== null => 'interview',
             $this->shortlisted_at !== null => 'shortlisted',
             default => 'pending',
@@ -165,11 +167,12 @@ class JobApplication extends Model
                 ->whereNull('interview_at'),
             'shortlisted' => $query->whereNotNull('shortlisted_at')
                 ->whereNull('interview_at')
-                ->whereNotIn('status', [ApplicationStatus::Accepted, ApplicationStatus::Rejected]),
+                ->where('status', ApplicationStatus::Pending),
             'interview' => $query->whereNotNull('interview_at')
-                ->whereNotIn('status', [ApplicationStatus::Accepted, ApplicationStatus::Rejected]),
+                ->where('status', ApplicationStatus::Pending),
             'hired' => $query->where('status', ApplicationStatus::Accepted),
             'rejected' => $query->where('status', ApplicationStatus::Rejected),
+            'withdrawn' => $query->where('status', ApplicationStatus::Withdrawn),
             default => $query,
         };
     }
@@ -220,6 +223,40 @@ class JobApplication extends Model
     /**
      * @return BelongsTo<JobListing, $this>
      */
+    /**
+     * The booked interview as the karigar sees it, NULL when none: the time
+     * (naive IST, never converted), how it happens in words, and the
+     * employer's note. The app API and the web page both use it, so neither
+     * shows the raw "site" again (QA 3 Dec 2026).
+     *
+     * @return array{at: string, at_label: string, mode: ?string, mode_label: string, note: ?string}|null
+     */
+    public function interviewForWorker(): ?array
+    {
+        if ($this->interview_at === null) {
+            return null;
+        }
+
+        return [
+            'at' => $this->interview_at->toIso8601String(),
+            'at_label' => $this->interview_at->format('d M Y, g:i A'),
+            'mode' => $this->interview_mode,
+            'mode_label' => self::interviewModeLabel($this->interview_mode),
+            'note' => $this->interview_note,
+        ];
+    }
+
+    /** "In person, at the workplace" for `site`, and so on. */
+    public static function interviewModeLabel(?string $mode): string
+    {
+        return match ($mode) {
+            'site' => __('In person, at the workplace'),
+            'phone' => __('Over the phone'),
+            'video' => __('Video call'),
+            default => __('The employer will confirm how'),
+        };
+    }
+
     /**
      * The hire offer as the hired karigar reads it: what they will be paid,
      * when to start, the employer's note, where to report and whom to call.

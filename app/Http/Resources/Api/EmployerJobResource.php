@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Api;
 
+use App\Enums\ApplicationStatus;
 use App\Models\JobListing;
 use App\Services\ContactEmails;
 use App\Support\JobModeration;
@@ -102,7 +103,7 @@ class EmployerJobResource extends JsonResource
             'stats' => [
                 'views' => (int) $this->views_count,
                 'applicants' => (int) ($this->applications_count ?? $this->applications()->count()),
-                'shortlisted' => (int) ($this->shortlisted_count ?? $this->applications()->whereNotNull('shortlisted_at')->count()),
+                'shortlisted' => (int) ($this->shortlisted_count ?? $this->applications()->whereNotNull('shortlisted_at')->whereIn('status', [ApplicationStatus::Pending, ApplicationStatus::Accepted])->count()),
                 'interview' => (int) ($this->interview_count ?? $this->applications()->whereNotNull('interview_at')->whereNotIn('status', ['accepted', 'rejected'])->count()),
                 'hired' => (int) ($this->hired_count ?? $this->applications()->where('status', 'accepted')->count()),
             ],

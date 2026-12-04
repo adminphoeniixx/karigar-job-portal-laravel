@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Api;
 
+use App\Enums\ApplicationStatus;
 use App\Models\JobApplication;
 use App\Services\AiMatcher;
 use App\Support\ApplicantSignals;
@@ -32,7 +33,9 @@ class ApplicantResource extends JsonResource
             'status' => $this->status->value,
             'status_label' => $this->status->label(),
             'stage' => $this->stage(),
-            'shortlisted' => $this->shortlisted_at !== null,
+            // Still in the running: a rejected or withdrawn one no longer is
+            // (QA 4 Dec 2026: rejected applicants counted as shortlisted).
+            'shortlisted' => $this->shortlisted_at !== null && $this->status === ApplicationStatus::Pending,
             // Rejected only: by "ai" or "employer", the reason code + label
             // and a note ("AI match 28%: …"). The karigar never sees this.
             'rejection' => $this->rejectionInfo(),

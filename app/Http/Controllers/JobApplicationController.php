@@ -25,15 +25,38 @@ class JobApplicationController extends Controller
      */
     public function index(Request $request): Response
     {
-        $applications = $request->user()->applications()
-            ->with('job:id,title,city,state,employer_id,created_at,expires_at', 'job.employer:id,name')
-            ->latest()
-            ->paginate(15);
+        // The app's tabs: All, Applied, Selected, Not selected, Withdrawn
+        // (QA 4 Dec 2026: the web had none). "shortlisted" is accepted too.
+        $status = in_array($request->query('status'), ['pending', 'shortlisted', 'accepted', 'rejected', 'withdrawn'], true)
+            ? (string) $request->query('status')
+            : null;
 
-        $applications->getCollection()->each->append('tracking_steps');
+        $applications = $request->user()->applications()
+            ->with(
+                'job:id,title,city,state,address,status,employer_id,created_at,expires_at,contact_name,contact_phone',
+                'job.employer:id,name,phone',
+                'job.employer.employerProfile:id,user_id,company_name,phone',
+            )
+            ->when($status === 'shortlisted', fn ($q) => $q->where('status', ApplicationStatus::Pending)->whereNotNull('shortlisted_at'))
+            // "Applied" = still open, shortlisted or not, as in the app.
+            ->when(in_array($status, ['pending', 'accepted', 'rejected', 'withdrawn'], true), fn ($q) => $q->where('status', $status))
+            ->latest()
+            ->paginate(15)
+            ->withQueryString();
+
+        $applications->getCollection()->each(fn (JobApplication $application) => $application
+            ->append('tracking_steps')
+            // The booked interview and the hire offer, as the app shows them.
+            ->setAttribute('interview', $application->interviewForWorker())
+            ->setAttribute('offer', $application->offerForWorker())
+            // The business name, as in the app (it showed the contact
+            // person's name for some jobs).
+            ->setAttribute('company', $application->job?->employer?->employerProfile?->company_name ?: $application->job?->employer?->name)
+            ->setAttribute('job_open', $application->job?->status === JobStatus::Active));
 
         return Inertia::render('applications/Index', [
             'applications' => $applications,
+            'status' => $status,
         ]);
     }
 

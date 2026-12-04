@@ -66,6 +66,11 @@ class HandleInertiaRequests extends Middleware
             // Unread chat messages — drives the Messages badge in the sidebar.
             // Deferred to render time: share() runs before the controller, and
             // opening a thread marks it read.
+            // The sidebar's plan badge names the running plan ("Factory"), not
+            // "Employer Plan" for everyone (QA 4 Dec 2026).
+            'employerPlan' => fn () => $user?->isEmployer()
+                ? $user->employerAccount()->activeSubscription()?->plan?->name
+                : null,
             'chatUnread' => fn () => $user ? app(Chat::class)->unreadTotal($user) : 0,
             'categories' => Category::cachedActiveNames(),
             // Admin-controlled feature flags; the sidebar and dashboard drop

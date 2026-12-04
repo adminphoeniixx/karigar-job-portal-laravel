@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { craftName } from '@/lib/crafts';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ArrowUpRight, MapPin, Search, SlidersHorizontal, X } from '@lucide/vue';
 import { computed, reactive, ref, watch } from 'vue';
@@ -159,7 +160,7 @@ const selectClass = inputClass;
                     </div>
                     <div class="text-sm font-semibold">{{ wage(job) }}</div>
                     <div class="flex items-center justify-end gap-4">
-                        <span v-if="job.category" class="label-rule hidden min-w-0 truncate text-right text-muted-foreground lg:block">{{ job.category }}</span>
+                        <span v-if="job.category" class="label-rule hidden min-w-0 truncate text-right text-muted-foreground lg:block">{{ craftName(job.category) }}</span>
                         <ArrowUpRight class="size-5 shrink-0 text-muted-foreground transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary" />
                     </div>
                 </Link>

@@ -2,6 +2,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { CalendarClock, Check, ChevronDown, FileText, IndianRupee, Lock, Mail, MapPin, MessageSquare, Phone, PhoneCall, Send, Sparkles, Star, TriangleAlert, UserX, Users, UsersRound, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import ApplicationTracker from '@/components/ApplicationTracker.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ScreeningConversation from '@/components/ScreeningConversation.vue';
@@ -84,7 +85,7 @@ interface Applicant {
 
 const props = defineProps<{
     // interview_mode: site | phone, from how the job says interviews are held.
-    job: { id: number; title: string; interview_mode?: 'site' | 'phone' };
+    job: { id: number; title: string; interview_mode?: 'site' | 'phone'; open?: boolean };
     applications: Applicant[];
     sort: 'best_match' | 'recent';
     escrowEnabled: boolean;
@@ -129,6 +130,8 @@ const submitReject = () => {
         .patch(`/employer/applications/${rejectFor.value.id}`, { preserveScroll: true, onSuccess: () => (rejectFor.value = null) });
 };
 
+const { t } = useI18n();
+
 // ── Schedule / reschedule / cancel an interview ──
 const interviewFor = ref<Applicant | null>(null);
 const interviewForm = useForm({ interview_at: '', mode: (props.job.interview_mode ?? 'site') as string, note: '' });
@@ -148,6 +151,8 @@ const submitInterview = () => {
     });
 };
 const cancelInterview = (a: Applicant) => {
+    // One click used to cancel at once (QA 4 Dec 2026).
+    if (!window.confirm(t('applicants.interview.cancelConfirm', { name: a.worker.name }))) return;
     router.delete(`/employer/applications/${a.id}/interview`, { preserveScroll: true });
 };
 
@@ -389,7 +394,18 @@ const submitReview = () => {
                         >
                             <Star class="size-3" fill="currentColor" /> {{ $t('applicants.shortlisted') }}
                         </span>
-                        <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ring-1 ring-inset" :class="statusPill[a.status]">{{ $t(`status.${a.status}`) }}</span>
+                        <!-- One stage, as in the app: an interview isn't "Pending", a hire reads "Hired" (QA 4 Dec 2026). -->
+                        <span
+                            v-if="a.status === 'pending' && a.interview"
+                            class="inline-flex items-center rounded-full bg-sky-500/10 px-2.5 py-0.5 text-xs font-semibold text-sky-600 ring-1 ring-inset ring-sky-500/20 dark:text-sky-300"
+                            >{{ $t('applicants.stage.interview') }}</span
+                        >
+                        <span
+                            v-else-if="!(a.status === 'pending' && a.shortlisted)"
+                            class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset"
+                            :class="statusPill[a.status]"
+                            >{{ a.status === 'accepted' ? $t('applicants.stage.hired') : $t(`status.${a.status}`) }}</span
+                        >
                     </div>
                 </div>
 
@@ -479,7 +495,7 @@ const submitReview = () => {
                     <span v-if="a.interview.mode" class="text-muted-foreground">· {{ $t(`applicants.screening.modes.${a.interview.mode}`) }}</span>
                 </p>
                 <p v-if="a.interview?.note" class="mt-1 text-sm text-muted-foreground">{{ a.interview.note }}</p>
-                <div v-if="a.interview && a.status !== 'rejected' && a.status !== 'withdrawn'" class="mt-2 flex flex-wrap gap-2">
+                <div v-if="a.interview && a.status === 'pending' && job.open !== false" class="mt-2 flex flex-wrap gap-2">
                     <button class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition hover:bg-muted" @click="openInterview(a)">
                         <CalendarClock class="size-3.5 text-orange-600" /> {{ $t('applicants.interview.reschedule') }}
                     </button>
@@ -524,8 +540,11 @@ const submitReview = () => {
 
                 <!-- Actions -->
                 <div class="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
+                    <span v-if="a.status === 'withdrawn' || (job.open === false && a.status === 'pending')" class="text-xs text-muted-foreground">
+                        {{ a.status === 'withdrawn' ? $t('applicants.withdrewNote') : $t('applicants.jobClosedNote') }}
+                    </span>
                     <button
-                        v-if="a.status !== 'withdrawn'"
+                        v-if="a.status !== 'withdrawn' && job.open !== false"
                         class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition"
                         :class="a.shortlisted && a.status !== 'rejected'
                             ? 'bg-orange-500/10 text-orange-600 ring-1 ring-inset ring-orange-500/30 hover:bg-orange-500/20 dark:text-orange-300'
@@ -542,7 +561,7 @@ const submitReview = () => {
                         <MessageSquare class="size-3.5" /> {{ $t('applicants.message') }}
                     </button>
                     <button
-                        v-if="a.screening"
+                        v-if="a.screening && a.status === 'pending' && job.open !== false"
                         :disabled="!a.screening.can_call || calling.has(a.id)"
                         :title="a.screening.blocked_because ?? $t('applicants.screening.hint')"
                         class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-muted-foreground transition enabled:hover:bg-muted enabled:hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
@@ -560,7 +579,7 @@ const submitReview = () => {
                     >
                         <FileText class="size-3.5" /> {{ $t('applicants.resume') }}
                     </a>
-                    <template v-if="a.status === 'pending'">
+                    <template v-if="a.status === 'pending' && job.open !== false">
                         <button class="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-700" @click="setStatus(a.id, 'accepted')">
                             <Check class="size-3.5" /> {{ $t('applicants.accept') }}
                         </button>

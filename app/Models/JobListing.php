@@ -293,6 +293,8 @@ class JobListing extends Model
     {
         return match (true) {
             $this->experience_min === null && $this->experience_max === null => 'any',
+            // "Freshers welcome": freshers and experienced alike.
+            $this->experience_min === 0 && $this->experience_max === null => 'any',
             $this->experience_min === 0 && $this->experience_max === 0 => 'fresher',
             default => 'experienced',
         };

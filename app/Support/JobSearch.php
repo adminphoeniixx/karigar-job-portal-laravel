@@ -22,7 +22,8 @@ class JobSearch
 
         // hiring(): a job whose employer's plan ran out can still be in the
         // index until `jobs:sync-hiring` runs; it must not show meanwhile.
-        $search = JobListing::search(trim((string) ($filters['q'] ?? '')) ?: '*')
+        // Typed in Hindi or Marathi: the English the index knows.
+        $search = JobListing::search(DevanagariQuery::toLatin(trim((string) ($filters['q'] ?? ''))) ?: '*')
             ->query(fn ($query) => $query->with('employer:id,name', 'employer.kyc', 'employer.employerProfile:id,user_id,company_name')->hiring());
 
         // The karigar's point: $origin (the feed's point: picked place, phone,

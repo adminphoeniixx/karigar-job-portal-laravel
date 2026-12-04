@@ -41,13 +41,16 @@ it('serves each document as sections of renderable blocks', function (string $ke
     }
 })->with(['terms', 'privacy']);
 
-it('does not advertise a web page the terms do not have yet', function () {
-    // A client renders "open in browser" off this — a dead /terms URL would
-    // send someone to a 404.
+it('links both documents to their web pages, which exist', function () {
+    // A client renders "open in browser" off this; /terms has a page since
+    // 4 Dec 2026.
     $this->getJson('/api/v1/legal')
         ->assertOk()
-        ->assertJsonPath('documents.0.web_url', null)
+        ->assertJsonPath('documents.0.web_url', url('/terms'))
         ->assertJsonPath('documents.1.web_url', url('/privacy'));
+
+    $this->get('/terms')->assertOk()->assertInertia(fn ($page) => $page->component('Terms')->where('document.key', 'terms'));
+    $this->get('/help')->assertOk()->assertInertia(fn ($page) => $page->component('Help')->has('faqs'));
 });
 
 it('404s an unknown legal document', function () {

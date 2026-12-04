@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Worker;
 
+use App\Enums\ApplicationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\JobResource;
 use App\Http\Resources\Api\WorkerProfileResource;
@@ -50,7 +51,9 @@ class DashboardController extends Controller
                 // The karigar's own feed, as the web dashboard counts it: their
                 // categories, minus jobs they already applied to.
                 'available_jobs' => $feed ? (clone $feed)->reorder()->count() : 0,
-                'applications' => $user->applications()->count(),
+                // Withdrawn ones don't count as applied (QA 4 Dec 2026: the
+                // tile said 22 with one taken back).
+                'applications' => $user->applications()->where('status', '!=', ApplicationStatus::Withdrawn)->count(),
                 'saved_jobs' => $user->savedJobs()->count(),
                 // null while verification is switched off, so the app shows no
                 // KYC prompt at all rather than a misleading "Not submitted".
@@ -78,7 +81,12 @@ class DashboardController extends Controller
             // the phone sent no position and the profile pin was used.
             'feed_location' => [
                 ...$profile->feedLocation(),
-                ...($jobFeed ? ['mode' => $jobFeed->meta()['location']] : []),
+                // And the point itself, so the map picker opens there.
+                ...($jobFeed ? array_filter([
+                    'mode' => $jobFeed->meta()['location'],
+                    'latitude' => $jobFeed->meta()['latitude'],
+                    'longitude' => $jobFeed->meta()['longitude'],
+                ], fn ($value) => $value !== null) : []),
             ],
         ]);
     }

@@ -141,6 +141,7 @@ const stageLabel: Record<string, string> = {
     interview: 'Interview',
     hired: 'Hired',
     rejected: 'Rejected',
+    withdrawn: 'Withdrawn',
 };
 
 const stagePill: Record<string, string> = {

@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Enums\JobStatus;
 use App\Models\JobListing;
 use App\Models\User;
 use App\Services\SimilarJobApplicants;
@@ -25,10 +24,11 @@ final class MatchingSkills
     {
         return JobListing::query()
             ->where('employer_id', $employer->employerAccount()->id)
-            ->where('status', JobStatus::Active->value)
+            // Live = not expired either (QA 4 Dec 2026).
+            ->active()
             ->whereNotNull('category')->where('category', '!=', '')
             ->latest('published_at')->latest('id')
-            ->get(['id', 'title', 'category']);
+            ->get(['id', 'title', 'category', 'city', 'area']);
     }
 
     /**
@@ -37,7 +37,24 @@ final class MatchingSkills
      */
     public static function choices(Collection $jobs): array
     {
-        return $jobs->map(fn (JobListing $j) => ['id' => $j->id, 'title' => $j->title, 'category' => $j->category])->values()->all();
+        // Two jobs called "Tailor" read as one choice twice (QA 4 Dec 2026):
+        // a repeated title carries its place, or its number.
+        $repeated = $jobs->countBy(fn (JobListing $j) => mb_strtolower(trim($j->title)))->filter(fn ($n) => $n > 1);
+        $places = $jobs->filter(fn (JobListing $j) => isset($repeated[mb_strtolower(trim($j->title))]))
+            ->countBy(fn (JobListing $j) => mb_strtolower(trim($j->title)).'|'.mb_strtolower(trim((string) ($j->area ?: $j->city))));
+
+        return $jobs->map(function (JobListing $j) use ($repeated, $places) {
+            $title = $j->title;
+            $key = mb_strtolower(trim($j->title));
+            if (isset($repeated[$key])) {
+                $place = trim((string) ($j->area ?: $j->city));
+                $title .= $place !== '' && ($places[$key.'|'.mb_strtolower($place)] ?? 0) === 1
+                    ? ' — '.$place
+                    : ' — #'.$j->id;
+            }
+
+            return ['id' => $j->id, 'title' => $title, 'category' => $j->category];
+        })->values()->all();
     }
 
     /**

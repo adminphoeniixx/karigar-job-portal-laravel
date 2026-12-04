@@ -58,7 +58,7 @@ class HelpCentre
             self::faq('change-number', 'all', 'Can I change my mobile number?',
                 'Not from the app yet. Your number is how you sign in, so we change it by hand after checking it is really you — write to support from the email on your account, or message us on WhatsApp from the old number.'),
             self::faq('change-language', 'all', 'How do I change the app language?',
-                'Settings → Language. It changes the app and the messages we send you.'),
+                'In the app: Settings → Language, or the language button on Home. On the website: the language button at the top of the page. It changes the app and the messages we send you.'),
             self::faq('notifications-off', 'all', 'I am not getting notifications.',
                 'Check two things: notifications are allowed for Super Karigar in your phone settings, and the alert toggles in Settings are on. If both look right, sign out and sign back in — that refreshes the device token we send alerts to.'),
             self::faq('delete-account', 'all', 'How do I delete my account?',

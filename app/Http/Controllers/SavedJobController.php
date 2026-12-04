@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\JobListing;
+use App\Support\JobFeed;
+use App\Support\JobSearch;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -16,9 +18,13 @@ class SavedJobController extends Controller
         // if the plan is renewed).
         $saved = $request->user()->savedJobs()
             ->whereHas('job', fn ($q) => $q->open())
-            ->with('job:id,title,city,state,category,wage_min,wage_max,wage_type,status')
+            ->with('job:id,title,city,state,category,wage_min,wage_max,wage_type,status,latitude,longitude')
             ->latest()
             ->paginate(15);
+
+        // km from the karigar, as in the app.
+        $origin = JobFeed::for($request->user())->point();
+        $saved->getCollection()->each(fn ($item) => $item->job?->setAttribute('distance_km', JobSearch::distanceTo($origin, $item->job)));
 
         return Inertia::render('applications/Saved', [
             'saved' => $saved,

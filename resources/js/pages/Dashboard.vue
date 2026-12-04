@@ -3,6 +3,9 @@ import { Head, Link } from '@inertiajs/vue3';
 import { Activity, ArrowUpRight, Database } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import EmployerPlanCard from '@/components/EmployerPlanCard.vue';
+import { craftName } from '@/lib/crafts';
+import type { AiCreditSummary, PlanSummary, RecentApplicant } from '@/components/EmployerPlanCard.vue';
 import { dashboard } from '@/routes';
 
 interface Stat {
@@ -51,9 +54,16 @@ const props = defineProps<{
     activity: Record<string, RangeData>;
     snapshot: Snapshot;
     database?: DatabaseCard;
+    plan?: PlanSummary | null;
+    ai_credits?: AiCreditSummary | null;
+    applicants?: RecentApplicant[];
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+
+// Table cells: craft names and "/ month" in the page's language.
+const cellText = (cell: string | number): string =>
+    typeof cell === 'number' ? String(cell) : craftName(cell, locale.value).replace('/ month', '/ ' + t('jobs.month'));
 
 // Backend sends English labels; translate the known ones client-side.
 const backendKeys: Record<string, string> = {
@@ -129,8 +139,8 @@ const activeRange = ref<(typeof ranges)[number]>('Monthly');
 // against the card, in light and dark.
 const legend = [
     { label: 'dashboard.applications', color: '#00897b' },
-    { label: 'dashboard.inProgress', color: '#c4861f' },
-    { label: 'dashboard.closedSeries', color: '#bf3a16' },
+    { label: 'dashboard.seriesShortlisted', color: '#c4861f' },
+    { label: 'dashboard.seriesDecided', color: '#bf3a16' },
 ];
 
 const activeData = computed<RangeData>(() => props.activity[activeRange.value] ?? { labels: [], series: [[], [], []] });
@@ -221,6 +231,9 @@ const profileHref = computed(
                 </component>
             </div>
 
+            <!-- My plan + recent applicants, as on the app's Home -->
+            <EmployerPlanCard v-if="role === 'employer'" :plan="plan ?? null" :ai-credits="ai_credits ?? null" :applicants="applicants ?? []" />
+
             <!-- Worker Database: bought as its own plan, no credits -->
             <div v-if="database" class="flex flex-wrap items-center gap-4 rounded-2xl border bg-card p-5 shadow-sm">
                 <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-orange-500/10 text-orange-600">
@@ -258,6 +271,8 @@ const profileHref = computed(
                     <div>
                         <h2 class="text-lg font-bold">{{ $t('dashboard.activityOverview') }}</h2>
                         <p class="mt-0.5 text-xs text-muted-foreground">{{ $t(rangeSpan[activeRange], { n: pointCount }) }}</p>
+                        <!-- Flows, not states: the three never add up (QA 4 Dec 2026). -->
+                        <p class="mt-1 max-w-xl text-xs text-muted-foreground">{{ $t('dashboard.activityNote') }}</p>
                     </div>
                     <div class="flex rounded-xl bg-secondary p-1">
                         <button
@@ -378,7 +393,7 @@ const profileHref = computed(
                         <tbody>
                             <tr v-for="(row, i) in table.rows" :key="i" class="border-t transition hover:bg-muted/40">
                                 <td v-for="(cell, j) in row" :key="j" class="px-3 py-3.5 sm:px-5" :class="[j === 0 ? 'font-medium' : 'text-muted-foreground', j > 2 ? 'hidden sm:table-cell' : '']">
-                                    {{ cell }}
+                                    {{ cellText(cell) }}
                                 </td>
                             </tr>
                             <tr v-if="table.rows.length === 0">

@@ -119,6 +119,17 @@ class ContactUnlocks
             ];
         }
 
+        // Admin's "extra database contacts" (contact_quota_bonus) are extra
+        // unlocks too: the card said "275 karigar contacts" while only 250
+        // could be unlocked (QA 4 Dec 2026). They go on the pool the card
+        // shows, the database plan's when there is one.
+        $bonus = (int) ($this->account->employerProfile?->contact_quota_bonus ?? 0);
+        $target = isset($pools[WorkerContactUnlock::POOL_DATABASE]) ? WorkerContactUnlock::POOL_DATABASE : WorkerContactUnlock::POOL_JOB;
+        if ($bonus > 0 && isset($pools[$target]) && $pools[$target]['limit'] > 0) {
+            $pools[$target]['limit'] += $bonus;
+            $pools[$target]['remaining'] = max($pools[$target]['limit'] - $pools[$target]['used'], 0);
+        }
+
         return $this->pools = $pools;
     }
 

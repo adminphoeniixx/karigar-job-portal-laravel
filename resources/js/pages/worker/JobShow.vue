@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { craftName } from '@/lib/crafts';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ArrowLeft, ArrowRight, BadgeCheck, Bookmark, Briefcase, Check, Clock, Gift, Handshake, House, IndianRupee, MapPin, Phone, Sun, Users, Video, Wallet } from '@lucide/vue';
 import { ref } from 'vue';
@@ -168,7 +169,7 @@ const fmtDate = (iso: string | null): string =>
             <div class="lg:col-span-2">
                 <div class="rounded-2xl border bg-card p-6 shadow-sm">
                     <div class="flex flex-wrap items-center gap-2">
-                        <span v-if="job.category" class="rounded-full bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-600 dark:text-orange-300">{{ job.category }}</span>
+                        <span v-if="job.category" class="rounded-full bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-600 dark:text-orange-300">{{ craftName(job.category) }}</span>
                         <span class="inline-flex items-center gap-1 text-sm text-muted-foreground"><MapPin class="size-4" /> <template v-if="job.distance_km != null"><b class="font-semibold text-foreground">{{ $t('jobs.kmAway', { km: job.distance_km < 10 ? job.distance_km : Math.round(job.distance_km) }) }}</b> · </template>{{ [job.city, job.state].filter(Boolean).join(', ') || $t('jobs.locationNA') }}</span>
                         <span class="inline-flex items-center gap-1 text-sm text-muted-foreground"><Clock class="size-4" /> {{ $t('jobs.posted') }} {{ fmtDate(job.created_at) }}</span>
                         <span class="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-3 py-1 text-xs font-semibold text-violet-700 dark:text-violet-300"><House class="size-3.5" /> {{ $t(workModeLabel[job.work_mode ?? 'on_site']) }}</span>
@@ -228,7 +229,7 @@ const fmtDate = (iso: string | null): string =>
                             target="_blank"
                             rel="noopener"
                             class="mt-2 inline-block text-xs font-semibold text-primary hover:underline"
-                        >Open in Google Maps →</a>
+                        >{{ $t('jobs.openMaps') }}</a>
                     </div>
                 </div>
             </div>
@@ -243,7 +244,7 @@ const fmtDate = (iso: string | null): string =>
                         </p>
                         <div class="rounded-xl border p-4" :class="statusPill[application.status] ?? statusPill.withdrawn">
                             <div class="flex items-center gap-2 text-sm font-bold"><Check class="size-4" /> {{ $t('jobs.applied') }}</div>
-                            <div class="mt-2 inline-flex items-center gap-1.5 text-sm capitalize"><Clock class="size-3.5" /> {{ $t('kyc.status') }}: <b>{{ $t(`workerStatus.${application.status}`) }}</b></div>
+                            <div class="mt-2 inline-flex items-center gap-1.5 text-sm"><Clock class="size-3.5" /> {{ $t('kyc.status') }}: <b>{{ $t(`workerStatus.${application.status}`) }}</b></div>
                             <div class="mt-1 text-xs opacity-70">{{ $t('jobs.applied') }} {{ application.created_at }}</div>
                         </div>
                         <ApplicationTracker :steps="application.tracking_steps" class="mt-5 rounded-xl border bg-card p-4" />
@@ -256,7 +257,7 @@ const fmtDate = (iso: string | null): string =>
                     <div v-else>
                         <h2 class="text-base font-bold">{{ $t('jobs.interested') }}</h2>
                         <p class="mt-1 text-sm text-muted-foreground">
-                            {{ canCall && !canApply ? 'Call the employer directly to get this job.' : canCall ? 'Call the employer directly, or apply and track your status here.' : 'Apply now and track your status right here.' }}
+                            {{ canCall && !canApply ? $t('jobs.callOnly') : canCall ? $t('jobs.callOrApply') : $t('jobs.applyTrack') }}
                         </p>
 
                         <a

@@ -103,7 +103,7 @@ class InterviewReminderNotification extends Notification
         return match ($this->application->interview_mode) {
             'phone' => __('Over the phone — the employer will call you'),
             'video' => __('Video call'),
-            default => __('In person, at the worksite'),
+            default => __('In person, at the workplace'),
         };
     }
 

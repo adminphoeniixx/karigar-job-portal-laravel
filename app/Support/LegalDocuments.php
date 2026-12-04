@@ -202,10 +202,7 @@ class LegalDocuments
             'summary' => 'The rules for using Super Karigar, for karigars and employers alike.',
             'updated_at' => '2026-10-09',
             'updated_label' => '9 October 2026',
-            // No web page for the terms yet — the app is the only place they
-            // are published. Point this at url('/terms') once that page exists;
-            // a client showing an "open in browser" link must handle null.
-            'web_url' => null,
+            'web_url' => url('/terms'),
             'intro' => 'Super Karigar is a marketplace: it introduces skilled karigars to people who want to hire them. We are not the employer, and we are not a party to whatever you agree with the person on the other side. These terms explain what you can expect from us, and what we expect from you. By signing in you accept them.',
             'sections' => [
                 self::section('account', 'Your account', [

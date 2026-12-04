@@ -12,6 +12,9 @@ file, each with that app's own endpoints.
 
 | Date | Employer app | Worker app |
 |---|---|---|
+| [2026-12-04](2026-12-04/) | [Schedule interview by hand, `withdrawn` stage, Shortlisted = open only, 422 `interview_not_allowed` on closed jobs/applications, "details changed" alert, ₹5 lakh pay cap, ~320 Hindi strings; later: admin bonus counts as unlocks, "Zari"/Gents Tailor suggestions](2026-12-04/employer-schedule-interview-withdrawn-stage-closed-jobs.md) | — |
+| [2026-12-04](2026-12-04/) | — | [Alerts + pushes in the karigar's language (server-side), `hinglish` saved as itself, feed-location `profile: true`, Hindi/Marathi search, saved-job `distance_km`; later: Applied tile without withdrawn](2026-12-04/worker-alerts-in-language-profile-location-hindi-search.md) |
+| [2026-12-03](2026-12-03/) | — | [Worker QA round 2: interview-cancelled alert, `interview.mode_label`, alert `title` always set + `notification_id` in pushes, feed km = search km, Hinglish/Marathi/Tamil/Telugu/Bangla gaps](2026-12-03/worker-qa-round-2-interview-cancel-titles-languages.md) |
 | [2026-12-03](2026-12-03/) | — | [Worker QA: `status_label` Applied/Selected/Not selected (never Rejected), search nearest first, `distance_km` on the job page, Indian ₹ grouping](2026-12-03/worker-qa-fixes-not-selected-search-distance.md) |
 | [2026-12-03](2026-12-03/) | [Applicants: `rejection` (who + why), reject `reason`/`note`, interview reschedule says old → new time](2026-12-03/employer-reject-reasons-and-reschedule.md) | — |
 | [2026-12-03](2026-12-03/) | [Karigar Database "Matching skills": `match_job` filter + `match_jobs` choices; Manage Job header without the empty craft chip](2026-12-03/employer-database-matching-skills-filter.md) | — |

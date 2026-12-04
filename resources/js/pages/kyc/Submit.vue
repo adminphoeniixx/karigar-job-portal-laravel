@@ -171,7 +171,9 @@ const submit = () =>
         <PageHeader
             :icon="ShieldCheck"
             :title="isEmployer ? 'Business verification' : 'KYC Verification'"
-            :description="isEmployer ? 'Verify your business to post jobs' : 'Verify your Aadhaar to apply to jobs'"
+            :description="isEmployer
+                ? (props.verification?.required ? 'Verify your business to post jobs' : 'Verify your business to get the verified badge')
+                : (props.applyVerification?.required ? 'Verify your Aadhaar to apply to jobs' : 'Verify your Aadhaar to get the verified badge')"
         />
 
         <div

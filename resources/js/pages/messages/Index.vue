@@ -52,9 +52,14 @@ const scrollToBottom = () => {
     });
 };
 
+// The message shows at once with "Sending…": a slow send used to look like
+// nothing happened for 10 seconds (QA 4 Dec 2026).
+const pending = ref<string | null>(null);
 const send = () => {
-    if (!props.active || !form.body.trim()) return;
+    if (!props.active || !form.body.trim() || form.processing) return;
 
+    pending.value = form.body.trim();
+    scrollToBottom();
     form.post(`/messages/${props.active.id}`, {
         preserveScroll: true,
         preserveState: true,
@@ -62,6 +67,7 @@ const send = () => {
             form.reset('body');
             scrollToBottom();
         },
+        onFinish: () => (pending.value = null),
     });
 };
 
@@ -197,6 +203,12 @@ watch(() => props.active?.id, scrollToBottom);
                             <p class="mt-1 text-right text-[10px]" :class="m.mine ? 'text-white/70' : 'text-muted-foreground'">
                                 {{ m.at }}<span v-if="m.mine && m.read"> · {{ $t('chat.read') }}</span>
                             </p>
+                        </div>
+                    </div>
+                    <div v-if="pending" class="flex justify-end">
+                        <div class="max-w-[80%] rounded-2xl rounded-br-sm bg-orange-600/70 px-3.5 py-2 text-sm text-white shadow-sm sm:max-w-[65%]">
+                            <p class="whitespace-pre-wrap break-words">{{ pending }}</p>
+                            <p class="mt-1 text-right text-[10px] text-white/80">{{ $t('chat.sending') }}</p>
                         </div>
                     </div>
                 </div>

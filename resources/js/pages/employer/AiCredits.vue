@@ -151,7 +151,7 @@ const typeTone: Record<string, string> = {
                 </div>
                 <div class="rounded-2xl border bg-card p-4 shadow-sm">
                     <p class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><ArrowUpRight class="size-3.5 text-orange-600" /> Spent</p>
-                    <p class="mt-1 text-xl font-semibold tabular-nums">{{ num(totals.spent) }}</p>
+                    <p class="mt-1 text-xl font-semibold tabular-nums">{{ totals.spent > 0 ? '−' + num(totals.spent) : '0' }}</p>
                 </div>
                 <div class="rounded-2xl border bg-card p-4 shadow-sm">
                     <p class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><PhoneCall class="size-3.5" /> Calls charged</p>

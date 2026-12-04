@@ -2,6 +2,7 @@ import type { InertiaLinkProps } from '@inertiajs/vue3';
 import { clsx } from 'clsx';
 import type { ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { i18n } from '@/i18n';
 
 export function cn(...inputs: ClassValue[]) {
     return twMerge(clsx(inputs));
@@ -32,7 +33,8 @@ export function wageText(min: Amount, max: Amount, type?: string | null): string
     }
 
     const range = [min, max].filter(Boolean).map(rupees).join('–');
-    const unit = type ? (wageUnits[type] ?? type) : '';
+    // "/ month" in the page's language: it stayed English in Tamil (QA 4 Dec 2026).
+    const unit = type === 'monthly' ? i18n.global.t('jobs.month') : type ? (wageUnits[type] ?? type) : '';
 
     return `₹${range}${unit ? ' / ' + unit : ''}`;
 }

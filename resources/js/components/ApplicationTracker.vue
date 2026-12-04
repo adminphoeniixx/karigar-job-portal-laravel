@@ -76,9 +76,11 @@ const isTerminalRejected = computed(() => props.steps.some((s) => s.state === 'r
                 <div class="relative flex flex-col items-center">
                     <span
                         class="z-10 grid size-6 place-items-center rounded-full border-2 text-[11px] font-bold transition-colors"
-                        :class="dotClass(step.state)"
+                        :class="step.result === 'withdrawn' ? 'bg-muted border-border text-muted-foreground' : dotClass(step.state)"
                     >
-                        <template v-if="step.state === 'done'">✓</template>
+                        <!-- Withdrawn ends on a grey cross, as in the app, not a green tick. -->
+                        <template v-if="step.result === 'withdrawn'">✕</template>
+                        <template v-else-if="step.state === 'done'">✓</template>
                         <template v-else-if="step.state === 'rejected'">✕</template>
                         <template v-else-if="step.state === 'current'">●</template>
                     </span>

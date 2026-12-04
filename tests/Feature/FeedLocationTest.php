@@ -95,3 +95,14 @@ it('rejects a place with no coordinates', function () {
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['latitude', 'longitude']);
 });
+
+it('tells the app which point the feed is near, so the map opens there', function () {
+    // Profile pin only: no picked place, no phone position.
+    $this->worker->workerProfile->update(['latitude' => 26.91, 'longitude' => 75.79]);
+
+    $this->actingAs($this->worker, 'sanctum')->getJson('/api/v1/worker/dashboard')
+        ->assertOk()
+        ->assertJsonPath('feed_location.mode', 'profile')
+        ->assertJsonPath('feed_location.latitude', 26.91)
+        ->assertJsonPath('feed_location.longitude', 75.79);
+});

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\JobListing;
+use App\Support\JobFeed;
 use App\Support\JobSearch;
 use App\Support\WorkerVerification;
 use Illuminate\Http\Request;
@@ -40,6 +41,11 @@ class JobBrowseController extends Controller
         $application = $isWorker
             ? $job->applications()->where('worker_id', $user->id)->first()
             : null;
+
+        // A signed-in karigar sees how far it is, as on their own job page.
+        if ($isWorker) {
+            $job->setAttribute('distance_km', JobSearch::distanceTo(JobFeed::for($user)->point(), $job));
+        }
 
         return Inertia::render('jobs/Show', [
             'job' => $job->forPublicPage(),

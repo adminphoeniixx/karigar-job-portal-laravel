@@ -31,6 +31,7 @@ use App\Http\Controllers\Employer\ScreeningController;
 use App\Http\Controllers\Employer\TeamController;
 use App\Http\Controllers\Employer\WorkerDirectoryController;
 use App\Http\Controllers\EmployerProfileController;
+use App\Http\Controllers\HelpController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\JobApplicationController;
@@ -50,6 +51,7 @@ use App\Http\Controllers\ResumeController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\SavedJobController;
 use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\TermsController;
 use App\Http\Controllers\Worker\JobController as WorkerJobController;
 use App\Http\Controllers\WorkerProfileController;
 use App\Models\User;
@@ -61,6 +63,9 @@ Route::get('/', HomeController::class)->name('home');
 // Legal. Public and unauthenticated on purpose — someone deciding whether to
 // sign up must be able to read this first.
 Route::get('privacy', PrivacyController::class)->name('privacy');
+Route::get('terms', TermsController::class)->name('terms');
+// Help & Support: FAQs and contact channels, as in the apps.
+Route::get('help', HelpController::class)->name('help');
 
 // The employer price list, public so a visitor can see what it costs before signing up.
 Route::get('pricing', PricingController::class)->name('pricing');

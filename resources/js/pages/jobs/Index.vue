@@ -69,7 +69,7 @@ const clearFilters = () => {
 const fmtDate = (iso: string | null): string =>
     iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 
-const isExpired = (job: Job): boolean => !!job.expires_at && new Date(job.expires_at).getTime() <= Date.now();
+const isExpired = (job: Job): boolean => job.status !== 'draft' && !!job.expires_at && new Date(job.expires_at).getTime() <= Date.now();
 
 // A closed or expired job can go live again as a fresh copy (a new job post).
 const canRepost = (job: Job): boolean => job.status === 'closed' || (job.status === 'active' && isExpired(job));
@@ -189,7 +189,7 @@ const destroy = (id: number) => {
                                     <MapPin class="mr-0.5 inline size-3" /> {{ [job.city, job.state].filter(Boolean).join(', ') || '—' }}
                                 </div>
                                 <div class="mt-0.5 text-xs md:hidden" :class="isExpired(job) ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground'">
-                                    {{ $t('jobs.posted') }} {{ fmtDate(job.created_at) }} · {{ $t('jobs.expires') }} {{ fmtDate(job.expires_at) }}
+                                    {{ $t('jobs.posted') }} {{ fmtDate(job.created_at) }}<template v-if="job.status !== 'draft'"> · {{ $t('jobs.expires') }} {{ fmtDate(job.expires_at) }}</template>
                                 </div>
                             </td>
                             <td class="hidden px-5 py-3.5 text-muted-foreground sm:table-cell">
@@ -207,7 +207,8 @@ const destroy = (id: number) => {
                                 <span class="inline-flex items-center gap-1"><CalendarDays class="size-3.5" /> {{ fmtDate(job.created_at) }}</span>
                             </td>
                             <td class="hidden px-5 py-3.5 whitespace-nowrap md:table-cell" :class="isExpired(job) ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground'">
-                                {{ fmtDate(job.expires_at) }}
+                                <!-- A draft isn't live yet: its expiry means nothing so far. -->
+                                {{ job.status === 'draft' ? '—' : fmtDate(job.expires_at) }}
                             </td>
                             <td class="px-5 py-3.5">
                                 <span

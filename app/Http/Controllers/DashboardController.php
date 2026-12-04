@@ -8,9 +8,12 @@ use App\Enums\UserRole;
 use App\Models\JobApplication;
 use App\Models\KycDocument;
 use App\Models\User;
+use App\Services\AiCredits;
+use App\Services\ApplicantAccess;
 use App\Services\ContactUnlocks;
 use App\Support\JobFeed;
 use App\Support\LocalTime;
+use App\Support\PlanCard;
 use App\Support\Rupees;
 use App\Support\Verification;
 use Carbon\CarbonInterface;
@@ -215,7 +218,12 @@ class DashboardController extends Controller
                 'rows' => ($feed ? $feed->limit(8)->get() : collect())->map(fn ($j) => [
                     $j->title,
                     collect([$j->city, $j->state])->filter()->join(', ') ?: '—',
-                    $j->wage_min ? Rupees::format((float) $j->wage_min).'/month' : '—',
+                    // The range, as the app and the job page show it.
+                    $j->wage_min
+                        ? Rupees::format((float) $j->wage_min)
+                            .((float) $j->wage_max > (float) $j->wage_min ? '–'.ltrim(Rupees::format((float) $j->wage_max), '₹') : '')
+                            .' / month'
+                        : '—',
                     $j->category ?? '—',
                 ]),
             ],
@@ -227,10 +235,11 @@ class DashboardController extends Controller
      */
     private function employer(User $user): array
     {
-        $sub = $user->activeSubscription();
+        $account = $user->employerAccount();
+        $sub = $account->activeSubscription();
         // A plan that ran out leaves the jobs "active" but paused: out of search
         // and closed to applications. The tiles must not call them live.
-        $lapsed = $sub === null && $user->jobPlanLapsed();
+        $lapsed = $sub === null && $account->jobPlanLapsed();
 
         return [
             'stats' => [
@@ -239,7 +248,13 @@ class DashboardController extends Controller
                 ['label' => 'Subscription', 'value' => $sub?->plan->name ?? ($lapsed ? 'Expired' : 'None'), 'hint' => $sub ? 'Active' : ($lapsed ? 'Renew' : 'Subscribe'), 'tone' => 'violet', 'href' => '/subscription'],
             ],
             // The "Worker Database" card, the same one the employer app shows.
-            'database' => ContactUnlocks::for($user)->database(),
+            'database' => ContactUnlocks::for($account)->database(),
+            // The app's Home "My plan" card: days left, posts and unlocks left.
+            'plan' => PlanCard::for($account),
+            // AI call credits with a Buy button; null while AI calls are free.
+            'ai_credits' => AiCredits::enabled() ? AiCredits::for($account)->summary() : null,
+            // The newest applicants the employer can open, like the app's Home.
+            'applicants' => $this->recentApplicants($account),
             'table' => [
                 'title' => 'Your recent jobs',
                 'columns' => ['Title', 'Status', 'Location', 'Vacancies'],
@@ -251,6 +266,38 @@ class DashboardController extends Controller
                 ]),
             ],
         ];
+    }
+
+    /**
+     * The five newest applicants the employer can open (a lapsed plan hides
+     * some), for the dashboard's "Recent applicants" list.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function recentApplicants(User $account): array
+    {
+        $access = ApplicantAccess::for($account);
+
+        return JobApplication::whereIn('job_listing_id', $account->jobListings()->select('id'))
+            ->whereHas('worker')
+            ->with('worker:id,name', 'worker.workerProfile:id,user_id,city,area', 'job:id,title')
+            ->latest()
+            ->limit(30)
+            ->get()
+            ->filter(fn (JobApplication $application) => $access->isVisible($application))
+            ->take(5)
+            ->map(fn (JobApplication $application) => [
+                'id' => $application->id,
+                'name' => $application->worker->name,
+                'place' => collect([$application->worker->workerProfile?->area, $application->worker->workerProfile?->city])->filter()->join(', ') ?: null,
+                'job_id' => $application->job_listing_id,
+                'job' => $application->job?->title,
+                'stage' => $application->stage(),
+                'ai_score' => $application->ai_score,
+                'applied' => $application->created_at?->diffForHumans(),
+            ])
+            ->values()
+            ->all();
     }
 
     /**

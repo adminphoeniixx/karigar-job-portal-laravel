@@ -27,11 +27,28 @@ class JobProfileMatcher
     ];
 
     /**
+     * Everyday words employers type for a trade that the admin's lists spell
+     * another way: "Zari" found nothing (QA 4 Dec 2026).
+     */
+    private const SYNONYMS = [
+        'zari' => 'zardozi embroidery',
+        'kadhai' => 'embroidery',
+        'kadai' => 'embroidery',
+        'silai' => 'stitching tailor',
+        'darji' => 'darzi tailor',
+        'bunkar' => 'weaver',
+        'kumhar' => 'potter',
+        'murti' => 'idol',
+        'wireman' => 'electrician',
+        'bijli' => 'electrician',
+    ];
+
+    /**
      * @return array{category: string, job_profile: ?string, skills: list<string>}|null
      */
     public static function suggest(string $title): ?array
     {
-        $typed = self::normalise($title);
+        $typed = self::withSynonyms(self::normalise($title));
 
         if ($typed === '') {
             return null;
@@ -62,7 +79,7 @@ class JobProfileMatcher
         return [
             'category' => $best['category'],
             'job_profile' => $best['job_profile'],
-            'skills' => self::rankSkills($skillsMap[$best['category']] ?? [], $typedStems),
+            'skills' => self::rankSkills($skillsMap[$best['category']] ?? [], $typedStems, self::categories()[$best['category']] ?? []),
         ];
     }
 
@@ -102,18 +119,52 @@ class JobProfileMatcher
     }
 
     /**
-     * The category's skills, those sharing a word with the title first.
+     * The category's skills, those sharing a word with the title first, and
+     * those naming another of the category's job titles last: "Gents Tailor"
+     * no longer starts with "Blouse stitching" (QA 4 Dec 2026), whose word
+     * belongs to the "Blouse Tailor" title.
      *
      * @param  list<string>  $skills
      * @param  list<string>  $typedStems
+     * @param  list<string>  $titles
      * @return list<string>
      */
-    private static function rankSkills(array $skills, array $typedStems): array
+    private static function rankSkills(array $skills, array $typedStems, array $titles = []): array
     {
+        // Only for a specialised title ("Gents Tailor", two words): the words
+        // of its sibling titles ("Blouse Tailor", "Ladies Tailor") that it
+        // doesn't share. A plain "Electrician" keeps "wiring" up front.
+        $otherStems = [];
+        if (count($typedStems) >= 2) {
+            foreach ($titles as $title) {
+                $stems = self::stems(self::normalise($title));
+                if (count($stems) >= 2 && array_intersect($stems, $typedStems)) {
+                    $otherStems = [...$otherStems, ...array_diff($stems, $typedStems)];
+                }
+            }
+        }
+
         return collect($skills)
-            ->sortByDesc(fn (string $skill) => count(array_intersect($typedStems, self::stems(self::normalise($skill)))))
+            ->sortByDesc(function (string $skill) use ($typedStems, $otherStems) {
+                $stems = self::stems(self::normalise($skill));
+
+                return count(array_intersect($typedStems, $stems)) - (array_intersect($otherStems, $stems) ? 1 : 0);
+            })
             ->values()
             ->all();
+    }
+
+    /**
+     * "zari kaam" → "zari kaam zardozi embroidery".
+     */
+    private static function withSynonyms(string $typed): string
+    {
+        $extra = collect(explode(' ', $typed))
+            ->map(fn (string $word) => self::SYNONYMS[$word] ?? null)
+            ->filter()
+            ->join(' ');
+
+        return trim($typed.' '.$extra);
     }
 
     /**

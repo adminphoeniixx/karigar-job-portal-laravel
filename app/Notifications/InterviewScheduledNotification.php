@@ -19,7 +19,22 @@ class InterviewScheduledNotification extends Notification
      * @param  \DateTimeInterface|null  $previousAt  set when an already booked
      *                                               interview was moved
      */
-    public function __construct(public JobApplication $application, public ?\DateTimeInterface $previousAt = null) {}
+    public function __construct(
+        public JobApplication $application,
+        public ?\DateTimeInterface $previousAt = null,
+        // Same time, new mode or note: "Interview details changed", not a
+        // second "Interview scheduled" (QA 4 Dec 2026).
+        public bool $detailsChanged = false,
+    ) {}
+
+    public function title(): string
+    {
+        return match (true) {
+            $this->previousAt !== null => __('Interview time changed'),
+            $this->detailsChanged => __('Interview details changed'),
+            default => __('Interview scheduled'),
+        };
+    }
 
     /**
      * @return array<int, string>
@@ -32,7 +47,7 @@ class InterviewScheduledNotification extends Notification
     public function toFcm(object $notifiable): FcmMessage
     {
         return FcmMessage::create(
-            $this->previousAt !== null ? __('Interview time changed') : __('Interview scheduled'),
+            $this->title(),
             $this->line(),
             [
                 'type' => 'application.interview',
@@ -60,18 +75,9 @@ class InterviewScheduledNotification extends Notification
         ]);
     }
 
-    /**
-     * The three modes the rest of the app uses. Shown to the worker as the
-     * thing they have to *do*, not as the enum value.
-     */
     private function modeLabel(): string
     {
-        return match ($this->application->interview_mode) {
-            'site' => __('In person, at the worksite'),
-            'phone' => __('Over the phone'),
-            'video' => __('Video call'),
-            default => __('The employer will confirm how'),
-        };
+        return JobApplication::interviewModeLabel($this->application->interview_mode);
     }
 
     /**
@@ -87,6 +93,9 @@ class InterviewScheduledNotification extends Notification
             'interview_at' => $this->application->interview_at?->toIso8601String(),
             'interview_mode' => $this->application->interview_mode,
             'rescheduled' => $this->previousAt !== null,
+            'details_changed' => $this->detailsChanged,
+            'interview_note' => $this->application->interview_note,
+            'title' => $this->title(),
             'previous_interview_at' => $this->previousAt !== null ? Carbon::instance($this->previousAt)->toIso8601String() : null,
             'message' => $this->line(),
             'url' => '/worker/applications',
@@ -97,17 +106,23 @@ class InterviewScheduledNotification extends Notification
     {
         $when = $this->application->interview_at?->format('d M, g:i A') ?? '—';
 
-        if ($this->previousAt !== null) {
-            return __('Interview for ":job" moved from :old to :when.', [
+        $line = $this->previousAt !== null
+            ? __('Interview for ":job" moved from :old to :when.', [
                 'job' => $this->application->job->title,
                 'old' => Carbon::instance($this->previousAt)->format('d M, g:i A'),
                 'when' => $when,
+            ])
+            : __('Interview for ":job" on :when.', [
+                'job' => $this->application->job->title,
+                'when' => $when,
             ]);
+
+        // How, and the employer's note: the alert said neither (QA 4 Dec 2026).
+        $line .= ' '.$this->modeLabel().'.';
+        if (filled($this->application->interview_note)) {
+            $line .= ' '.__('Note: :note', ['note' => $this->application->interview_note]);
         }
 
-        return __('Interview for ":job" on :when.', [
-            'job' => $this->application->job->title,
-            'when' => $when,
-        ]);
+        return $line;
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Worker;
 
 use App\Http\Controllers\Controller;
+use App\Support\NotificationText;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -13,14 +14,16 @@ class NotificationController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        // In the karigar's language (the app saves it with PATCH /me/locale).
+        $locale = $request->user()->locale;
+
         $notifications = $request->user()->notifications()
             ->latest()
             ->paginate(20)
             ->through(fn ($n) => [
                 'id' => $n->id,
                 'type' => $n->data['type'] ?? null,
-                'title' => $n->data['title'] ?? null,
-                'message' => $n->data['message'] ?? null,
+                ...NotificationText::render($n->data, $locale),
                 // Opens the application (and its hire offer) from the row.
                 'application_id' => $n->data['application_id'] ?? null,
                 // What a tap opens: the AI call, the job or the chat. The apps

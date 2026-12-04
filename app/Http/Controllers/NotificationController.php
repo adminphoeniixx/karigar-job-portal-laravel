@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\NotificationText;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -11,18 +12,27 @@ class NotificationController extends Controller
 {
     public function index(Request $request): Response
     {
+        $locale = app()->getLocale();
+
         $notifications = $request->user()->notifications()
             ->latest()
             ->paginate(20)
             ->through(fn ($n) => [
                 'id' => $n->id,
                 'data' => $n->data,
+                // The same bold first line and text the app shows, in the
+                // page's language.
+                ...NotificationText::render($n->data, $locale),
                 'read_at' => $n->read_at,
-                'created_at' => $n->created_at?->diffForHumans(),
+                // Carbon has no Hinglish: English "2 hours ago" reads right there.
+                'created_at' => $n->created_at?->locale($locale === 'hinglish' ? 'en' : $locale)->diffForHumans(),
             ]);
 
+        // Not "notifications": that is the shared prop with the bell's
+        // unread count, and the page's list replaced it, so the badge
+        // vanished on this page (QA 4 Dec 2026).
         return Inertia::render('notifications/Index', [
-            'notifications' => $notifications,
+            'alerts' => $notifications,
         ]);
     }
 

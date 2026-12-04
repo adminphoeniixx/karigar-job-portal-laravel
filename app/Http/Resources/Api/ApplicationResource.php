@@ -33,12 +33,7 @@ class ApplicationResource extends JsonResource
             'shortlisted_at' => $this->shortlisted_at?->toIso8601String(),
             'status_changed_at' => $this->status_changed_at?->toIso8601String(),
             // Set once the employer schedules an interview.
-            'interview' => $this->interview_at !== null ? [
-                'at' => $this->interview_at->toIso8601String(),
-                'at_label' => $this->interview_at->format('d M Y, g:i A'),
-                'mode' => $this->interview_mode,
-                'note' => $this->interview_note,
-            ] : null,
+            'interview' => $this->resource->interviewForWorker(),
             // The hire offer, once the employer hires the worker: pay, start
             // date, the employer's note, where to report and whom to call.
             'offer' => $this->resource->offerForWorker(),
