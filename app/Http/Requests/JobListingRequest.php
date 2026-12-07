@@ -630,6 +630,13 @@ class JobListingRequest extends FormRequest
             $merge['shift_end'] = null;
         }
 
+        // Part-time / overtime alone have no fixed hours (7 Dec 2026): drop
+        // times an earlier day shift left behind.
+        if (in_array($shift, ['part_time', 'overtime'], true)) {
+            $merge['shift_start'] = null;
+            $merge['shift_end'] = null;
+        }
+
         if ($shift !== 'flexible') {
             $merge += ['work_hours' => null, 'work_hours_period' => null, 'core_start' => null, 'core_end' => null];
         } else {

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Employer;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\ReviewController;
+use App\Models\User;
 use App\Models\WorkerProfile;
 use App\Services\ContactList;
 use App\Services\ContactUnlocks;
@@ -77,7 +78,10 @@ class WorkerDirectoryController extends Controller
         $othersUnlocked = $wallet->othersUnlockCounts($workers->getCollection()->pluck('user_id')->all());
 
         $index = 0;
-        $workers->getCollection()->transform(function (WorkerProfile $w) use (&$index, $offset, $quota, $unlockedIds, $point, $othersUnlocked, $rejections) {
+        // One query for the page's ratings, not one per karigar.
+        $ratings = User::averageRatings($workers->getCollection()->pluck('user_id')->all());
+
+        $workers->getCollection()->transform(function (WorkerProfile $w) use (&$index, $offset, $quota, $unlockedIds, $point, $othersUnlocked, $rejections, $ratings) {
             $inQuota = $quota > 0 && ($offset + $index) < $quota;
             // A number shows while the database is open to the employer.
             $paidFor = isset($unlockedIds[$w->user_id]);
@@ -96,7 +100,7 @@ class WorkerDirectoryController extends Controller
                 'experience_years' => $w->experience_years,
                 'expected_wage' => $w->expected_wage,
                 'wage_type' => $w->wage_type,
-                'rating' => $w->user?->averageRating() ?? 0.0,
+                'rating' => $ratings[$w->user_id] ?? 0.0,
                 ...KarigarLocation::for($w, $point),
                 'unlocked_by_count' => $othersUnlocked[$w->user_id] ?? 0,
                 'rejected' => $rejections->has($w->user_id),

@@ -214,3 +214,29 @@ it('saves the new answers and the pay mode from the web profile, and clears them
         ->and($profile->english_level)->toBeNull()
         ->and($profile->resources)->toBeNull();
 });
+
+it('drops old shift times when only part-time or overtime is left', function () {
+    $employer = User::factory()->create(['role' => UserRole::Employer->value]);
+    $employer->employerProfile()->create(['company_name' => 'Sri Sai']);
+    giveJobPlan($employer);
+    $base = ['title' => 'Tailor', 'description' => 'Stitch kurtas.', 'category' => 'Tailoring', 'vacancies' => 1, 'status' => 'draft', 'city' => 'Jaipur', 'state' => 'Rajasthan'];
+
+    $this->actingAs($employer, 'sanctum')->postJson('/api/v1/employer/jobs', $base + ['shifts' => ['day'], 'shift_start' => '09:00', 'shift_end' => '18:00'])->assertCreated();
+    $job = JobListing::first();
+
+    $this->actingAs($employer, 'sanctum')->putJson("/api/v1/employer/jobs/{$job->id}", $base + ['shifts' => ['part_time', 'overtime']])
+        ->assertOk()->assertJsonPath('job.shift', 'part_time');
+    expect($job->fresh()->shift_start)->toBeNull()->and($job->fresh()->shift_end)->toBeNull();
+});
+
+it('reads every karigar’s rating in one query, the same as one by one', function () {
+    $employer = User::factory()->create(['role' => UserRole::Employer->value]);
+    $other = User::factory()->create(['role' => UserRole::Worker->value]);
+    foreach ([5, 4] as $rating) {
+        App\Models\Review::forceCreate(['reviewer_id' => $employer->id, 'reviewee_id' => $this->worker->id, 'rating' => $rating, 'comment' => 'ok']);
+    }
+
+    expect(User::averageRatings([$this->worker->id, $other->id]))->toBe([$this->worker->id => 4.5])
+        ->and($this->worker->averageRating())->toBe(4.5)
+        ->and(User::averageRatings([]))->toBe([]);
+});

@@ -8,6 +8,7 @@ use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -65,13 +66,13 @@ class ApplicantAccess
      * the employer. Grows by a batch whenever every released applicant has
      * been decided, and is stored so it never shrinks.
      */
-    public function released(JobListing $job): int
+    public function released(JobListing $job, ?Collection $applications = null): int
     {
         if (isset($this->batches[$job->id])) {
             return $this->batches[$job->id]['released'];
         }
 
-        $applications = $job->applications()->orderBy('id')->get(['id', 'status', 'shortlisted_at', 'interview_at']);
+        $applications ??= $job->applications()->orderBy('id')->get(['id', 'status', 'shortlisted_at', 'interview_at']);
         $total = $applications->count();
         $released = min($total, max($job->applicants_released, self::firstBatch()));
 
@@ -122,10 +123,22 @@ class ApplicantAccess
             return $query->kept();
         }
 
-        $cutoffs = JobListing::where('employer_id', $this->account->id)
+        $jobs = JobListing::where('employer_id', $this->account->id)
             ->whereHas('applications')
-            ->get()
-            ->mapWithKeys(fn (JobListing $job) => [$job->id => $this->cutoff($job)]);
+            ->get();
+
+        // Every job's applications in one query, not one per job: the
+        // Karigar Database ran 30 of these per page (QA 7 Dec 2026).
+        $byJob = JobApplication::whereIn('job_listing_id', $jobs->pluck('id'))
+            ->orderBy('id')
+            ->get(['id', 'job_listing_id', 'status', 'shortlisted_at', 'interview_at'])
+            ->groupBy('job_listing_id');
+
+        $cutoffs = $jobs->mapWithKeys(function (JobListing $job) use ($byJob) {
+            $this->released($job, ($byJob[$job->id] ?? new Collection)->values());
+
+            return [$job->id => $this->batches[$job->id]['cutoff']];
+        });
 
         return $query->where(function (Builder $q) use ($cutoffs) {
             $q->kept();

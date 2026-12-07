@@ -303,9 +303,9 @@ const submit = () => {
                             <InputError :message="form.errors.expected_wage" />
                         </div>
                         <div class="grid gap-2">
-                            <Label for="wage_type">How do you want to be paid?</Label>
+                            <Label for="wage_type">{{ $t('profile.more.payMode') }}</Label>
                             <select id="wage_type" v-model="form.wage_type" :class="selectClass">
-                                <option v-for="o in options.wage_types" :key="o.key" :value="o.key">{{ o.label }}</option>
+                                <option v-for="o in options.wage_types" :key="o.key" :value="o.key">{{ $t(`profile.more.wageTypes.${o.key}`) }}</option>
                             </select>
                             <InputError :message="form.errors.wage_type" />
                         </div>
@@ -313,30 +313,30 @@ const submit = () => {
 
                     <!-- What employers filter the Karigar Database by (QA 7 Dec 2026). All optional. -->
                     <div class="mt-5 rounded-xl border bg-muted/20 p-4">
-                        <div class="text-sm font-semibold">More about you</div>
-                        <p class="text-xs text-muted-foreground">These help employers find you. All optional.</p>
+                        <div class="text-sm font-semibold">{{ $t('profile.more.moreTitle') }}</div>
+                        <p class="text-xs text-muted-foreground">{{ $t('profile.more.moreHint') }}</p>
                         <div class="mt-3 grid gap-4 sm:grid-cols-3">
                             <div class="grid gap-2">
-                                <Label for="birth_date">Date of birth</Label>
+                                <Label for="birth_date">{{ $t('profile.more.birthDate') }}</Label>
                                 <Input id="birth_date" type="date" :min="birthMin" :max="birthMax" v-model="form.birth_date" />
                                 <InputError :message="form.errors.birth_date" />
                             </div>
                             <div class="grid gap-2">
-                                <Label for="english_level">How well do you know English?</Label>
+                                <Label for="english_level">{{ $t('profile.more.english') }}</Label>
                                 <select id="english_level" v-model="form.english_level" :class="selectClass">
-                                    <option value="">Not saying</option>
-                                    <option v-for="o in options.english_levels" :key="o.key" :value="o.key">{{ o.label }}</option>
+                                    <option value="">{{ $t('profile.more.notSaying') }}</option>
+                                    <option v-for="o in options.english_levels" :key="o.key" :value="o.key">{{ $t(`profile.more.englishLevels.${o.key}`) }}</option>
                                 </select>
                                 <InputError :message="form.errors.english_level" />
                             </div>
                             <div class="grid gap-2">
-                                <Label for="skill_certificate">Skill certificate</Label>
-                                <Input id="skill_certificate" v-model="form.skill_certificate" maxlength="150" placeholder="e.g. ITI Electrician" />
+                                <Label for="skill_certificate">{{ $t('profile.more.certificate') }}</Label>
+                                <Input id="skill_certificate" v-model="form.skill_certificate" maxlength="150" :placeholder="$t('profile.more.certificateHint')" />
                                 <InputError :message="form.errors.skill_certificate" />
                             </div>
                         </div>
                         <div class="mt-4">
-                            <Label>What do you have?</Label>
+                            <Label>{{ $t('profile.more.resources') }}</Label>
                             <div class="mt-2 flex flex-wrap gap-1.5">
                                 <button
                                     v-for="o in options.resources"
@@ -346,13 +346,13 @@ const submit = () => {
                                     :class="form.resources.includes(o.key) ? 'border-primary bg-primary text-white' : 'hover:bg-muted'"
                                     @click="toggle(form.resources, o.key)"
                                 >
-                                    {{ o.label }}
+                                    {{ $t(`profile.more.resourceNames.${o.key}`) }}
                                 </button>
                             </div>
                             <InputError :message="form.errors.resources" />
                         </div>
                         <div class="mt-4">
-                            <Label>Which shifts can you do?</Label>
+                            <Label>{{ $t('profile.more.shifts') }}</Label>
                             <div class="mt-2 flex flex-wrap gap-1.5">
                                 <button
                                     v-for="o in options.shifts"
@@ -362,7 +362,7 @@ const submit = () => {
                                     :class="form.shift_preferences.includes(o.key) ? 'border-primary bg-primary text-white' : 'hover:bg-muted'"
                                     @click="toggle(form.shift_preferences, o.key)"
                                 >
-                                    {{ o.label }}
+                                    {{ $t(`profile.more.shiftNames.${o.key}`) }}
                                 </button>
                             </div>
                             <InputError :message="form.errors.shift_preferences" />

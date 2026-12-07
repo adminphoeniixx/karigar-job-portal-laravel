@@ -407,6 +407,11 @@ const scheduleFields = (data: Record<string, unknown>) => {
         data.shift_timings = null;
     }
 
+    // Part-time / overtime alone have no fixed hours.
+    if (shift === 'part_time' || shift === 'overtime') {
+        Object.assign(data, { shift_start: '', shift_end: '' });
+    }
+
     if (shift === 'flexible') {
         Object.assign(data, { shift_start: '', shift_end: '' });
         if (!showCoreHours.value) {
@@ -1839,7 +1844,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                             </template>
 
                             <!-- Day / night: one pair of times, filled in with the usual hours. -->
-                            <template v-else-if="form.shift">
+                            <template v-else-if="form.shift === 'day' || form.shift === 'night'">
                                 <div class="grid grid-cols-2 gap-2">
                                     <div class="grid gap-1">
                                         <Label for="shift_start" class="text-xs text-muted-foreground">{{ $t('jobForm.shiftFrom') }}</Label>

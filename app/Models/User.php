@@ -354,6 +354,27 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * {@see averageRating()} for many users in one query: [user id => 4.5].
+     * Users with no reviews are left out.
+     *
+     * @param  array<int, int|string>  $userIds
+     * @return array<int, float>
+     */
+    public static function averageRatings(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        return Review::whereIn('reviewee_id', $userIds)
+            ->groupBy('reviewee_id')
+            ->selectRaw('reviewee_id, avg(rating) as average')
+            ->pluck('average', 'reviewee_id')
+            ->map(fn ($avg) => round((float) $avg, 1))
+            ->all();
+    }
+
+    /**
      * The subscription granting access right now to one kind of plan: the job
      * plan by default, or the database plan ({@see Plan::TYPE_DATABASE}). An
      * account can hold one of each.

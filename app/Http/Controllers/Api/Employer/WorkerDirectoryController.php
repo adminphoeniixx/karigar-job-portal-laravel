@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Employer;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\ReviewResource;
+use App\Models\User;
 use App\Models\WorkerProfile;
 use App\Services\ContactList;
 use App\Services\ContactUnlocks;
@@ -90,7 +91,10 @@ class WorkerDirectoryController extends Controller
         $appliedSimilar = $similar->counts($workers->getCollection()->pluck('user_id')->map(fn ($id) => (int) $id)->all(), $filters['skill'] ?? ($filters['skills'][0] ?? null));
 
         $index = 0;
-        $workers->getCollection()->transform(function (WorkerProfile $w) use (&$index, $offset, $quota, $point, $unlockedIds, $othersUnlocked, $rejections, $appliedSimilar) {
+        // One query for the page's ratings, not one per karigar.
+        $ratings = User::averageRatings($workers->getCollection()->pluck('user_id')->all());
+
+        $workers->getCollection()->transform(function (WorkerProfile $w) use (&$index, $offset, $quota, $point, $unlockedIds, $othersUnlocked, $rejections, $appliedSimilar, $ratings) {
             $inQuota = $quota > 0 && ($offset + $index) < $quota;
             // A number shows while the database is open to the employer.
             $paidFor = isset($unlockedIds[$w->user_id]);
@@ -111,7 +115,7 @@ class WorkerDirectoryController extends Controller
                 'wage_type' => $w->wage_type,
                 'available' => (bool) $w->available,
                 'verified' => (bool) $w->user?->isKycVerified(),
-                'rating' => $w->user?->averageRating() ?? 0.0,
+                'rating' => $ratings[$w->user_id] ?? 0.0,
                 // "1.5 km · Sanganer, Jaipur": distance_km, distance_label
                 // ("~4 km" while only the city is known), area, location_label.
                 ...KarigarLocation::for($w, $point),
