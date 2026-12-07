@@ -4,7 +4,6 @@ use App\Enums\JobStatus;
 use App\Enums\KycStatus;
 use App\Enums\SubscriptionStatus;
 use App\Enums\UserRole;
-use App\Models\ContactEmailVerification;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
@@ -23,7 +22,7 @@ beforeEach(function () {
     $this->employer->employerProfile()->create(['company_name' => 'Sri Sai', 'city' => 'Chennai', 'state' => 'Tamil Nadu', 'latitude' => 13.08, 'longitude' => 80.27]);
 });
 
-it('starts a new job with the last job’s contact and the plan’s live days', function () {
+it('starts a new job with the plan’s live days and an empty contact box', function () {
     $plan = Plan::create([
         'name' => 'Starter', 'slug' => 'starter', 'type' => Plan::TYPE_JOB, 'price' => 699, 'currency' => 'INR',
         'interval' => 'monthly', 'job_live_days' => 30, 'features' => ['job_post_limit' => 1], 'is_active' => true,
@@ -33,29 +32,23 @@ it('starts a new job with the last job’s contact and the plan’s live days', 
         'status' => SubscriptionStatus::Active->value, 'starts_at' => now(), 'ends_at' => now()->addMonth(),
     ]);
 
-    // Nothing posted yet: the account's name and company.
+    $empty = ['name' => null, 'designation' => null, 'company' => null, 'email' => null, 'email_verified' => false, 'address' => null];
+
     $this->actingAs($this->employer, 'sanctum')->getJson('/api/v1/employer/jobs/form-options')
         ->assertOk()
         ->assertJsonPath('job_live_days', 30)
         ->assertJsonPath('default_expires_at', now()->addDays(30)->toDateString())
-        ->assertJsonPath('contact_defaults.name', 'Ramesh Kumar')
-        ->assertJsonPath('contact_defaults.company', 'Sri Sai')
-        // The account's own email, verified at sign-up, needs no code again.
-        ->assertJsonPath('contact_defaults.email', $this->employer->email)
-        ->assertJsonPath('contact_defaults.email_verified', true);
+        ->assertJsonPath('contact_defaults', $empty);
 
+    // Not even the last job's contact: the employer fills it in every time (QA 7 Dec 2026).
     $this->employer->jobListings()->create([
         'title' => 'Tailor', 'description' => 'Stitching', 'status' => JobStatus::Draft->value, 'vacancies' => 1,
         'city' => 'Jaipur', 'state' => 'Rajasthan', 'contact_name' => 'Suresh', 'contact_designation' => 'Manager',
         'contact_company' => 'Sri Sai Textiles', 'contact_email' => 'hr@srisai.test', 'contact_address' => '12 MI Road, Jaipur',
     ]);
-    ContactEmailVerification::create(['user_id' => $this->employer->id, 'email' => 'hr@srisai.test', 'verified_at' => now()]);
 
     $this->actingAs($this->employer, 'sanctum')->getJson('/api/v1/employer/jobs/form-options')
-        ->assertJsonPath('contact_defaults', [
-            'name' => 'Suresh', 'designation' => 'Manager', 'company' => 'Sri Sai Textiles',
-            'email' => 'hr@srisai.test', 'email_verified' => true, 'address' => '12 MI Road, Jaipur',
-        ]);
+        ->assertJsonPath('contact_defaults', $empty);
 });
 
 it('hands the AI draft every detail the form has', function () {

@@ -4,9 +4,12 @@ namespace App\Models;
 
 use App\Services\BunnyCdn;
 use App\Services\ResumeParser;
+use App\Support\ReferenceData;
+use App\Support\Wage;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 use Laravel\Scout\Searchable;
 
 /**
@@ -28,6 +31,11 @@ use Laravel\Scout\Searchable;
  * @property string|null $longitude
  * @property int|null $travel_radius_km
  * @property bool $available
+ * @property Carbon|null $birth_date
+ * @property string|null $english_level
+ * @property string|null $skill_certificate
+ * @property list<string>|null $resources
+ * @property list<string>|null $shift_preferences
  */
 class WorkerProfile extends Model
 {
@@ -42,6 +50,8 @@ class WorkerProfile extends Model
         'feed_location_label', 'feed_latitude', 'feed_longitude',
         'screening_calls_opted_out',
         'payout_upi', 'razorpayx_fund_account_id',
+        // QA 7 Dec 2026: what the Karigar Database filters ask about.
+        'birth_date', 'english_level', 'skill_certificate', 'resources', 'shift_preferences',
     ];
 
     /** @var list<string> */
@@ -66,6 +76,9 @@ class WorkerProfile extends Model
             'expected_wage' => 'decimal:2',
             'resume_uploaded_at' => 'datetime',
             'resume_builder' => 'array',
+            'birth_date' => 'date',
+            'resources' => 'array',
+            'shift_preferences' => 'array',
         ];
     }
 
@@ -148,6 +161,68 @@ class WorkerProfile extends Model
     }
 
     /**
+     * Age in whole years from the birth date, or null without one.
+     */
+    public function age(): ?int
+    {
+        return $this->birth_date?->age;
+    }
+
+    /**
+     * Expected pay as a month's amount, for "Salary: Low to high" across pay
+     * modes: a day's wage × 26. A per-piece rate has no monthly figure.
+     */
+    public function wageMonthly(): ?float
+    {
+        if ($this->expected_wage === null) {
+            return null;
+        }
+
+        return match ($this->wage_type ?: Wage::MONTHLY) {
+            Wage::MONTHLY => (float) $this->expected_wage,
+            'daily' => (float) Wage::monthly($this->expected_wage, 'daily'),
+            default => null,
+        };
+    }
+
+    /**
+     * Position of the education level in {@see ReferenceData::EDUCATION_LEVELS}
+     * (0 = Below 10th), for "at least 10th pass".
+     */
+    public function educationRank(): ?int
+    {
+        $rank = array_search($this->education, ReferenceData::EDUCATION_LEVELS, true);
+
+        return $rank === false ? null : $rank;
+    }
+
+    /**
+     * Position of the English level (0 = No English … 3 = Fluent).
+     */
+    public function englishRank(): ?int
+    {
+        $rank = array_search($this->english_level, array_keys(ReferenceData::WORKER_ENGLISH_LEVELS), true);
+
+        return $rank === false ? null : $rank;
+    }
+
+    /**
+     * When the karigar last used the app (their newest token use), else when
+     * the profile last changed: "Recently active".
+     */
+    public function activeAt(): int
+    {
+        $used = $this->user_id
+            ? PersonalAccessToken::where('tokenable_type', User::class)->where('tokenable_id', $this->user_id)->max('last_used_at')
+            : null;
+
+        return max(
+            $used ? Carbon::parse($used)->timestamp : 0,
+            $this->updated_at?->timestamp ?? 0,
+        );
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function toSearchableArray(): array
@@ -168,6 +243,17 @@ class WorkerProfile extends Model
             'verified' => (bool) $this->user?->isKycVerified(),
             'rating' => (float) ($this->user?->averageRating() ?? 0),
             'created_at' => $this->created_at?->timestamp ?? now()->timestamp,
+            // Karigar Database filters and sorts (QA 7 Dec 2026).
+            'gender' => $this->gender,
+            'education_rank' => $this->educationRank(),
+            'english_rank' => $this->englishRank(),
+            'has_certificate' => filled($this->skill_certificate),
+            'resources' => array_values($this->resources ?? []),
+            'shift_preferences' => array_values($this->shift_preferences ?? []),
+            'wage_type' => $this->expected_wage !== null ? ($this->wage_type ?: Wage::MONTHLY) : null,
+            'wage_monthly' => $this->wageMonthly(),
+            'birth_ts' => $this->birth_date?->startOfDay()->timestamp,
+            'active_at' => $this->activeAt(),
         ];
 
         if ($this->latitude !== null && $this->longitude !== null) {

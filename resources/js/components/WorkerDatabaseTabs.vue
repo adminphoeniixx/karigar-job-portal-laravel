@@ -7,10 +7,11 @@ defineProps<{
     counts: { database_total: number; applicants_total: number };
 }>();
 
+// Applicants first, as in the app (QA 7 Dec 2026).
 const tabs = [
+    { key: 'applicants', label: 'Applicant contacts', href: '/employer/workers/contacts/applicants', icon: BriefcaseBusiness, count: 'applicants_total' },
     { key: 'find', label: 'Find karigars', href: '/employer/workers', icon: Search, count: null },
     { key: 'database', label: 'Database contacts', href: '/employer/workers/contacts', icon: Database, count: 'database_total' },
-    { key: 'applicants', label: 'Applicant contacts', href: '/employer/workers/contacts/applicants', icon: BriefcaseBusiness, count: 'applicants_total' },
 ] as const;
 </script>
 

@@ -41,7 +41,90 @@ class ReferenceData
      *
      * @var list<string>
      */
-    public const SHIFTS = ['day', 'night', 'rotational', 'flexible'];
+    public const SHIFTS = ['day', 'night', 'part_time', 'overtime', 'rotational', 'flexible'];
+
+    /**
+     * What each shift is called, on jobs and in a karigar's shift preference
+     * (QA 7 Dec 2026 added Part-time and Overtime ready).
+     *
+     * @var array<string, string>
+     */
+    public const SHIFT_LABELS = [
+        'day' => 'Day shift',
+        'night' => 'Night shift',
+        'part_time' => 'Part-time',
+        'overtime' => 'Overtime ready',
+        'rotational' => 'Rotational',
+        'flexible' => 'Flexible',
+    ];
+
+    /**
+     * Of the shifts a job lists, the one its hours belong to, first match
+     * wins: a "Day shift + Overtime ready" job keeps the day hours.
+     *
+     * @var list<string>
+     */
+    public const SHIFT_PRIORITY = ['rotational', 'day', 'night', 'flexible', 'part_time', 'overtime'];
+
+    /**
+     * How a karigar may ask to be paid. Jobs stay monthly ({@see WAGE_TYPES});
+     * a karigar's expected pay may be a month's salary, a day's wage (dihadi)
+     * or a per-piece rate (QA 7 Dec 2026).
+     *
+     * @var array<string, string>
+     */
+    public const WORKER_WAGE_TYPES = [
+        'monthly' => 'Monthly salary',
+        'daily' => 'Daily wage (Dihadi)',
+        'piece' => 'Per-piece rate',
+    ];
+
+    /**
+     * How comfortable a karigar is with English, low → high. (A job's own
+     * English requirement is {@see ENGLISH_LEVELS}.)
+     *
+     * @var array<string, string>
+     */
+    public const WORKER_ENGLISH_LEVELS = [
+        'none' => 'No English',
+        'basic' => 'Basic reading & billing',
+        'conversational' => 'Conversational',
+        'fluent' => 'Fluent',
+    ];
+
+    /**
+     * Documents and things a karigar has, for the employer's
+     * "Documents & resources" filter.
+     *
+     * @var array<string, string>
+     */
+    public const WORKER_RESOURCES = [
+        'aadhaar' => 'Aadhaar card',
+        'pan' => 'PAN card',
+        'bank_account' => 'Bank account',
+        'driving_licence' => 'Driving licence',
+        'smartphone' => 'Smartphone',
+        'bike' => 'Bike',
+        'bicycle' => 'Cycle',
+        'laptop' => 'Laptop',
+        'own_tools' => 'Own tools',
+    ];
+
+    /**
+     * A key => label list as the apps take it: [{key, label}], in order.
+     *
+     * @param  array<string, string>  $labels
+     * @return list<array{key: string, label: string}>
+     */
+    public static function options(array $labels): array
+    {
+        return collect($labels)->map(fn (string $label, string $key) => ['key' => $key, 'label' => $label])->values()->all();
+    }
+
+    /** The age a karigar may give. */
+    public const WORKER_AGE_MIN = 14;
+
+    public const WORKER_AGE_MAX = 80;
 
     /**
      * Hours the job form fills in when a day or night shift is picked; the
@@ -349,11 +432,26 @@ class ReferenceData
     public const JOB_AGE_MAX = 70;
 
     /**
-     * Sort options for the employer's Find Workers screen.
+     * Sort options for the employer's Find Workers screen. The app offers
+     * Most relevant, Recently active, Experience high → low, Salary low →
+     * high and Nearest first; `rating` stays for older builds.
      *
      * @var list<string>
      */
-    public const WORKER_SORTS = ['best_match', 'nearest', 'rating', 'experience', 'wage_low'];
+    public const WORKER_SORTS = ['best_match', 'recent', 'experience', 'wage_low', 'nearest', 'rating'];
+
+    /**
+     * What each sort is called in the apps.
+     *
+     * @var array<string, string>
+     */
+    public const WORKER_SORT_LABELS = [
+        'best_match' => 'Most relevant',
+        'recent' => 'Recently active',
+        'experience' => 'Experience: High to low',
+        'wage_low' => 'Salary: Low to high',
+        'nearest' => 'Nearest first',
+    ];
 
     /**
      * App UI languages (mirrors the LANGS list in the frontend switcher).

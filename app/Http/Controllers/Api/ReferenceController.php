@@ -67,6 +67,14 @@ class ReferenceController extends Controller
             'hiring_skills' => ReferenceData::hiringSkills($this->categories()),
             'interview_modes' => ReferenceData::INTERVIEW_MODES,
             'worker_sorts' => ReferenceData::WORKER_SORTS,
+            // QA 7 Dec 2026: the karigar profile's new questions and the
+            // employer's Karigar Database filters, each as {key, label}.
+            'shift_options' => ReferenceData::options(ReferenceData::SHIFT_LABELS),
+            'worker_wage_types' => ReferenceData::options(ReferenceData::WORKER_WAGE_TYPES),
+            'worker_english_levels' => ReferenceData::options(ReferenceData::WORKER_ENGLISH_LEVELS),
+            'worker_resources' => ReferenceData::options(ReferenceData::WORKER_RESOURCES),
+            'worker_sort_options' => ReferenceData::options(ReferenceData::WORKER_SORT_LABELS),
+            'worker_age' => ['min' => ReferenceData::WORKER_AGE_MIN, 'max' => ReferenceData::WORKER_AGE_MAX],
             // Verification screens: business types, the documents each needs,
             // number formats and what can stand in for a missing document.
             'verification' => KycRequirements::reference(),

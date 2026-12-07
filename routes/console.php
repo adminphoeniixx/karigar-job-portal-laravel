@@ -3,9 +3,11 @@
 use App\Enums\ScreeningCallStatus;
 use App\Jobs\CheckJobSafety;
 use App\Models\JobListing;
+use App\Models\PersonalAccessToken;
 use App\Models\ScreeningCall;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Models\WorkerProfile;
 use App\Services\Billing\PlanReminders;
 use App\Services\Geocoder;
 use App\Services\Screening\InterviewReminders;
@@ -118,6 +120,33 @@ Artisan::command('plans:remind {--dry-run : List who would be told, send nothing
 })->purpose('Tell employers their plan renews, ends or has ended');
 
 Schedule::command('plans:remind')->hourly()->withoutOverlapping();
+
+// "Recently active" in the Karigar Database sorts by when a karigar last used
+// the app, which only reaches search when their profile is synced: re-sync
+// the ones who were active in the last hour (QA 7 Dec 2026).
+Artisan::command('karigars:sync-active {--hours=1 : How far back to look}', function () {
+    $userIds = PersonalAccessToken::where('tokenable_type', User::class)
+        ->where('last_used_at', '>=', now()->subHours((int) $this->option('hours')))
+        ->distinct()
+        ->pluck('tokenable_id');
+
+    $profiles = WorkerProfile::whereIn('user_id', $userIds)->with('user')->get()->filter->shouldBeSearchable();
+    $profiles->searchable();
+
+    $this->info("Re-synced {$profiles->count()} recently active karigars.");
+})->purpose('Refresh when karigars were last active, for the Recently active sort');
+
+Schedule::command('karigars:sync-active')->hourly()->withoutOverlapping();
+
+// After a change to the karigar search fields (config/scout.php): rebuild the
+// collection with the new schema, then put the real karigars back.
+Artisan::command('karigars:reindex', function () {
+    $this->call('scout:delete-index', ['name' => (new WorkerProfile)->searchableAs()]);
+    $synced = WageConversion::syncSearch();
+    $synced === null
+        ? $this->warn('Search could not be reached; nothing was re-synced.')
+        : $this->info("Re-indexed {$synced} karigars.");
+})->purpose('Rebuild the karigar search collection with its current fields');
 
 // Wages are monthly (App\Support\Wage). The migration converted what was
 // there; run this after deploying to catch rows older code wrote in between,

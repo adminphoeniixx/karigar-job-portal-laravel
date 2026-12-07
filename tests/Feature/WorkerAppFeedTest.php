@@ -194,16 +194,18 @@ it('offers every active craft category as sign-up skills', function () {
 
 // ───────────────────────── MONTHLY WAGES ─────────────────────────
 
-it('stores a daily or hourly wage from an older app as monthly', function () {
+it('keeps a karigar’s daily pay, turns an hourly one into a month, and leaves the mode alone when none is sent', function () {
+    // Since 7 Dec 2026 a karigar may ask for a day's wage (dihadi).
     $this->actingAs($this->worker, 'sanctum')
         ->patchJson('/api/v1/worker/profile', ['expected_wage' => 800, 'wage_type' => 'daily'])
         ->assertOk();
 
-    expect((float) $this->worker->workerProfile->fresh()->expected_wage)->toBe(20800.0)
-        ->and($this->worker->workerProfile->fresh()->wage_type)->toBe('monthly');
+    expect((float) $this->worker->workerProfile->fresh()->expected_wage)->toBe(800.0)
+        ->and($this->worker->workerProfile->fresh()->wage_type)->toBe('daily');
 
     $this->actingAs($this->worker, 'sanctum')->patchJson('/api/v1/worker/profile', ['expected_wage' => 100, 'wage_type' => 'hourly']);
-    expect((float) $this->worker->workerProfile->fresh()->expected_wage)->toBe(20800.0);
+    expect((float) $this->worker->workerProfile->fresh()->expected_wage)->toBe(20800.0)
+        ->and($this->worker->workerProfile->fresh()->wage_type)->toBe('monthly');
 
     $this->actingAs($this->worker, 'sanctum')->patchJson('/api/v1/worker/profile', ['expected_wage' => 18000]);
     expect((float) $this->worker->workerProfile->fresh()->expected_wage)->toBe(18000.0)
@@ -228,6 +230,7 @@ it('turns stored daily and hourly wages into monthly ones, once', function () {
         ->and((float) $hourly->fresh()->wage_min)->toBe(20800.0)
         ->and((float) $monthly->fresh()->wage_min)->toBe(18000.0)
         ->and((float) $application->fresh()->expected_wage)->toBe(23400.0)
-        ->and((float) $this->worker->workerProfile->fresh()->expected_wage)->toBe(18200.0)
+        // A karigar's daily pay stays daily (QA 7 Dec 2026).
+        ->and((float) $this->worker->workerProfile->fresh()->expected_wage)->toBe(700.0)
         ->and($daily->fresh()->wageLabel())->toBe('₹20,800 – ₹26,000 / month');
 });

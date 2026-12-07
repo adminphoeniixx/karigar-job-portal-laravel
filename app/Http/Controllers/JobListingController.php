@@ -66,7 +66,6 @@ class JobListingController extends Controller
 
         return Inertia::render('jobs/Form', [
             'job' => null,
-            'defaultPhone' => $request->user()->employerProfile?->phone,
             // Show a "your first post is free" hint when this applies.
             'freePostAvailable' => JobPostingGate::evaluate($account)['consumesFreePost'],
             // Why the job cannot go live yet (business verification), if so.
@@ -245,7 +244,6 @@ class JobListingController extends Controller
 
         return Inertia::render('jobs/Form', [
             'job' => $job,
-            'defaultPhone' => $request->user()->employerProfile?->phone,
             'verificationBlock' => $job->published_at === null
                 ? EmployerVerification::blockMessage($request->user()->employerAccount())
                 : null,

@@ -31,6 +31,13 @@ class WorkerProfileResource extends JsonResource
             'bio' => $this->bio,
             'expected_wage' => $this->expected_wage,
             'wage_type' => $this->wage_type,
+            // QA 7 Dec 2026: what the employer's Karigar Database filters on.
+            'birth_date' => $this->birth_date?->toDateString(),
+            'age' => $this->resource->age(),
+            'english_level' => $this->english_level,
+            'skill_certificate' => $this->skill_certificate,
+            'resources' => $this->resources ?? [],
+            'shift_preferences' => $this->shift_preferences ?? [],
             'city' => $this->city,
             // The locality ("Sanganer"), shown to employers with the distance.
             'area' => $this->area,

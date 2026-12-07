@@ -2,9 +2,9 @@
 
 use App\Enums\JobStatus;
 use App\Enums\UserRole;
-use App\Http\Controllers\Api\Employer\WorkerDirectoryController;
 use App\Models\User;
 use App\Support\MatchingSkills;
+use App\Support\WorkerDirectorySearch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 // Karigar Database "Matching skills" (3 Dec 2026): karigars whose craft is
@@ -28,9 +28,7 @@ beforeEach(function () {
 
 function matchFilter(array $filters): string
 {
-    $method = new ReflectionMethod(WorkerDirectoryController::class, 'buildFilterBy');
-
-    return $method->invoke(new WorkerDirectoryController, $filters, null);
+    return WorkerDirectorySearch::filterBy($filters);
 }
 
 it('offers the live jobs that have a craft as matching choices', function () {

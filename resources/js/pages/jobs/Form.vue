@@ -99,7 +99,8 @@ interface Job {
     contact_phone: string | null;
     contact_name: string | null;
     contact_designation: string | null;
-    shift: 'day' | 'night' | 'rotational' | 'flexible' | null;
+    shift: 'day' | 'night' | 'part_time' | 'overtime' | 'rotational' | 'flexible' | null;
+    shifts?: string[] | null;
     shift_start: string | null;
     shift_end: string | null;
     shift_timings: { start: string; end: string }[] | null;
@@ -147,7 +148,6 @@ interface RequirementDefaults {
 
 const props = defineProps<{
     job: Job | null;
-    defaultPhone: string | null;
     freePostAvailable?: boolean;
     // Set while the employer's business is not verified yet: the job can only be saved as a draft.
     verificationBlock?: string | null;
@@ -221,11 +221,14 @@ const form = useForm({
     status: props.job?.status ?? 'active',
     expires_at: props.job?.expires_at?.slice(0, 10) ?? '',
     contact_mode: props.job?.contact_mode ?? 'apply',
-    contact_phone: props.job?.contact_phone ?? props.defaultPhone ?? '',
+    // A new job's contact starts empty; the employer types it (QA 7 Dec 2026).
+    contact_phone: props.job?.contact_phone ?? '',
     contact_name: props.job?.contact_name ?? '',
     contact_designation: props.job?.contact_designation ?? '',
     // A new job starts on a day shift, 9 AM – 6 PM.
     shift: props.job?.shift ?? (isEdit ? '' : 'day'),
+    // Every shift offered (QA 7 Dec 2026); `shift` is the one the hours follow.
+    shifts: props.job?.shifts?.length ? [...props.job.shifts] : props.job?.shift ? [props.job.shift] : isEdit ? [] : ['day'],
     shift_start: props.job?.shift_start ?? (isEdit ? '' : '09:00'),
     shift_end: props.job?.shift_end ?? (isEdit ? '' : '18:00'),
     shift_timings: props.job?.shift_timings?.length ? props.job.shift_timings.map((t) => ({ ...t })) : [{ start: '', end: '' }],
@@ -294,6 +297,7 @@ const STEP_FIELDS: Record<Step, JobFormKey[]> = {
     requirements: ['experience_min', 'experience_max', 'english', 'gender', 'reach', 'reach_km', 'reach_city', 'reach_state', 'relocation_allowed', 'skills', 'age_min', 'age_max', 'languages', 'assets'],
     details: [
         'shift',
+        'shifts',
         'shift_start',
         'shift_end',
         'shift_timings',
@@ -330,6 +334,14 @@ const SHIFT_DEFAULTS: Record<string, { start: string; end: string }> = {
     night: { start: '21:00', end: '06:00' },
 };
 const MAX_SHIFT_TIMINGS = 6;
+
+// Of the shifts picked, the one the hours belong to (as the server picks it).
+const SHIFT_PRIORITY = ['rotational', 'day', 'night', 'flexible', 'part_time', 'overtime'];
+const toggleShift = (value: string) => {
+    const picked = form.shifts.includes(value) ? form.shifts.filter((s) => s !== value) : [...form.shifts, value];
+    form.shifts = SHIFT_PRIORITY.filter((s) => picked.includes(s)).sort((a, b) => shiftOptions.value.findIndex((o) => o.value === a) - shiftOptions.value.findIndex((o) => o.value === b));
+    form.shift = (SHIFT_PRIORITY.find((s) => picked.includes(s)) ?? '') as typeof form.shift;
+};
 
 watch(
     () => form.shift,
@@ -599,6 +611,8 @@ const relocationOptions = computed(() => [
 const shiftOptions = computed(() => [
     { value: 'day', label: t('jobForm.shiftDay') },
     { value: 'night', label: t('jobForm.shiftNight') },
+    { value: 'part_time', label: t('jobForm.shiftPartTime') },
+    { value: 'overtime', label: t('jobForm.shiftOvertime') },
     { value: 'rotational', label: t('jobForm.shiftRotational') },
     { value: 'flexible', label: t('jobForm.shiftFlexible') },
 ]);
@@ -1027,7 +1041,7 @@ const experienceText = computed(() => {
     return range ? t('jobForm.yearsRange', { range }) : t('jobForm.expExperienced');
 });
 
-const shiftText = computed(() => {
+const shiftHoursText = computed(() => {
     if (form.shift === 'rotational') {
         return form.shift_timings
             .filter((s) => s.start && s.end)
@@ -1039,8 +1053,20 @@ const shiftText = computed(() => {
             .filter(Boolean)
             .join(' · ');
     }
-    return hoursLabel(form.shift_start, form.shift_end) ?? '';
+    return form.shift === 'day' || form.shift === 'night' ? (hoursLabel(form.shift_start, form.shift_end) ?? '') : '';
 });
+// "Day · Overtime ready — 9:00 AM – 6:00 PM".
+const shiftText = computed(() =>
+    [
+        shiftOptions.value
+            .filter((o) => form.shifts.includes(o.value))
+            .map((o) => o.label)
+            .join(' · '),
+        shiftHoursText.value,
+    ]
+        .filter(Boolean)
+        .join(' — '),
+);
 
 const workDaysText = computed(() => daysLabel(form.work_days, t) ?? '');
 
@@ -1737,8 +1763,21 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     <div class="grid gap-5 sm:grid-cols-2">
                         <div class="grid content-start gap-2">
                             <Label>{{ $t('jobForm.shift') }}</Label>
-                            <ChoiceChips v-model="form.shift" name="shift" :options="shiftOptions" />
-                            <InputError :message="form.errors.shift" />
+                            <!-- Several may be picked; the hours follow the main one (QA 7 Dec 2026). -->
+                            <div class="flex flex-wrap gap-2" role="group" :aria-label="$t('jobForm.shift')">
+                                <button
+                                    v-for="o in shiftOptions"
+                                    :key="o.value"
+                                    type="button"
+                                    class="rounded-full border px-3.5 py-1.5 text-sm transition"
+                                    :class="form.shifts.includes(o.value) ? 'border-primary bg-primary text-white' : 'hover:bg-muted'"
+                                    :aria-pressed="form.shifts.includes(o.value)"
+                                    @click="toggleShift(o.value)"
+                                >
+                                    {{ o.label }}
+                                </button>
+                            </div>
+                            <InputError :message="form.errors.shift || form.errors.shifts" />
 
                             <!-- Rotational: one row per shift. -->
                             <template v-if="form.shift === 'rotational'">

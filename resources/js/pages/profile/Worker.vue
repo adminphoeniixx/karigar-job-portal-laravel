@@ -33,9 +33,21 @@ interface WorkerProfile {
     screening_calls_opted_out: boolean;
     payout_upi: string | null;
     avatar_url: string | null;
+    birth_date: string | null;
+    english_level: string | null;
+    skill_certificate: string | null;
+    resources: string[] | null;
+    shift_preferences: string[] | null;
 }
 
-const props = defineProps<{ profile: WorkerProfile; email: string | null; resume: Resume | null }>();
+type Option = { key: string; label: string };
+
+const props = defineProps<{
+    profile: WorkerProfile;
+    email: string | null;
+    resume: Resume | null;
+    options: { wage_types: Option[]; english_levels: Option[]; resources: Option[]; shifts: Option[] };
+}>();
 
 defineOptions({
     layout: {
@@ -65,6 +77,11 @@ const form = useForm<{
     screening_calls_opted_out: boolean;
     payout_upi: string;
     avatar: File | null;
+    birth_date: string;
+    english_level: string;
+    skill_certificate: string;
+    resources: string[];
+    shift_preferences: string[];
 }>({
     email: props.email ?? '',
     phone: props.profile.phone ?? '',
@@ -72,8 +89,8 @@ const form = useForm<{
     experience_years: props.profile.experience_years ?? '',
     bio: props.profile.bio ?? '',
     expected_wage: plainNumber(props.profile.expected_wage),
-    // Wages are monthly only (App\Support\Wage).
-    wage_type: 'monthly',
+    // A month's salary, a day's wage (dihadi) or a per-piece rate (QA 7 Dec 2026).
+    wage_type: ['monthly', 'daily', 'piece'].includes(props.profile.wage_type ?? '') ? (props.profile.wage_type as string) : 'monthly',
     city: props.profile.city ?? '',
     area: props.profile.area ?? '',
     state: props.profile.state ?? '',
@@ -84,7 +101,24 @@ const form = useForm<{
     screening_calls_opted_out: props.profile.screening_calls_opted_out ?? false,
     payout_upi: props.profile.payout_upi ?? '',
     avatar: null,
+    birth_date: props.profile.birth_date?.slice(0, 10) ?? '',
+    english_level: props.profile.english_level ?? '',
+    skill_certificate: props.profile.skill_certificate ?? '',
+    resources: props.profile.resources ?? [],
+    shift_preferences: props.profile.shift_preferences ?? [],
 });
+
+const toggle = (arr: string[], value: string) => {
+    const i = arr.indexOf(value);
+    if (i === -1) arr.push(value);
+    else arr.splice(i, 1);
+};
+
+// The oldest and youngest birth dates the server takes (14 to 80 years).
+const today = new Date();
+const isoDate = (d: Date) => d.toISOString().slice(0, 10);
+const birthMax = isoDate(new Date(today.getFullYear() - 14, today.getMonth(), today.getDate()));
+const birthMin = isoDate(new Date(today.getFullYear() - 81, today.getMonth(), today.getDate() + 1));
 
 const selectClass =
     'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/20';
@@ -141,7 +175,14 @@ const useMyLocation = () => {
 
 // File uploads don't survive a real PATCH, so spoof it over POST.
 const submit = () => {
-    form.transform((data) => ({ ...data, _method: 'patch' })).post('/worker/profile', { preserveScroll: true });
+    // An empty list can't travel in a multipart form: send '' so the server
+    // clears it (it arrives as null).
+    form.transform((data) => ({
+        ...data,
+        resources: data.resources.length ? data.resources : '',
+        shift_preferences: data.shift_preferences.length ? data.shift_preferences : '',
+        _method: 'patch',
+    })).post('/worker/profile', { preserveScroll: true });
 };
 
 </script>
@@ -262,11 +303,69 @@ const submit = () => {
                             <InputError :message="form.errors.expected_wage" />
                         </div>
                         <div class="grid gap-2">
-                            <Label for="wage_type">Wage type</Label>
-                            <select id="wage_type" v-model="form.wage_type" :class="selectClass" disabled>
-                                <option value="monthly">Monthly</option>
+                            <Label for="wage_type">How do you want to be paid?</Label>
+                            <select id="wage_type" v-model="form.wage_type" :class="selectClass">
+                                <option v-for="o in options.wage_types" :key="o.key" :value="o.key">{{ o.label }}</option>
                             </select>
                             <InputError :message="form.errors.wage_type" />
+                        </div>
+                    </div>
+
+                    <!-- What employers filter the Karigar Database by (QA 7 Dec 2026). All optional. -->
+                    <div class="mt-5 rounded-xl border bg-muted/20 p-4">
+                        <div class="text-sm font-semibold">More about you</div>
+                        <p class="text-xs text-muted-foreground">These help employers find you. All optional.</p>
+                        <div class="mt-3 grid gap-4 sm:grid-cols-3">
+                            <div class="grid gap-2">
+                                <Label for="birth_date">Date of birth</Label>
+                                <Input id="birth_date" type="date" :min="birthMin" :max="birthMax" v-model="form.birth_date" />
+                                <InputError :message="form.errors.birth_date" />
+                            </div>
+                            <div class="grid gap-2">
+                                <Label for="english_level">How well do you know English?</Label>
+                                <select id="english_level" v-model="form.english_level" :class="selectClass">
+                                    <option value="">Not saying</option>
+                                    <option v-for="o in options.english_levels" :key="o.key" :value="o.key">{{ o.label }}</option>
+                                </select>
+                                <InputError :message="form.errors.english_level" />
+                            </div>
+                            <div class="grid gap-2">
+                                <Label for="skill_certificate">Skill certificate</Label>
+                                <Input id="skill_certificate" v-model="form.skill_certificate" maxlength="150" placeholder="e.g. ITI Electrician" />
+                                <InputError :message="form.errors.skill_certificate" />
+                            </div>
+                        </div>
+                        <div class="mt-4">
+                            <Label>What do you have?</Label>
+                            <div class="mt-2 flex flex-wrap gap-1.5">
+                                <button
+                                    v-for="o in options.resources"
+                                    :key="o.key"
+                                    type="button"
+                                    class="rounded-full border px-3 py-1 text-xs transition"
+                                    :class="form.resources.includes(o.key) ? 'border-primary bg-primary text-white' : 'hover:bg-muted'"
+                                    @click="toggle(form.resources, o.key)"
+                                >
+                                    {{ o.label }}
+                                </button>
+                            </div>
+                            <InputError :message="form.errors.resources" />
+                        </div>
+                        <div class="mt-4">
+                            <Label>Which shifts can you do?</Label>
+                            <div class="mt-2 flex flex-wrap gap-1.5">
+                                <button
+                                    v-for="o in options.shifts"
+                                    :key="o.key"
+                                    type="button"
+                                    class="rounded-full border px-3 py-1 text-xs transition"
+                                    :class="form.shift_preferences.includes(o.key) ? 'border-primary bg-primary text-white' : 'hover:bg-muted'"
+                                    @click="toggle(form.shift_preferences, o.key)"
+                                >
+                                    {{ o.label }}
+                                </button>
+                            </div>
+                            <InputError :message="form.errors.shift_preferences" />
                         </div>
                     </div>
 

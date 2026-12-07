@@ -58,6 +58,9 @@ class JobDetailResource extends JsonResource
             'experience_max' => $this->experience_max,
             'experience_label' => $this->resource->experienceLabel(),
             'shift' => $this->shift,
+            // Every shift offered (QA 7 Dec 2026), with their names.
+            'shifts' => $this->resource->shiftList(),
+            'shift_labels' => $this->resource->shiftLabels(),
             'shift_start' => $this->shift_start,
             'shift_end' => $this->shift_end,
             // Rotational: each shift ("1st shift", start, end, label).

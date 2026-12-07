@@ -6,6 +6,7 @@ use App\Http\Requests\WorkerProfileUpdateRequest;
 use App\Services\BunnyCdn;
 use App\Services\Geocoder;
 use App\Support\KarigarArea;
+use App\Support\ReferenceData;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -25,6 +26,13 @@ class WorkerProfileController extends Controller
             // Resume lives on its own routes (own upload form), so it travels
             // as its own prop rather than as part of the profile payload.
             'resume' => $profile->resumeSummary(),
+            // Choices for pay mode and the questions employers filter on (QA 7 Dec 2026).
+            'options' => [
+                'wage_types' => ReferenceData::options(ReferenceData::WORKER_WAGE_TYPES),
+                'english_levels' => ReferenceData::options(ReferenceData::WORKER_ENGLISH_LEVELS),
+                'resources' => ReferenceData::options(ReferenceData::WORKER_RESOURCES),
+                'shifts' => ReferenceData::options(ReferenceData::SHIFT_LABELS),
+            ],
         ]);
     }
 

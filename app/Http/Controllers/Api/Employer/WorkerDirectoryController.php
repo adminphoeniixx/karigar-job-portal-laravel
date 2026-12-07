@@ -11,8 +11,7 @@ use App\Services\SimilarJobApplicants;
 use App\Services\WorkerRejections;
 use App\Support\KarigarLocation;
 use App\Support\MatchingSkills;
-use App\Support\ReferenceData;
-use App\Support\Verification;
+use App\Support\WorkerDirectorySearch;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,33 +30,7 @@ class WorkerDirectoryController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $filters = $request->validate([
-            'q' => ['nullable', 'string', 'max:100'],
-            'state' => ['nullable', 'string', 'max:100'],
-            'city' => ['nullable', 'string', 'max:100'],
-            'skill' => ['nullable', 'string', 'max:50'],
-            // Filter sheet.
-            'experience_min' => ['nullable', 'integer', 'min:0', 'max:60'],
-            'wage_min' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
-            'wage_max' => ['nullable', 'numeric', 'min:0', 'max:10000000', 'gte:wage_min'],
-            'languages' => ['nullable', 'array', 'max:10'],
-            'languages.*' => ['string', 'max:40'],
-            'verified' => ['nullable', 'boolean'],
-            'available' => ['nullable', 'boolean'],
-            'sort' => ['nullable', 'string', 'in:'.implode(',', ReferenceData::WORKER_SORTS)],
-            // Distance filter/sort — needs the employer's (or site's) position.
-            'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
-            'radius_km' => ['nullable', 'numeric', 'min:1', 'max:500'],
-            // Measure distances from this job's site (default: the newest
-            // live job with a pin).
-            'job_id' => ['nullable', 'integer'],
-            // "Matching skills": karigars whose craft is that of one live job
-            // (its id) or of any live job ("all").
-            'match_job' => MatchingSkills::RULE,
-            // The "Rejected" tab: only the karigars this employer turned down.
-            'rejected' => ['nullable', 'boolean'],
-        ]);
+        $filters = $request->validate(WorkerDirectorySearch::rules());
 
         // "Nearest" and the radius filter measure from the employer's own
         // location when the app sent no point.
@@ -87,8 +60,8 @@ class WorkerDirectoryController extends Controller
         }
 
         $options = array_filter([
-            'filter_by' => collect([$this->buildFilterBy($search, $similar), $rejections->searchFilter($onlyRejected)])->filter()->join(' && '),
-            'sort_by' => $this->buildSortBy($search),
+            'filter_by' => collect([WorkerDirectorySearch::filterBy($search, $similar), $rejections->searchFilter($onlyRejected)])->filter()->join(' && '),
+            'sort_by' => WorkerDirectorySearch::sortBy($search),
         ], fn ($v) => $v !== '');
 
         // No ->query() callback here: with one, Scout recounts the total by
@@ -114,7 +87,7 @@ class WorkerDirectoryController extends Controller
         (new Collection($workers->items()))->load('user:id,name,phone', 'user.kyc');
 
         $othersUnlocked = $wallet->othersUnlockCounts($workers->getCollection()->pluck('user_id')->all());
-        $appliedSimilar = $similar->counts($workers->getCollection()->pluck('user_id')->map(fn ($id) => (int) $id)->all(), $filters['skill'] ?? null);
+        $appliedSimilar = $similar->counts($workers->getCollection()->pluck('user_id')->map(fn ($id) => (int) $id)->all(), $filters['skill'] ?? ($filters['skills'][0] ?? null));
 
         $index = 0;
         $workers->getCollection()->transform(function (WorkerProfile $w) use (&$index, $offset, $quota, $point, $unlockedIds, $othersUnlocked, $rejections, $appliedSimilar) {
@@ -216,6 +189,13 @@ class WorkerDirectoryController extends Controller
                 'education' => $worker->education,
                 'expected_wage' => $worker->expected_wage,
                 'wage_type' => $worker->wage_type,
+                // QA 7 Dec 2026: the karigar's answers the filters use.
+                'gender' => $worker->gender,
+                'age' => $worker->age(),
+                'english_level' => $worker->english_level,
+                'skill_certificate' => $worker->skill_certificate,
+                'resources' => $worker->resources ?? [],
+                'shift_preferences' => $worker->shift_preferences ?? [],
                 'available' => (bool) $worker->available,
                 'verified' => (bool) $worker->user?->isKycVerified(),
                 ...KarigarLocation::for($worker, $point),
@@ -310,111 +290,5 @@ class WorkerDirectoryController extends Controller
             'worker' => ['id' => $worker->id, 'user_id' => $worker->user_id, 'rejected' => false],
             'rejected_count' => $rejections->count(),
         ]);
-    }
-
-    /**
-     * Typesense `filter_by` for the Find Workers filter sheet.
-     *
-     * @param  array<string, mixed>  $filters
-     */
-    private function buildFilterBy(array $filters, ?SimilarJobApplicants $similar = null): string
-    {
-        $parts = [];
-
-        foreach (['state', 'city'] as $field) {
-            if (! empty($filters[$field])) {
-                $parts[] = "{$field}:=".$this->quote($filters[$field]);
-            }
-        }
-
-        if (! empty($filters['skill'])) {
-            $skill = 'skills:='.$this->quote($filters['skill']);
-            $applied = $similar?->userIds($filters['skill']) ?? [];
-            $parts[] = $applied === []
-                ? $skill
-                : '('.$skill.' || user_id:=['.implode(',', array_map(fn (int $id) => '`'.$id.'`', $applied)).'])';
-        }
-
-        // "Matching skills" ({@see MatchingSkills}).
-        if (array_key_exists('match_crafts', $filters)) {
-            $parts[] = MatchingSkills::filter($filters['match_crafts'], $similar);
-        }
-
-        if (! empty($filters['languages'])) {
-            $langs = collect($filters['languages'])->map(fn ($l) => $this->quote($l))->join(',');
-            $parts[] = "spoken_languages:=[{$langs}]";
-        }
-
-        if (isset($filters['experience_min'])) {
-            $parts[] = 'experience_years:>='.(int) $filters['experience_min'];
-        }
-
-        if (isset($filters['wage_min'])) {
-            $parts[] = 'expected_wage:>='.(float) $filters['wage_min'];
-        }
-
-        if (isset($filters['wage_max'])) {
-            $parts[] = 'expected_wage:<='.(float) $filters['wage_max'];
-        }
-
-        // The index keeps the badge as it was when the karigar was last synced,
-        // so with karigar verification off the filter would still narrow the
-        // list by a badge nobody sees: skip it.
-        if (! empty($filters['verified']) && Verification::forWorkers()) {
-            $parts[] = 'verified:=true';
-        }
-
-        if (! empty($filters['available'])) {
-            $parts[] = 'available:=true';
-        }
-
-        // "Distance from site" — geo radius around the given point.
-        if (isset($filters['latitude'], $filters['longitude']) && ! empty($filters['radius_km'])) {
-            $parts[] = sprintf(
-                'location:(%F, %F, %F km)',
-                (float) $filters['latitude'],
-                (float) $filters['longitude'],
-                (float) $filters['radius_km'],
-            );
-        }
-
-        return implode(' && ', $parts);
-    }
-
-    /**
-     * Typesense `sort_by` for the filter sheet's "Sort by" dropdown. Best match
-     * falls back to plain text relevance (no explicit sort).
-     *
-     * @param  array<string, mixed>  $filters
-     */
-    private function buildSortBy(array $filters): string
-    {
-        $hasPoint = isset($filters['latitude'], $filters['longitude']);
-        $sort = $filters['sort'] ?? 'best_match';
-
-        // With no search text there is no relevance to rank by, so "best
-        // match" would list karigars in index order (Gorakhpur first for a
-        // Chennai employer). Nearest first is the useful default then.
-        if ($sort === 'best_match' && trim((string) ($filters['q'] ?? '')) === '') {
-            $sort = 'nearest';
-        }
-
-        return match ($sort) {
-            'nearest' => $hasPoint
-                ? sprintf('location(%F, %F):asc', (float) $filters['latitude'], (float) $filters['longitude'])
-                : '',
-            'rating' => 'rating:desc',
-            'experience' => 'experience_years:desc',
-            'wage_low' => 'expected_wage:asc',
-            default => '',
-        };
-    }
-
-    /**
-     * Backtick-quote a Typesense filter value.
-     */
-    private function quote(string $value): string
-    {
-        return '`'.str_replace('`', '', $value).'`';
     }
 }

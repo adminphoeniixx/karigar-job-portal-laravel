@@ -2,8 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Support\ReferenceData;
-use App\Support\Wage;
+use App\Support\WorkerProfileFields;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,18 +14,12 @@ class WorkerProfileUpdateRequest extends FormRequest
     }
 
     /**
-     * Wages are monthly. An expected wage sent per day or per hour, as older
-     * app builds do, is stored as its monthly amount.
+     * Expected pay keeps its mode (monthly, daily or per piece); an hourly
+     * figure from an old build is stored as its monthly amount.
      */
     protected function prepareForValidation(): void
     {
-        if ($this->has('expected_wage')) {
-            $this->merge(['expected_wage' => Wage::monthly($this->input('expected_wage'), $this->input('wage_type'))]);
-        }
-
-        if ($this->has('expected_wage') || $this->has('wage_type')) {
-            $this->merge(['wage_type' => Wage::MONTHLY]);
-        }
+        $this->merge(WorkerProfileFields::normaliseWage($this->all()));
     }
 
     /**
@@ -43,7 +36,6 @@ class WorkerProfileUpdateRequest extends FormRequest
             'experience_years' => ['nullable', 'integer', 'min:0', 'max:70'],
             'bio' => ['nullable', 'string', 'max:2000'],
             'expected_wage' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
-            'wage_type' => ['nullable', 'string', Rule::in(ReferenceData::WAGE_TYPES)],
             'city' => ['nullable', 'string', 'max:100'],
             'state' => ['nullable', 'string', 'max:100'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
@@ -54,6 +46,7 @@ class WorkerProfileUpdateRequest extends FormRequest
             'location_source' => ['nullable', 'string', 'in:gps,area,city'],
             'available' => ['boolean'],
             'screening_calls_opted_out' => ['boolean'],
+            ...WorkerProfileFields::rules(),
             'payout_upi' => ['nullable', 'string', 'max:100', 'regex:/^[\w.\-]{2,}@[a-zA-Z]{2,}$/'],
             'avatar' => ['nullable', 'image', 'max:2048'],
         ];

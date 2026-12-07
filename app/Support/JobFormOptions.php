@@ -8,7 +8,6 @@ use App\Models\JobListing;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AiCredits;
-use App\Services\ContactEmails;
 use App\Services\Screening\ScreeningService;
 
 /**
@@ -127,30 +126,22 @@ final class JobFormOptions
     }
 
     /**
-     * The newest job's contact person, company, email and address, with the
-     * account's name when no job has one yet. `email_verified` says whether
-     * the email needs no code again.
+     * The contact box of a new job starts empty: the employer fills in the
+     * contact person, company, email and address on every post (QA 7 Dec
+     * 2026; it used to copy the last job's). The keys stay, empty, so
+     * older app builds that still read them fill in nothing.
      *
-     * @return array{name: string|null, designation: string|null, company: string|null, email: string|null, email_verified: bool, address: string|null}
+     * @return array{name: null, designation: null, company: null, email: null, email_verified: false, address: null}
      */
     public static function contactDefaults(User $account): array
     {
-        $employer = $account->employerAccount();
-        $last = JobListing::where('employer_id', $employer->id)
-            ->whereNotNull('contact_name')
-            ->where('contact_name', '!=', '')
-            ->latest('id')
-            ->first(['contact_name', 'contact_designation', 'contact_company', 'contact_email', 'contact_address']);
-
-        $email = $last?->contact_email ?: ($employer->email && ! str_ends_with((string) $employer->email, '@phone.karigar') ? $employer->email : null);
-
         return [
-            'name' => $last?->contact_name ?: ($account->name ?: null),
-            'designation' => $last?->contact_designation ?: null,
-            'company' => $last?->contact_company ?: ($employer->employerProfile?->company_name ?: null),
-            'email' => $email,
-            'email_verified' => ContactEmails::isVerified($account, $email),
-            'address' => $last?->contact_address ?: null,
+            'name' => null,
+            'designation' => null,
+            'company' => null,
+            'email' => null,
+            'email_verified' => false,
+            'address' => null,
         ];
     }
 

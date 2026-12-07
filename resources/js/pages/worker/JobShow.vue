@@ -2,7 +2,7 @@
 import { craftName } from '@/lib/crafts';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ArrowLeft, ArrowRight, BadgeCheck, Bookmark, Briefcase, Check, Clock, Gift, Handshake, House, IndianRupee, MapPin, Phone, Sun, Users, Video, Wallet } from '@lucide/vue';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ApplicationTracker from '@/components/ApplicationTracker.vue';
 import JobMap from '@/components/JobMap.vue';
@@ -35,7 +35,8 @@ interface Job extends JobRequirementFields {
     expires_at: string | null;
     contact_mode: 'apply' | 'call' | 'both';
     contact_phone: string | null;
-    shift: 'day' | 'night' | 'rotational' | 'flexible' | null;
+    shift: 'day' | 'night' | 'part_time' | 'overtime' | 'rotational' | 'flexible' | null;
+    shifts?: string[] | null;
     shift_hours_label?: string | null;
     gender?: 'male' | 'female' | 'both' | null;
     work_mode?: 'on_site' | 'remote' | 'both';
@@ -102,7 +103,16 @@ const submitApply = () => {
 
 const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserveScroll: true });
 
-const shiftLabel: Record<string, string> = { day: 'jobs.dayShift', night: 'jobs.nightShift', rotational: 'jobs.rotationalShift', flexible: 'jobs.flexibleShift' };
+const shiftLabel: Record<string, string> = {
+    day: 'jobs.dayShift',
+    night: 'jobs.nightShift',
+    part_time: 'jobs.partTimeShift',
+    overtime: 'jobs.overtimeShift',
+    rotational: 'jobs.rotationalShift',
+    flexible: 'jobs.flexibleShift',
+};
+// Every shift the job offers (QA 7 Dec 2026); older jobs have only `shift`.
+const shiftKeys = computed(() => (props.job.shifts?.length ? props.job.shifts : props.job.shift ? [props.job.shift] : []).filter((s) => shiftLabel[s]));
 const genderLabel: Record<string, string> = { male: 'jobs.genderMale', female: 'jobs.genderFemale', both: 'jobs.genderBoth' };
 // Where the work is done and how the interview is held (older jobs: on-site).
 const workModeLabel: Record<string, string> = { on_site: 'jobs.workOnSite', remote: 'jobs.workRemote', both: 'jobs.workBoth' };
@@ -174,7 +184,7 @@ const fmtDate = (iso: string | null): string =>
                         <span class="inline-flex items-center gap-1 text-sm text-muted-foreground"><Clock class="size-4" /> {{ $t('jobs.posted') }} {{ fmtDate(job.created_at) }}</span>
                         <span class="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-3 py-1 text-xs font-semibold text-violet-700 dark:text-violet-300"><House class="size-3.5" /> {{ $t(workModeLabel[job.work_mode ?? 'on_site']) }}</span>
                         <span class="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-3 py-1 text-xs font-semibold text-violet-700 dark:text-violet-300"><component :is="job.interview_mode === 'remote' ? Video : Handshake" class="size-3.5" /> {{ $t(interviewModeLabel[job.interview_mode ?? 'on_site']) }}</span>
-                        <span v-if="job.shift" class="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-600 dark:text-amber-300"><Sun class="size-3.5" /> {{ $t(shiftLabel[job.shift]) }}<template v-if="shiftHours"> · {{ shiftHours }}</template></span>
+                        <span v-if="job.shift" class="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-600 dark:text-amber-300"><Sun class="size-3.5" /> {{ shiftKeys.map((s: string) => $t(shiftLabel[s])).join(' · ') }}<template v-if="shiftHours"> · {{ shiftHours }}</template></span>
                         <span v-if="job.gender" class="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-600 dark:text-sky-300"><Users class="size-3.5" /> {{ $t(genderLabel[job.gender]) }}</span>
                         <span v-if="experienceRange || freshersWelcome" class="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-600 dark:text-sky-300">{{ $t('jobs.experience') }}: {{ freshersWelcome ? $t('jobs.freshersWelcome') : `${experienceRange} ${$t('jobs.yrs')}` }}</span>
                         <span v-if="job.requires_worker_fee" class="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-600 dark:text-amber-300"><Wallet class="size-3.5" /> {{ $t('jobs.joiningFee') }}: ₹{{ rupees(job.worker_fee_amount) }}<template v-if="job.worker_fee_purpose"> · {{ $t('jobDetail.feeFor', { purpose: $t(feePurposeKey(job.worker_fee_purpose)) }) }}</template></span>

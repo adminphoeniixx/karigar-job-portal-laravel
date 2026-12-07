@@ -11,6 +11,8 @@ use App\Services\SimilarJobApplicants;
 use App\Services\WorkerRejections;
 use App\Support\KarigarLocation;
 use App\Support\MatchingSkills;
+use App\Support\ReferenceData;
+use App\Support\WorkerDirectorySearch;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -24,16 +26,8 @@ class WorkerDirectoryController extends Controller
      */
     public function index(Request $request): Response
     {
-        $filters = $request->validate([
-            'q' => ['nullable', 'string', 'max:100'],
-            'state' => ['nullable', 'string', 'max:100'],
-            'city' => ['nullable', 'string', 'max:100'],
-            'skill' => ['nullable', 'string', 'max:50'],
-            // "Matching skills": all live jobs, or one job's id.
-            'match_job' => MatchingSkills::RULE,
-            // The "Rejected" tab.
-            'rejected' => ['nullable', 'boolean'],
-        ]);
+        // The same filters and sorts as the app ({@see WorkerDirectorySearch}).
+        $filters = $request->validate(WorkerDirectorySearch::rules());
 
         // Rejected karigars leave the list, so the next ones move up into the
         // plan's reach, and wait under the "Rejected" tab.
@@ -42,27 +36,24 @@ class WorkerDirectoryController extends Controller
         $similar = SimilarJobApplicants::for($request->user());
         $matchJobs = MatchingSkills::jobs($request->user());
         $matchCrafts = MatchingSkills::crafts($matchJobs, $filters['match_job'] ?? null);
-        $filterBy = collect([
-            $this->buildFilterBy($filters, $similar),
-            $matchCrafts !== null ? MatchingSkills::filter($matchCrafts, $similar) : null,
-            $rejections->searchFilter($onlyRejected),
-        ])->filter()->join(' && ');
-
         $search = WorkerProfile::search(trim($filters['q'] ?? '') ?: '*')
             ->query(fn ($query) => $query->with('user:id,name,email,phone'));
 
-        // A job picked under "Matching skills" is where distances are from.
-        $point = KarigarLocation::directoryOrigin(
-            $request->user(),
-            null,
-            ctype_digit((string) ($filters['match_job'] ?? '')) ? (int) $filters['match_job'] : null,
-        )['point'];
+        // A job picked under "Matching skills" (or the newest live job) is
+        // where distances are measured from, as in the app.
+        $matchJobId = ctype_digit((string) ($filters['match_job'] ?? '')) ? (int) $filters['match_job'] : null;
+        $origin = KarigarLocation::directoryOrigin($request->user(), null, isset($filters['job_id']) ? (int) $filters['job_id'] : $matchJobId);
+        $point = $origin['point'];
+        $where = $point === null ? $filters : ['latitude' => $point[0], 'longitude' => $point[1]] + $filters;
+        if ($matchCrafts !== null) {
+            $where['match_crafts'] = $matchCrafts;
+        }
 
-        // Nearest first when nothing was typed, as in the app; the web listed
-        // karigars in index order (QA 4 Dec 2026).
-        $sortBy = $point !== null && trim((string) ($filters['q'] ?? '')) === ''
-            ? sprintf('location(%F, %F):asc', $point[0], $point[1])
-            : '';
+        $filterBy = collect([
+            WorkerDirectorySearch::filterBy($where, $similar),
+            $rejections->searchFilter($onlyRejected),
+        ])->filter()->join(' && ');
+        $sortBy = WorkerDirectorySearch::sortBy($where);
 
         $options = array_filter(['filter_by' => $filterBy, 'sort_by' => $sortBy], fn ($v) => $v !== '');
         if ($options !== []) {
@@ -118,7 +109,7 @@ class WorkerDirectoryController extends Controller
 
         return Inertia::render('workers/Index', [
             'workers' => $workers,
-            'filters' => $filters,
+            'filters' => (object) $filters,
             'access' => [
                 'quota' => $quota,
                 'accessible' => min($workers->total(), $quota),
@@ -131,6 +122,18 @@ class WorkerDirectoryController extends Controller
             'rejectedCount' => $rejections->count(),
             // The "Matching skills" choices: this employer's live jobs.
             'matchJobs' => MatchingSkills::choices($matchJobs),
+            // The filter sheet's choices.
+            'options' => [
+                'wage_types' => ReferenceData::options(ReferenceData::WORKER_WAGE_TYPES),
+                'english_levels' => ReferenceData::options(ReferenceData::WORKER_ENGLISH_LEVELS),
+                'resources' => ReferenceData::options(ReferenceData::WORKER_RESOURCES),
+                'shifts' => ReferenceData::options(ReferenceData::SHIFT_LABELS),
+                'sorts' => ReferenceData::options(ReferenceData::WORKER_SORT_LABELS),
+                'education_levels' => ReferenceData::EDUCATION_LEVELS,
+                'languages' => ReferenceData::SPOKEN_LANGUAGES,
+                'states' => ReferenceData::states(),
+            ],
+            'originLabel' => $origin['label'],
         ]);
     }
 
@@ -156,6 +159,14 @@ class WorkerDirectoryController extends Controller
                 'expected_wage' => $worker->expected_wage,
                 'wage_type' => $worker->wage_type,
                 'available' => $worker->available,
+                'gender' => $worker->gender,
+                'age' => $worker->age(),
+                'education' => $worker->education,
+                'spoken_languages' => $worker->spoken_languages ?? [],
+                'english_level' => $worker->english_level,
+                'skill_certificate' => $worker->skill_certificate,
+                'resources' => $worker->resources ?? [],
+                'shift_preferences' => $worker->shift_preferences ?? [],
                 ...KarigarLocation::for($worker, $point),
                 'unlocked_by_count' => $wallet->othersUnlockCounts([$worker->user_id])[$worker->user_id] ?? 0,
                 'rejected' => WorkerRejections::for($request->user())->has($worker->user_id),
@@ -239,31 +250,5 @@ class WorkerDirectoryController extends Controller
             'limit' => $wallet->planLimit(),
             'remaining' => $wallet->planRemaining(),
         ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $filters
-     */
-    private function buildFilterBy(array $filters, ?SimilarJobApplicants $similar = null): string
-    {
-        $parts = [];
-
-        foreach (['state', 'city'] as $field) {
-            if (! empty($filters[$field])) {
-                $parts[] = "{$field}:=`".str_replace('`', '', $filters[$field]).'`';
-            }
-        }
-
-        // Karigars who applied to another employer's job of this craft
-        // count as looking for it too ({@see SimilarJobApplicants}).
-        if (! empty($filters['skill'])) {
-            $skill = 'skills:=`'.str_replace('`', '', $filters['skill']).'`';
-            $applied = $similar?->userIds($filters['skill']) ?? [];
-            $parts[] = $applied === []
-                ? $skill
-                : '('.$skill.' || user_id:=['.implode(',', array_map(fn (int $id) => '`'.$id.'`', $applied)).'])';
-        }
-
-        return implode(' && ', $parts);
     }
 }

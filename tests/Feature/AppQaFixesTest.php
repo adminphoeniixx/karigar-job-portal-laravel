@@ -3,10 +3,10 @@
 use App\Enums\ApplicationStatus;
 use App\Enums\JobStatus;
 use App\Enums\UserRole;
-use App\Http\Controllers\Api\Employer\WorkerDirectoryController;
 use App\Models\JobApplication;
 use App\Models\User;
 use App\Notifications\ApplicationStatusNotification;
+use App\Support\WorkerDirectorySearch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 
@@ -148,8 +148,7 @@ it('shows karigars the company name of the employer on their applications', func
 });
 
 it('lists karigars nearest first when nothing was searched', function () {
-    $sortBy = fn (array $filters) => (fn () => $this->buildSortBy($filters))
-        ->call(new WorkerDirectoryController);
+    $sortBy = fn (array $filters) => WorkerDirectorySearch::sortBy($filters);
     $point = ['latitude' => 13.08, 'longitude' => 80.27];
 
     expect($sortBy($point))->toStartWith('location(')

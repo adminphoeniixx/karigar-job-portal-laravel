@@ -7,8 +7,9 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * Turns every stored daily or hourly wage into its monthly amount (see
- * {@see Wage}). Run by a migration, and again by `wages:to-monthly` for rows
+ * Turns every stored daily or hourly job wage, and every hourly karigar
+ * expected pay, into its monthly amount (see {@see Wage}). A karigar's daily
+ * or per-piece pay stays as it is (QA 7 Dec 2026). Run by a migration, and again by `wages:to-monthly` for rows
  * written by older code in between. Running it twice changes nothing.
  */
 final class WageConversion
@@ -41,10 +42,14 @@ final class WageConversion
                     'wage_type' => Wage::MONTHLY,
                 ]);
 
-                $counts['profiles'] += DB::table('worker_profiles')->where('wage_type', $period)->update([
-                    'expected_wage' => DB::raw("ROUND(expected_wage * {$factor})"),
-                    'wage_type' => Wage::MONTHLY,
-                ]);
+                // A karigar may ask for a day's wage again since 7 Dec 2026
+                // (dihadi), so only an hourly figure becomes monthly.
+                if ($period === 'hourly') {
+                    $counts['profiles'] += DB::table('worker_profiles')->where('wage_type', $period)->update([
+                        'expected_wage' => DB::raw("ROUND(expected_wage * {$factor})"),
+                        'wage_type' => Wage::MONTHLY,
+                    ]);
+                }
             }
         });
 

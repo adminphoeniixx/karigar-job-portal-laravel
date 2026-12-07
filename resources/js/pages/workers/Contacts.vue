@@ -166,25 +166,22 @@ const field = 'rounded-xl border bg-background px-3 py-2.5 text-sm focus:outline
 
         <WorkerDatabaseTabs :active="tab" :counts="{ database_total: usage.database_total, applicants_total: usage.applicants_total }" />
 
-        <!-- Plan usage: each plan's unlocks, on its own cycle -->
-        <div v-if="Object.keys(usage.pools).length" class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-orange-500/5 px-5 py-4 text-sm">
-            <div class="flex flex-col gap-1">
-                <span v-for="(pool, key) in usage.pools" :key="key">
-                    <strong>{{ pool.plan }}</strong>:
-                    <template v-if="pool.limit > 0">
-                        {{ num(pool.limit) }} database unlocks per plan period, <strong>{{ num(pool.used) }}</strong> used, <strong>{{ num(pool.remaining ?? 0) }}</strong> left.
-                    </template>
-                    <template v-else>Unlimited database unlocks.</template>
-                    <span v-if="pool.resets_at" class="text-muted-foreground"> Renews {{ date(pool.resets_at) }}.</span>
-                </span>
+        <!-- One slim line on Database contacts (QA 7 Dec 2026): "Saved (3) · 619 unlocks left · Renews 17 Dec". -->
+        <div
+            v-if="tab === 'database' && Object.keys(usage.pools).length"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-orange-500/5 px-4 py-2.5 text-sm"
+        >
+            <span>
+                <strong>Saved ({{ num(usage.database_total) }})</strong>
                 <span class="text-muted-foreground">
-                    This cycle: {{ num(usage.used_database) }} unlocked from the database. Applicants' numbers need no unlock.
+                    · {{ usage.remaining === null ? 'Unlimited unlocks' : `${num(usage.remaining)} ${usage.remaining === 1 ? 'unlock' : 'unlocks'} left` }}
+                    <template v-if="usage.resets_at"> · Renews {{ date(usage.resets_at) }}</template>
                 </span>
-            </div>
+            </span>
             <Link href="/subscription" class="shrink-0 text-xs font-semibold text-orange-600 hover:underline dark:text-orange-400">Need more? Upgrade →</Link>
         </div>
         <!-- No plan at all; when a plan ran out, the banner below says so instead. -->
-        <div v-else-if="!hiddenHere" class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-300">
+        <div v-else-if="tab === 'database' && !Object.keys(usage.pools).length && !hiddenHere" class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-300">
             <span class="inline-flex items-center gap-2"><KeyRound class="size-4 shrink-0" /> Subscribe to a job plan or a database plan to unlock karigar contacts from the database.</span>
             <Link href="/subscription" class="shrink-0 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white">View plans</Link>
         </div>
@@ -352,8 +349,8 @@ const field = 'rounded-xl border bg-background px-3 py-2.5 text-sm focus:outline
                 <Link href="/employer/workers" class="mt-4 inline-flex rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white">Find karigars</Link>
             </template>
             <template v-else>
-                <p class="mt-4 font-medium">No applicant contacts yet</p>
-                <p class="mt-1 text-sm text-muted-foreground">Everyone who applies to your jobs shows up here, with their numbers.</p>
+                <p class="mt-4 font-medium">No applications yet</p>
+                <p class="mt-1 text-sm text-muted-foreground">Karigars who apply to your jobs will appear here.</p>
                 <Link href="/employer/jobs" class="mt-4 inline-flex rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white">Go to my jobs</Link>
             </template>
         </div>

@@ -31,7 +31,8 @@ interface Job extends JobRequirementFields {
     vacancies: number;
     contact_mode: 'apply' | 'call' | 'both';
     contact_phone: string | null;
-    shift: 'day' | 'night' | 'rotational' | 'flexible' | null;
+    shift: 'day' | 'night' | 'part_time' | 'overtime' | 'rotational' | 'flexible' | null;
+    shifts?: string[] | null;
     work_mode?: 'on_site' | 'remote' | 'both';
     interview_mode?: 'on_site' | 'remote' | 'both';
     shift_hours_label?: string | null;
@@ -82,7 +83,16 @@ const wage = computed(() => {
 const canCall = props.job.contact_mode !== 'apply' && !!props.job.contact_phone;
 const applyAllowed = props.job.contact_mode !== 'call';
 
-const shiftLabel: Record<string, string> = { day: 'Day shift', night: 'Night shift', rotational: 'Rotational shift', flexible: 'Flexible shift' };
+const shiftLabel: Record<string, string> = {
+    day: 'Day shift',
+    night: 'Night shift',
+    part_time: 'Part-time',
+    overtime: 'Overtime ready',
+    rotational: 'Rotational shift',
+    flexible: 'Flexible shift',
+};
+// Every shift the job offers (QA 7 Dec 2026); older jobs have only `shift`.
+const shiftNames = (props.job.shifts?.length ? props.job.shifts : props.job.shift ? [props.job.shift] : []).map((s) => shiftLabel[s] ?? s).join(' · ');
 const genderLabel: Record<string, string> = { male: 'jobs.genderMale', female: 'jobs.genderFemale', both: 'jobs.genderBoth' };
 // Where the work is done and how the interview is held (older jobs: on-site).
 const workModeLabel: Record<string, string> = { on_site: 'jobs.workOnSite', remote: 'jobs.workRemote', both: 'jobs.workBoth' };
@@ -197,7 +207,7 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
                 <div class="py-7 pl-6">
                     <div class="label-rule text-muted-foreground">{{ $t('jobForm.shift') }}</div>
                     <div class="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold">
-                        <Sun class="size-4 text-primary" /> {{ job.shift ? shiftLabel[job.shift] : '—' }}
+                        <Sun class="size-4 text-primary" /> {{ shiftNames || '—' }}
                     </div>
                     <div v-if="shiftHours" class="mt-1 text-xs text-muted-foreground">{{ shiftHours }}</div>
                     <div v-if="job.gender" class="mt-1 text-xs text-muted-foreground">{{ $t(genderLabel[job.gender]) }}</div>

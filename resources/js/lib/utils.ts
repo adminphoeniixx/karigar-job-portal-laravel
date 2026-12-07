@@ -24,7 +24,7 @@ export function plainNumber(v: Amount): string {
     return v === null || v === undefined || v === '' ? '' : String(Number(v));
 }
 
-const wageUnits: Record<string, string> = { monthly: 'month', daily: 'day', weekly: 'week', hourly: 'hour' };
+const wageUnits: Record<string, string> = { monthly: 'month', daily: 'day', weekly: 'week', hourly: 'hour', piece: 'piece' };
 
 /** "₹12,000–20,000 / month", or null when no wage was given. */
 export function wageText(min: Amount, max: Amount, type?: string | null): string | null {

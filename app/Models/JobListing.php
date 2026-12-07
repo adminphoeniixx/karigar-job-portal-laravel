@@ -76,7 +76,7 @@ class JobListing extends Model
         'address', 'city', 'state', 'latitude', 'longitude', 'work_mode', 'interview_mode',
         'vacancies', 'experience_min', 'experience_max', 'status', 'published_at', 'expires_at',
         'contact_mode', 'contact_phone', 'contact_name', 'contact_designation',
-        'shift', 'shift_start', 'shift_end', 'shift_timings', 'work_hours', 'work_hours_period', 'core_start', 'core_end',
+        'shift', 'shifts', 'shift_start', 'shift_end', 'shift_timings', 'work_hours', 'work_hours_period', 'core_start', 'core_end',
         'gender', 'perks', 'reposted_from_id',
         'requires_worker_fee', 'worker_fee_amount', 'worker_fee_purpose',
         // The WorkIndia-style details (2026-11-19).
@@ -98,6 +98,7 @@ class JobListing extends Model
             'skills' => 'array',
             'perks' => 'array',
             'shift_timings' => 'array',
+            'shifts' => 'array',
             'work_hours' => 'integer',
             'experience_min' => 'integer',
             'experience_max' => 'integer',
@@ -207,6 +208,29 @@ class JobListing extends Model
             $max !== null => __('Up to :max yrs', ['max' => $max]),
             default => null,
         };
+    }
+
+    /**
+     * Every shift the job offers, in the form's order; an older job has only
+     * its one `shift`.
+     *
+     * @return list<string>
+     */
+    public function shiftList(): array
+    {
+        $shifts = $this->shifts ?: ($this->shift ? [$this->shift] : []);
+
+        return array_values(array_filter($shifts, fn ($shift) => is_string($shift) && $shift !== ''));
+    }
+
+    /**
+     * The shifts in words: "Day shift · Overtime ready".
+     *
+     * @return list<string>
+     */
+    public function shiftLabels(): array
+    {
+        return array_map(fn (string $shift) => __(ReferenceData::SHIFT_LABELS[$shift] ?? ucfirst(str_replace('_', ' ', $shift))), $this->shiftList());
     }
 
     /**
@@ -404,6 +428,17 @@ class JobListing extends Model
         return $this->experienceLevel();
     }
 
+    /**
+     * `shift_names`: every shift offered, in words ("Day shift", "Overtime
+     * ready"), for the web pages that send the model as it is.
+     *
+     * @return list<string>
+     */
+    public function getShiftNamesAttribute(): array
+    {
+        return $this->shiftLabels();
+    }
+
     /** `shift_hours_label`, for the web pages that send the model as it is (forPublicPage). */
     public function getShiftHoursLabelAttribute(): ?string
     {
@@ -548,7 +583,7 @@ class JobListing extends Model
 
         // The hours in one line, whatever the shift type, who it is for, and
         // the labels of the details added on 2026-11-19.
-        $this->append(['shift_hours_label', 'gender_label', 'detail_labels', 'experience_level']);
+        $this->append(['shift_hours_label', 'shift_names', 'gender_label', 'detail_labels', 'experience_level']);
 
         if ($this->relationLoaded('employer')) {
             $this->employer?->unsetRelation('kyc');

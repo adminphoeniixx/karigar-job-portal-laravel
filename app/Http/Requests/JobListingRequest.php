@@ -110,6 +110,7 @@ class JobListingRequest extends FormRequest
                 ->all()]);
         }
 
+        $this->prepareShifts();
         $this->prepareSchedule();
 
         // Wages are monthly. One sent per day or per hour, as older app builds
@@ -178,6 +179,10 @@ class JobListingRequest extends FormRequest
             // male | female | both
             'gender' => ['nullable', 'string', Rule::in(ReferenceData::GENDERS)],
             'shift' => ['nullable', 'string', 'in:'.implode(',', ReferenceData::SHIFTS)],
+            // Every shift the job offers ("Day shift" + "Overtime ready");
+            // `shift` is the one its hours belong to.
+            'shifts' => ['nullable', 'array', 'max:'.count(ReferenceData::SHIFTS)],
+            'shifts.*' => ['string', 'distinct', 'in:'.implode(',', ReferenceData::SHIFTS)],
             // A day / night shift's hours, "HH:MM" 24-hour; a night shift may end before it starts.
             'shift_start' => ['nullable', 'date_format:H:i', 'required_with:shift_end'],
             'shift_end' => ['nullable', 'date_format:H:i', 'required_with:shift_start'],
@@ -564,6 +569,34 @@ class JobListingRequest extends FormRequest
         $minutes = ($eh * 60 + $em) - ($sh * 60 + $sm);
 
         return $minutes <= 0 ? $minutes + 24 * 60 : $minutes;
+    }
+
+    /**
+     * A job may offer several shifts (QA 7 Dec 2026). A new build sends
+     * `shifts`; `shift` becomes the one the hours belong to
+     * ({@see ReferenceData::SHIFT_PRIORITY}). An older build sends one `shift`,
+     * which becomes the list. Neither sent: left alone.
+     */
+    private function prepareShifts(): void
+    {
+        if (is_array($this->input('shifts'))) {
+            $shifts = collect($this->input('shifts'))
+                ->filter(fn ($shift) => is_string($shift) && $shift !== '')
+                ->unique()
+                ->sortBy(fn (string $shift) => array_search($shift, ReferenceData::SHIFTS, true))
+                ->values()
+                ->all();
+            $primary = collect(ReferenceData::SHIFT_PRIORITY)->first(fn (string $shift) => in_array($shift, $shifts, true))
+                ?? ($shifts[0] ?? null);
+
+            $this->merge(['shifts' => $shifts ?: null, 'shift' => $primary]);
+
+            return;
+        }
+
+        if ($this->has('shift')) {
+            $this->merge(['shifts' => filled($this->input('shift')) ? [$this->input('shift')] : null]);
+        }
     }
 
     /**
