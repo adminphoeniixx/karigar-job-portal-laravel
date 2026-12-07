@@ -43,8 +43,9 @@ class RoleAuthController extends Controller
     {
         $redirect = (string) $request->query('redirect', '');
 
-        // Only allow internal relative paths (no protocol-relative "//").
-        if (str_starts_with($redirect, '/') && ! str_starts_with($redirect, '//')) {
+        // Only allow internal relative paths: no protocol-relative "//", and
+        // no backslash, which browsers read as "/" ("/\\evil.com").
+        if (str_starts_with($redirect, '/') && ! str_starts_with($redirect, '//') && ! str_contains($redirect, '\\')) {
             $request->session()->put('url.intended', $redirect);
         }
     }

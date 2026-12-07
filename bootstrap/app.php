@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureKycEnabled;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\TrackApiHits;
 use Illuminate\Foundation\Application;
@@ -14,6 +15,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -39,9 +41,17 @@ return Application::configure(basePath: dirname(__DIR__))
         // Counts API calls for Admin → API Hits.
         $middleware->append(TrackApiHits::class);
 
+        // Browser security headers on every response (7 Dec 2026).
+        $middleware->append(SecurityHeaders::class);
+
+        // An overall cap per account (or per IP when signed out) on top of
+        // the tighter limits on single routes; see AppServiceProvider.
+        $middleware->throttleApi('api');
+
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         $middleware->web(append: [
+            ThrottleRequests::class.':web',
             HandleAppearance::class,
             SetLocale::class,
             EnsureActiveAccount::class,

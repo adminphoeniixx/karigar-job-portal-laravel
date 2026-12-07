@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\KycCheck;
 use App\Models\KycDocument;
 use App\Models\User;
+use App\Rules\SafeUpload;
 use App\Rules\ValidGstin;
 use App\Services\Kyc\KycAutoVerifier;
 use App\Support\Gstin;
@@ -108,7 +109,7 @@ class KycSubmitRequest extends FormRequest
             if ($doc === 'address_proof') {
                 $hasDoc = $kyc?->address_proof_doc_path !== null;
                 $rules['address_proof_type'] = ['required', 'string', Rule::in(array_keys(KycRequirements::ADDRESS_PROOF_TYPES))];
-                $rules['address_proof_doc'] = [$hasDoc ? 'nullable' : 'required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'];
+                $rules['address_proof_doc'] = [$hasDoc ? 'nullable' : 'required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120', new SafeUpload];
 
                 continue;
             }
@@ -121,7 +122,7 @@ class KycSubmitRequest extends FormRequest
 
                 $rules[$doc.'_alt_type'] = ['required', 'string', Rule::in(array_keys(KycRequirements::ALTERNATES[$doc]))];
                 $rules[$doc.'_alt_number'] = [$strict ? 'required' : 'nullable', 'string', 'max:50'];
-                $rules[$doc.'_alt_doc'] = [$hasAltDoc ? 'nullable' : 'required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'];
+                $rules[$doc.'_alt_doc'] = [$hasAltDoc ? 'nullable' : 'required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120', new SafeUpload];
                 $rules[$doc.'_reason'] = ['nullable', 'string', 'max:500'];
 
                 continue;
@@ -140,7 +141,7 @@ class KycSubmitRequest extends FormRequest
                 // A GSTIN also has a state code and a check character to get right.
                 $doc === 'gst' ? new ValidGstin : 'regex:/'.$spec['pattern'].'/',
             ];
-            $rules[$doc.'_doc'] = [$strict && ! $vouched && ! $hasDoc ? 'required' : 'nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'];
+            $rules[$doc.'_doc'] = [$strict && ! $vouched && ! $hasDoc ? 'required' : 'nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120', new SafeUpload];
         }
 
         return $rules;

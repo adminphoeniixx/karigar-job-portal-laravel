@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\EmployerProfile;
+use App\Rules\SafeUpload;
 use App\Rules\ValidGstin;
 use App\Support\Gstin;
 use App\Support\ReferenceData;
@@ -132,7 +133,7 @@ class EmployerProfileUpdateRequest extends FormRequest
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'about' => ['nullable', 'string', 'max:2000'],
-            'logo' => ['nullable', 'image', 'max:2048'],
+            'logo' => ['nullable', 'image', 'max:2048', new SafeUpload],
             'gstin' => ['nullable', 'string', new ValidGstin],
             // The business PAN, needed on "Verify & Finish" when there is no GST number.
             'pan_number' => ['nullable', 'string', 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]$/'],

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Worker;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\WorkerProfileRequest;
 use App\Http\Resources\Api\WorkerProfileResource;
+use App\Rules\SafeUpload;
 use App\Services\BunnyCdn;
 use App\Services\Geocoder;
 use App\Support\KarigarArea;
@@ -54,7 +55,7 @@ class ProfileController extends Controller
      */
     public function avatar(Request $request): JsonResponse
     {
-        $request->validate(['avatar' => ['required', 'image', 'max:2048']]);
+        $request->validate(['avatar' => ['required', 'image', 'max:2048', new SafeUpload]]);
 
         $profile = $request->user()->workerProfile()->firstOrCreate([]);
 

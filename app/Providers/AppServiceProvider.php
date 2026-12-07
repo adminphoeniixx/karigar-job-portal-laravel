@@ -10,9 +10,13 @@ use App\Services\Screening\LiveKitVoiceAgent;
 use App\Services\Screening\StubVoiceAgent;
 use App\Services\Screening\VoiceAgent;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -61,6 +65,8 @@ class AppServiceProvider extends ServiceProvider
             return new FilesystemAdapter(new Filesystem($adapter, $config), $adapter, $config);
         });
 
+        $this->configureSecurity();
+
         // Writes last_used_at once a minute instead of on every API call.
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
     }
@@ -68,6 +74,34 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Configure default behaviors for production-ready applications.
      */
+    /**
+     * Security pass, 7 Dec 2026: overall rate limits and numeric route ids.
+     */
+    protected function configureSecurity(): void
+    {
+        // Overall caps, far above what a person or the apps send (the busiest
+        // app screen makes ~10 calls). Signed out, the cap is per IP, kept
+        // high because Indian mobile carriers put many phones behind one IP.
+        RateLimiter::for('api', fn (Request $request) => $request->user()
+            ? Limit::perMinute(240)->by('u:'.$request->user()->id)
+            : Limit::perMinute(300)->by('ip:'.$request->ip()));
+
+        RateLimiter::for('web', fn (Request $request) => $request->user()
+            ? Limit::perMinute(300)->by('u:'.$request->user()->id)
+            : Limit::perMinute(600)->by('ip:'.$request->ip()));
+
+        // Record ids in URLs are numbers. Text there used to reach Postgres
+        // ("invalid input syntax for type bigint") and come back as a 500;
+        // now it is a plain 404.
+        foreach ([
+            'application', 'call', 'category', 'conversation', 'coupon', 'customJobTitle',
+            'emailTemplate', 'escrow', 'invoice', 'job', 'kyc', 'member', 'pack', 'plan',
+            'subscription', 'token', 'user', 'worker',
+        ] as $parameter) {
+            Route::pattern($parameter, '[0-9]+');
+        }
+    }
+
     protected function configureDefaults(): void
     {
         Date::use(CarbonImmutable::class);

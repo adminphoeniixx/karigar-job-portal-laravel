@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\SafeUpload;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ResumeUploadRequest extends FormRequest
@@ -14,7 +15,7 @@ class ResumeUploadRequest extends FormRequest
         return [
             // PDF only: the parser has no other format, and 4 MB is generous for
             // a resume while keeping a padded upload from filling the disk.
-            'resume' => ['required', 'file', 'mimes:pdf', 'mimetypes:application/pdf', 'max:4096'],
+            'resume' => ['required', 'file', 'mimes:pdf', 'mimetypes:application/pdf', 'max:4096', new SafeUpload],
         ];
     }
 

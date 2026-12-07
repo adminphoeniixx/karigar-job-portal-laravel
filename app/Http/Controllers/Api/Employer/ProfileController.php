@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Employer;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\EmployerProfileUpdateRequest;
 use App\Http\Resources\Api\EmployerProfileResource;
+use App\Rules\SafeUpload;
 use App\Services\BunnyCdn;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -61,7 +62,7 @@ class ProfileController extends Controller
      */
     public function logo(Request $request): JsonResponse
     {
-        $request->validate(['logo' => ['required', 'image', 'max:2048']]);
+        $request->validate(['logo' => ['required', 'image', 'max:2048', new SafeUpload]]);
 
         $account = $request->user()->employerAccount();
         $profile = $account->employerProfile()->firstOrCreate([]);

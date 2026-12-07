@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\UserResource;
 use App\Models\User;
 use App\Services\Msg91Service;
+use App\Support\OtpGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -41,7 +42,13 @@ class OtpAuthController extends Controller
             ]);
         }
 
+        // Caps that hold whatever number or IP is used (OtpGuard).
+        if ($wait = OtpGuard::sendBlockedFor($data['phone'], $request->ip())) {
+            throw ValidationException::withMessages(['phone' => __('Too many OTPs requested. Try again in :seconds seconds.', ['seconds' => $wait])]);
+        }
+
         RateLimiter::hit($key, 60);
+        OtpGuard::sent($data['phone'], $request->ip());
 
         $result = $msg91->sendOtp($data['phone']);
 
@@ -78,15 +85,23 @@ class OtpAuthController extends Controller
             ]);
         }
 
+        // A number locked after too many wrong codes, from any IP (OtpGuard).
+        if ($wait = OtpGuard::verifyBlockedFor($data['phone'])) {
+            throw ValidationException::withMessages(['otp' => __('Too many attempts. Try again in :seconds seconds.', ['seconds' => $wait])]);
+        }
+
         RateLimiter::hit($key, 60);
 
         $result = $msg91->verifyOtp($data['phone'], $data['otp']);
 
         if (! $result['status']) {
+            OtpGuard::wrongCode($data['phone']);
+
             throw ValidationException::withMessages(['otp' => $result['message']]);
         }
 
         RateLimiter::clear($key);
+        OtpGuard::signedIn($data['phone']);
 
         $user = User::where('phone', $data['phone'])->first();
         $isNew = false;

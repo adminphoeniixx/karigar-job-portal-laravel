@@ -125,4 +125,11 @@ return [
         'url_ttl' => (int) env('BUNNYCDN_URL_TTL', 604800),
     ],
 
+    // Optional antivirus for uploads (App\Support\UploadScanner): a clamd
+    // daemon reachable over TCP, e.g. an easypanel "clamav/clamav" service.
+    'clamav' => [
+        'host' => env('CLAMAV_HOST'),
+        'port' => env('CLAMAV_PORT', 3310),
+    ],
+
 ];

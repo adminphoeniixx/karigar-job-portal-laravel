@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\SafeUpload;
 use App\Support\WorkerProfileFields;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -48,7 +49,7 @@ class WorkerProfileUpdateRequest extends FormRequest
             'screening_calls_opted_out' => ['boolean'],
             ...WorkerProfileFields::rules(),
             'payout_upi' => ['nullable', 'string', 'max:100', 'regex:/^[\w.\-]{2,}@[a-zA-Z]{2,}$/'],
-            'avatar' => ['nullable', 'image', 'max:2048'],
+            'avatar' => ['nullable', 'image', 'max:2048', new SafeUpload],
         ];
     }
 }
