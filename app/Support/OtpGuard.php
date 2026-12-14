@@ -58,7 +58,15 @@ class OtpGuard
 
     public static function wrongCode(string $phone): void
     {
-        RateLimiter::hit(self::wrongKey($phone), 900);
+        $attempts = RateLimiter::hit(self::wrongKey($phone), 900);
+
+        // The wrong code that locks the number (Admin → Security).
+        if ($attempts === self::WRONG_PER_NUMBER) {
+            SecurityLog::record(SecurityLog::OTP_LOCKED, [
+                'wrong_codes' => $attempts,
+                'minutes' => 15,
+            ], $phone);
+        }
     }
 
     public static function signedIn(string $phone): void

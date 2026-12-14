@@ -16,6 +16,7 @@ use App\Services\Verification\VerificationCalls;
 use App\Support\ApiHits;
 use App\Support\JobModeration;
 use App\Support\LocateByCity;
+use App\Support\SecurityLog;
 use App\Support\WageConversion;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -190,3 +191,9 @@ Artisan::command('api-hits:prune', function () {
 })->purpose('Delete API call counts older than a week');
 
 Schedule::command('api-hits:prune')->daily();
+
+// Admin → Security keeps 90 days of blocked uploads, OTP blocks and 429s.
+Artisan::command('security-events:prune', function () {
+    $this->info('Deleted '.SecurityLog::prune().' old security events.');
+})->purpose('Delete security events older than 90 days');
+Schedule::command('security-events:prune')->daily();

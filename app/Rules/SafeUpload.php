@@ -2,6 +2,7 @@
 
 namespace App\Rules;
 
+use App\Support\SecurityLog;
 use App\Support\UploadScanner;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -27,6 +28,13 @@ class SafeUpload implements ValidationRule
                 'name' => $value->getClientOriginalName(),
                 'reason' => $problem,
                 'user' => auth()->id(),
+            ]);
+
+            SecurityLog::record(SecurityLog::UPLOAD_REFUSED, [
+                'field' => $attribute,
+                'name' => mb_substr($value->getClientOriginalName(), 0, 120),
+                'reason' => $problem,
+                'size' => $value->getSize(),
             ]);
 
             $fail(__('This file could not be accepted. Please upload a clear photo (JPG or PNG) or a plain PDF.'));

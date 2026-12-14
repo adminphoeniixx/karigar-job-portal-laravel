@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\KycController as AdminKycController;
 use App\Http\Controllers\Admin\PlanController as AdminPlanController;
 use App\Http\Controllers\Admin\PushNotificationController as AdminPushNotificationController;
 use App\Http\Controllers\Admin\ReportController as AdminReportController;
+use App\Http\Controllers\Admin\SecurityController as AdminSecurityController;
 use App\Http\Controllers\Admin\SettingController as AdminSettingController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Admin\VerificationCallController as AdminVerificationCallController;
@@ -289,6 +290,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 
     // How often each API is called, and callers stuck in a loop.
     Route::get('api-hits', [AdminApiHitController::class, 'index'])->name('api-hits.index');
+
+    // What the security checks stopped: unsafe uploads, OTP blocks, 429s.
+    Route::get('security', [AdminSecurityController::class, 'index'])->name('security.index');
 
     // User management (suspend / reinstate)
     Route::get('users', [AdminUserController::class, 'index'])->name('users.index');

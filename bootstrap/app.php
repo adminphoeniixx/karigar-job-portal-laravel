@@ -10,9 +10,11 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\TrackApiHits;
+use App\Support\SecurityLog;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -74,4 +76,15 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),
         );
+
+        // Every request a rate limit stopped (429) goes to Admin → Security;
+        // returning nothing keeps Laravel's own 429 response.
+        $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
+            SecurityLog::record(SecurityLog::RATE_LIMITED, [
+                'limit' => $e->getHeaders()['X-RateLimit-Limit'] ?? null,
+                'retry_after' => $e->getHeaders()['Retry-After'] ?? null,
+            ], request: $request);
+
+            return null;
+        });
     })->create();
