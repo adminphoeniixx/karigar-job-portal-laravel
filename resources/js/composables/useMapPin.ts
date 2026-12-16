@@ -1,7 +1,7 @@
 import { nextTick, ref, watch } from 'vue';
 
 /** How the pin got where it is. */
-export type PinSource = 'none' | 'saved' | 'city' | 'address' | 'manual';
+export type PinSource = 'none' | 'saved' | 'city' | 'area' | 'address' | 'manual';
 
 export interface MapPin {
     latitude: number;
@@ -130,6 +130,18 @@ export function useMapPin(options: {
         locating,
         /** The person dragged the pin, tapped the map, or used their own location. */
         moveByHand: (latitude: number, longitude: number) => set(latitude, longitude, 'manual'),
+        /**
+         * The area / locality picked under the city: the pin goes to it unless
+         * the person placed it themselves. A typed address found later still
+         * moves it closer.
+         */
+        placeAtArea: (latitude: number, longitude: number) => {
+            if (source.value === 'manual') return;
+            clearTimeout(timer);
+            seq++;
+            locating.value = false;
+            set(latitude, longitude, 'area');
+        },
         /**
          * A pin that comes with the form's values (a restored draft): kept,
          * and the changes made with it are not looked up.

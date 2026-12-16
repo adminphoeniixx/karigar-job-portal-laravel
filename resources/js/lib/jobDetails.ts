@@ -80,3 +80,32 @@ export const experienceLevelOf = (min: number | string | null | undefined, max: 
     if (lo === 0 && hi === 0) return 'fresher';
     return 'experienced';
 };
+
+/**
+ * The bonus line under the pay, as the app shows it: "Bonus ₹1,000 – ₹3,000 a
+ * month · Overtime" when a minimum is set, else "Bonus up to ₹3,000 a month".
+ */
+export const bonusLabel = (
+    min: number | string | null | undefined,
+    max: number | string | null | undefined,
+    type: string | null | undefined,
+    t: Translate,
+): string | null => {
+    const upper = Number(max);
+
+    if (!max || !(upper > 0)) {
+        return null;
+    }
+
+    const rupee = (v: number) => `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    const lower = Number(min);
+    const line =
+        min && lower > 0 && lower <= upper
+            ? t('jobDetail.bonusRangeLine', { amount: lower === upper ? rupee(upper) : `${rupee(lower)} – ${rupee(upper)}` })
+            : t('jobDetail.bonusLine', { amount: rupee(upper) });
+
+    return [line, type].filter(Boolean).join(' · ');
+};
+
+/** Who takes a fee: one of the usual ones by its name, else as written. */
+export const FEE_RECEIVERS = ['employer', 'contractor', 'consultancy', 'other'] as const;

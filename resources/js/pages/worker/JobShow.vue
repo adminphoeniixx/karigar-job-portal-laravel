@@ -5,11 +5,12 @@ import { ArrowLeft, ArrowRight, BadgeCheck, Bookmark, Briefcase, Check, Clock, G
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ApplicationTracker from '@/components/ApplicationTracker.vue';
+import FormattedText from '@/components/FormattedText.vue';
 import JobMap from '@/components/JobMap.vue';
 import JobRequirements, { type JobRequirementFields } from '@/components/JobRequirements.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ResumeUpload, { type Resume } from '@/components/ResumeUpload.vue';
-import { feePurposeKey } from '@/lib/jobDetails';
+import { bonusLabel, feePurposeKey } from '@/lib/jobDetails';
 import { rupees, wageText } from '@/lib/utils';
 
 interface TrackStep { key: string; state: 'done' | 'current' | 'upcoming' | 'rejected' | 'skipped'; at: string | null; result: string | null }
@@ -51,7 +52,12 @@ interface Job extends JobRequirementFields {
     requires_worker_fee: boolean;
     worker_fee_amount: string | null;
     worker_fee_purpose?: string | null;
-    hiring_urgency?: 'immediate' | 'can_wait' | null;
+    hiring_urgency?: string | null;
+    area?: string | null;
+    incentive_min?: string | null;
+    contact_company?: string | null;
+    contact_email?: string | null;
+    contact_address?: string | null;
     employer: { id: number; name: string };
 }
 
@@ -143,11 +149,15 @@ const { t } = useI18n();
 
 const contactPerson = [props.job.contact_name, props.job.contact_designation].filter(Boolean).join(', ');
 
-// "Bonus up to ₹2,000 a month · Per-piece rate", under the pay.
-const bonus =
-    props.job.incentive_max && Number(props.job.incentive_max) > 0
-        ? [t('jobDetail.bonusLine', { amount: `₹${rupees(props.job.incentive_max)}` }), props.job.incentive_type].filter(Boolean).join(' · ')
-        : null;
+// "Bonus ₹1,000 – ₹3,000 a month · Overtime" (or "up to ₹3,000"), under the pay, as the app shows it.
+const bonus = bonusLabel(props.job.incentive_min, props.job.incentive_max, props.job.incentive_type, t);
+
+// The company behind a job that takes calls: name, email and office address (16 Dec 2026, as in the app).
+const companyRows = [
+    { label: 'jobDetail.companyLabel', value: props.job.contact_company },
+    { label: 'jobDetail.emailLabel', value: props.job.contact_email },
+    { label: 'jobDetail.addressLabel', value: props.job.contact_address },
+].filter((row): row is { label: string; value: string } => !!row.value?.trim());
 
 
 const fmtDate = (iso: string | null): string =>
@@ -180,7 +190,7 @@ const fmtDate = (iso: string | null): string =>
                 <div class="rounded-2xl border bg-card p-6 shadow-sm">
                     <div class="flex flex-wrap items-center gap-2">
                         <span v-if="job.category" class="rounded-full bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-600 dark:text-orange-300">{{ craftName(job.category) }}</span>
-                        <span class="inline-flex items-center gap-1 text-sm text-muted-foreground"><MapPin class="size-4" /> <template v-if="job.distance_km != null"><b class="font-semibold text-foreground">{{ $t('jobs.kmAway', { km: job.distance_km < 10 ? job.distance_km : Math.round(job.distance_km) }) }}</b> · </template>{{ [job.city, job.state].filter(Boolean).join(', ') || $t('jobs.locationNA') }}</span>
+                        <span class="inline-flex items-center gap-1 text-sm text-muted-foreground"><MapPin class="size-4" /> <template v-if="job.distance_km != null"><b class="font-semibold text-foreground">{{ $t('jobs.kmAway', { km: job.distance_km < 10 ? job.distance_km : Math.round(job.distance_km) }) }}</b> · </template>{{ [job.area, job.city, job.state].filter(Boolean).join(', ') || $t('jobs.locationNA') }}</span>
                         <span class="inline-flex items-center gap-1 text-sm text-muted-foreground"><Clock class="size-4" /> {{ $t('jobs.posted') }} {{ fmtDate(job.created_at) }}</span>
                         <span class="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-3 py-1 text-xs font-semibold text-violet-700 dark:text-violet-300"><House class="size-3.5" /> {{ $t(workModeLabel[job.work_mode ?? 'on_site']) }}</span>
                         <span class="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-3 py-1 text-xs font-semibold text-violet-700 dark:text-violet-300"><component :is="job.interview_mode === 'remote' ? Video : Handshake" class="size-3.5" /> {{ $t(interviewModeLabel[job.interview_mode ?? 'on_site']) }}</span>
@@ -227,7 +237,7 @@ const fmtDate = (iso: string | null): string =>
 
                     <div class="mt-5 border-t pt-5">
                         <h2 class="mb-2 text-sm font-semibold text-orange-600 dark:text-orange-300">{{ $t('jobs.description') }}</h2>
-                        <p class="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{{ job.description }}</p>
+                        <FormattedText class="text-sm leading-relaxed text-muted-foreground" :text="job.description" />
                     </div>
 
                     <div v-if="job.latitude && job.longitude" class="mt-5 border-t pt-5">
@@ -278,6 +288,12 @@ const fmtDate = (iso: string | null): string =>
                             <Phone class="size-4" /> {{ $t('jobs.callNow') }} · {{ job.contact_phone }}
                         </a>
                         <p v-if="canCall && contactPerson" class="mt-2 text-center text-xs text-muted-foreground">{{ $t('jobs.askFor') }}: <span class="font-semibold text-foreground">{{ contactPerson }}</span></p>
+                        <dl v-if="canCall && companyRows.length" class="mt-4 grid grid-cols-[5rem_1fr] gap-x-3 gap-y-1.5 border-t pt-3 text-xs">
+                            <template v-for="row in companyRows" :key="row.label">
+                                <dt class="text-muted-foreground">{{ $t(row.label) }}</dt>
+                                <dd class="font-medium break-words">{{ row.value }}</dd>
+                            </template>
+                        </dl>
 
                         <div v-if="canApply && !verification.can_apply" class="mt-4">
                             <p class="rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">{{ verification.message }}</p>

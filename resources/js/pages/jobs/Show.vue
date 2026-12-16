@@ -6,11 +6,12 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import BrandWordmark from '@/components/BrandWordmark.vue';
 import CompanyDetails from '@/components/CompanyDetails.vue';
+import FormattedText from '@/components/FormattedText.vue';
 import JobMap from '@/components/JobMap.vue';
 import JobRequirements, { type JobRequirementFields } from '@/components/JobRequirements.vue';
 import PublicNav from '@/components/PublicNav.vue';
 import ResumeUpload, { type Resume } from '@/components/ResumeUpload.vue';
-import { feePurposeKey } from '@/lib/jobDetails';
+import { bonusLabel, feePurposeKey } from '@/lib/jobDetails';
 import { rupees, wageText } from '@/lib/utils';
 
 interface Job extends JobRequirementFields {
@@ -47,7 +48,12 @@ interface Job extends JobRequirementFields {
     requires_worker_fee: boolean;
     worker_fee_amount: string | null;
     worker_fee_purpose?: string | null;
-    hiring_urgency?: 'immediate' | 'can_wait' | null;
+    hiring_urgency?: string | null;
+    area?: string | null;
+    incentive_min?: string | null;
+    contact_company?: string | null;
+    contact_email?: string | null;
+    contact_address?: string | null;
     employer: { id: number; name: string };
 }
 
@@ -123,11 +129,15 @@ const contactPerson = [props.job.contact_name, props.job.contact_designation].fi
 
 const { t } = useI18n();
 
-// "Bonus up to ₹2,000 a month · Per-piece rate", under the pay.
-const bonus =
-    props.job.incentive_max && Number(props.job.incentive_max) > 0
-        ? [t('jobDetail.bonusLine', { amount: `₹${rupees(props.job.incentive_max)}` }), props.job.incentive_type].filter(Boolean).join(' · ')
-        : null;
+// "Bonus ₹1,000 – ₹3,000 a month · Overtime" (or "up to ₹3,000"), under the pay, as the app shows it.
+const bonus = bonusLabel(props.job.incentive_min, props.job.incentive_max, props.job.incentive_type, t);
+
+// The company behind a job that takes calls: name, email and office address (16 Dec 2026, as in the app).
+const companyRows = [
+    { label: 'jobDetail.companyLabel', value: props.job.contact_company },
+    { label: 'jobDetail.emailLabel', value: props.job.contact_email },
+    { label: 'jobDetail.addressLabel', value: props.job.contact_address },
+].filter((row): row is { label: string; value: string } => !!row.value?.trim());
 
 
 const showForm = ref(false);
@@ -180,7 +190,7 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
 
                 <h1 class="display-lg mt-5 max-w-3xl">{{ job.title }}</h1>
                 <p class="mt-4 inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                    <MapPin class="size-4" /> <template v-if="job.distance_km != null"><b class="font-semibold text-foreground">{{ $t('jobs.kmAway', { km: job.distance_km < 10 ? job.distance_km : Math.round(job.distance_km) }) }}</b> · </template>{{ [job.city, job.state].filter(Boolean).join(', ') || $t('jobs.locationNA') }}
+                    <MapPin class="size-4" /> <template v-if="job.distance_km != null"><b class="font-semibold text-foreground">{{ $t('jobs.kmAway', { km: job.distance_km < 10 ? job.distance_km : Math.round(job.distance_km) }) }}</b> · </template>{{ [job.area, job.city, job.state].filter(Boolean).join(', ') || $t('jobs.locationNA') }}
                     <span class="text-foreground/25">·</span> {{ $t('jobs.by') }} {{ job.employer.name }}
                 </p>
             </div>
@@ -240,7 +250,7 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
             <div class="grid gap-12 py-10 lg:grid-cols-[1.4fr_1fr]">
                 <div>
                     <h2 class="label-rule inline-flex items-center gap-2 text-primary"><Briefcase class="size-3.5" /> {{ $t('jobs.description') }}</h2>
-                    <p class="mt-5 whitespace-pre-line leading-relaxed text-foreground/85">{{ job.description }}</p>
+                    <FormattedText class="mt-5 leading-relaxed text-foreground/85" :text="job.description" />
 
                     <div v-if="job.latitude && job.longitude || job.address" class="mt-10">
                         <h2 class="label-rule inline-flex items-center gap-2 text-primary"><MapPin class="size-3.5" /> {{ $t('jobs.jobLocation') }}</h2>
@@ -255,11 +265,17 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
                 <aside class="lg:border-l lg:border-foreground/10 lg:pl-10">
                     <div v-if="canCall" class="border-b border-foreground/10 pb-7">
                         <h3 class="text-base font-bold tracking-tight">{{ $t('jobs.callNow') }}</h3>
-                        <p class="mt-1.5 text-sm text-muted-foreground">{{ applyAllowed ? $t('jobs.interested') : $t('jobs.directCall') }}</p>
+                        <p class="mt-1.5 text-sm text-muted-foreground">{{ applyAllowed ? $t('jobs.interested') : $t('jobs.callOnly') }}</p>
                         <a :href="`tel:${job.contact_phone}`" class="mt-4 inline-flex items-center gap-2 rounded-sm bg-foreground px-5 py-3 text-sm font-bold text-background transition hover:bg-primary">
                             <Phone class="size-4" /> {{ job.contact_phone }}
                         </a>
                         <p v-if="contactPerson" class="mt-2 text-sm text-muted-foreground">{{ $t('jobs.askFor') }}: <span class="font-semibold text-foreground">{{ contactPerson }}</span></p>
+                        <dl v-if="companyRows.length" class="mt-4 space-y-2 text-sm">
+                            <div v-for="row in companyRows" :key="row.label">
+                                <dt class="label-rule text-muted-foreground">{{ $t(row.label) }}</dt>
+                                <dd class="font-semibold break-words">{{ row.value }}</dd>
+                            </div>
+                        </dl>
                     </div>
 
                     <!-- GUEST -->

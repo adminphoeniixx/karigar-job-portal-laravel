@@ -26,6 +26,7 @@ use App\Http\Controllers\Employer\AiCreditController;
 use App\Http\Controllers\Employer\AiInterviewController;
 use App\Http\Controllers\Employer\AiShortlistController;
 use App\Http\Controllers\Employer\ApplicantController;
+use App\Http\Controllers\Employer\ContactEmailController;
 use App\Http\Controllers\Employer\ContactListController;
 use App\Http\Controllers\Employer\EscrowController;
 use App\Http\Controllers\Employer\ScreeningController;
@@ -204,6 +205,14 @@ Route::middleware(['auth'])->group(function () {
         Route::get('employer/jobs/matching-karigars', [JobListingController::class, 'matchingKarigars'])
             ->middleware('throttle:30,1,jobs.matchingKarigars')
             ->name('jobs.matchingKarigars');
+
+        // The job form's contact email, proved with a code (as in the app).
+        Route::post('employer/contact-email/send-code', [ContactEmailController::class, 'send'])
+            ->middleware('throttle:6,10,employer.contact-email.send')
+            ->name('employer.contact-email.send');
+        Route::post('employer/contact-email/verify', [ContactEmailController::class, 'verify'])
+            ->middleware('throttle:20,10,employer.contact-email.verify')
+            ->name('employer.contact-email.verify');
 
         Route::get('employer/jobs/{job}/edit', [JobListingController::class, 'edit'])->name('jobs.edit');
         Route::patch('employer/jobs/{job}', [JobListingController::class, 'update'])->name('jobs.update');

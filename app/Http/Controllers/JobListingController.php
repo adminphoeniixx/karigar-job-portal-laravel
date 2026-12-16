@@ -7,6 +7,7 @@ use App\Http\Requests\JobListingRequest;
 use App\Models\JobListing;
 use App\Models\User;
 use App\Services\AiCredits;
+use App\Services\ContactEmails;
 use App\Services\JobDescriptionWriter;
 use App\Services\JobPostingGate;
 use App\Services\JobRepost;
@@ -94,7 +95,31 @@ class JobListingController extends Controller
             'requirementDefaults' => $options['requirement_defaults'],
             'support' => ['phone' => SiteInfo::get('support_phone'), 'hours' => SiteInfo::get('support_hours')],
             'companyName' => $account->employerProfile?->company_name ?: $account->name,
+            // "Fill from my business profile" under the contact box, as in the app.
+            'savedCompany' => self::savedCompany($account),
         ];
+    }
+
+    /**
+     * The business name and address from the profile, when it has any.
+     *
+     * @return array{name: string, address: string}|null
+     */
+    private static function savedCompany(User $account): ?array
+    {
+        $profile = $account->employerProfile;
+
+        if ($profile === null) {
+            return null;
+        }
+
+        $name = trim((string) $profile->company_name);
+        $address = collect([$profile->address, $profile->area, $profile->city, $profile->state])
+            ->map(fn ($part) => trim((string) $part))
+            ->filter()
+            ->implode(', ');
+
+        return $name === '' && $address === '' ? null : ['name' => $name, 'address' => $address];
     }
 
     /**
@@ -133,6 +158,9 @@ class JobListingController extends Controller
             'state' => ['nullable', 'string', 'max:80'],
             // en | hi (Devanagari)
             'language' => ['nullable', 'string', 'in:'.implode(',', JobDescriptionWriter::LANGUAGES)],
+            // The rest of the form so far ("Shift: 9 AM – 6 PM"), as the app sends it.
+            'details' => ['nullable', 'array', 'max:20'],
+            'details.*' => ['string', 'max:200'],
         ]);
 
         if ($validator->fails()) {
@@ -149,6 +177,7 @@ class JobListingController extends Controller
                 $data['city'] ?? null,
                 $data['state'] ?? null,
                 $data['language'] ?? 'en',
+                array_values($data['details'] ?? []),
             ),
         ]);
     }
@@ -252,6 +281,8 @@ class JobListingController extends Controller
             'perkOptions' => $options['perks'],
             'aiOptions' => $options['ai'],
             ...self::detailProps($options, $request->user()->employerAccount()),
+            // The saved contact email needs no new code when it was proved already.
+            'contactEmailVerified' => $job->contact_email !== null && ContactEmails::isVerified($request->user(), $job->contact_email),
         ]);
     }
 

@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { Briefcase, Check, Eye, EyeOff, LoaderCircle, Search, ShieldAlert, ShieldCheck, X } from '@lucide/vue';
 import { ref, watch } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { plainText } from '@/lib/formattedText';
 
 interface Row {
     id: number;
@@ -115,7 +116,7 @@ const statusBadge: Record<string, string> = {
                     <ul v-if="j.moderation_status === 'pending' && j.moderation_reasons.length" class="mt-1 list-inside list-disc text-xs text-sky-800 dark:text-sky-300">
                         <li v-for="r in j.moderation_reasons" :key="r">{{ r }}</li>
                     </ul>
-                    <p v-if="j.moderation_status === 'pending' && j.description" class="mt-1 line-clamp-2 max-w-2xl text-xs text-muted-foreground">{{ j.description }}</p>
+                    <p v-if="j.moderation_status === 'pending' && j.description" class="mt-1 line-clamp-2 max-w-2xl text-xs text-muted-foreground">{{ plainText(j.description) }}</p>
                     <div class="truncate text-xs text-muted-foreground">
                         {{ j.employer ?? 'Unknown' }} · {{ [j.city, j.state].filter(Boolean).join(', ') || 'No location' }} · {{ j.created_at }}
                     </div>

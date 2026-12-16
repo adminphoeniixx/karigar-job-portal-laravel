@@ -15,8 +15,11 @@ const props = withDefaults(
         cities: string[];
         placeholder?: string;
         disabled?: boolean;
+        // The same picker for a city's areas: its own search hint and no-match line.
+        searchPlaceholder?: string;
+        noMatchKey?: string;
     }>(),
-    { placeholder: '', disabled: false },
+    { placeholder: '', disabled: false, searchPlaceholder: '', noMatchKey: 'jobForm.cityNoMatch' },
 );
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
@@ -167,7 +170,7 @@ const onBlur = () => {
             :aria-expanded="open"
             :aria-controls="listId"
             :aria-activedescendant="open && active >= 0 ? `${listId}-${active}` : undefined"
-            :placeholder="open ? t('jobForm.citySearch') : placeholder"
+            :placeholder="open ? searchPlaceholder || t('jobForm.citySearch') : placeholder"
             :disabled="disabled"
             class="flex h-9 w-full min-w-0 rounded-md border border-input bg-transparent py-1 pr-8 pl-3 text-base shadow-sm placeholder:text-muted-foreground focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
             @focus="onFocus"
@@ -203,7 +206,7 @@ const onBlur = () => {
             >
                 {{ parts(city)[0] }}<strong class="font-semibold">{{ parts(city)[1] }}</strong>{{ parts(city)[2] }}
             </li>
-            <li v-if="!matches.length" class="px-2.5 py-2 text-muted-foreground">{{ t('jobForm.cityNoMatch', { text: text.trim() }) }}</li>
+            <li v-if="!matches.length" class="px-2.5 py-2 text-muted-foreground">{{ t(noMatchKey, { text: text.trim() }) }}</li>
         </ul>
     </div>
 </template>

@@ -14,11 +14,13 @@ import {
     Clock,
     Flame,
     Gift,
+    GraduationCap,
     House,
     IndianRupee,
     LifeBuoy,
     ListChecks,
     Lock,
+    Mail,
     MapPin,
     Minus,
     Pencil,
@@ -48,6 +50,7 @@ import ChoiceChips from '@/components/job-form/ChoiceChips.vue';
 import DayPicker from '@/components/job-form/DayPicker.vue';
 import MatchingKarigarsPanel from '@/components/job-form/MatchingKarigarsPanel.vue';
 import PlaceSearch, { type Place } from '@/components/job-form/PlaceSearch.vue';
+import RichTextarea from '@/components/job-form/RichTextarea.vue';
 import TagPicker from '@/components/job-form/TagPicker.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { Input } from '@/components/ui/input';
@@ -71,6 +74,7 @@ import {
     minutesBetween,
     WORK_DAYS_PER_WEEK,
 } from '@/lib/jobDetails';
+import { plainText } from '@/lib/formattedText';
 import { plainNumber } from '@/lib/utils';
 
 interface Job {
@@ -83,6 +87,7 @@ interface Job {
     wage_max: string | null;
     wage_type: string | null;
     address: string | null;
+    area?: string | null;
     city: string | null;
     state: string | null;
     work_mode: 'on_site' | 'remote' | 'both';
@@ -99,6 +104,9 @@ interface Job {
     contact_phone: string | null;
     contact_name: string | null;
     contact_designation: string | null;
+    contact_company?: string | null;
+    contact_email?: string | null;
+    contact_address?: string | null;
     shift: 'day' | 'night' | 'part_time' | 'overtime' | 'rotational' | 'flexible' | null;
     shifts?: string[] | null;
     shift_start: string | null;
@@ -113,6 +121,8 @@ interface Job {
     requires_worker_fee: boolean;
     worker_fee_amount: string | null;
     worker_fee_purpose?: string | null;
+    worker_fee_receiver?: string | null;
+    worker_fee_note?: string | null;
     ai_shortlist_enabled: boolean;
     ai_call_enabled: boolean;
     // The job details (2026-11-19, redone 2026-11-22).
@@ -126,6 +136,7 @@ interface Job {
     reach_city?: string | null;
     reach_state?: string | null;
     relocation_allowed?: boolean | null;
+    incentive_min?: string | null;
     incentive_max?: string | null;
     incentive_type?: string | null;
     work_days?: string[] | null;
@@ -135,6 +146,8 @@ interface Job {
     interview_address?: string | null;
     hiring_urgency?: 'asap' | 'soon' | 'immediate' | 'can_wait' | null;
     other_requirements?: string | null;
+    qualifications?: string[] | null;
+    certifications?: string[] | null;
 }
 
 type ReqField = 'experience_level' | 'english' | 'gender' | 'reach';
@@ -175,6 +188,9 @@ const props = defineProps<{
         reach_km_min?: number;
         reach_km_max?: number;
         reach_km_quick?: number[];
+        qualifications?: string[];
+        certifications?: string[];
+        max_qualifications?: number;
     };
     // Per category, the requirements most of its jobs ask ('' = the usual ones).
     requirementDefaults: Record<string, RequirementDefaults>;
@@ -182,6 +198,10 @@ const props = defineProps<{
     support: { phone: string; hours: string };
     // The business name the preview shows under the title.
     companyName?: string | null;
+    // "Fill from my business profile" under the contact box.
+    savedCompany?: { name: string; address: string } | null;
+    // An edited job whose contact email was proved already.
+    contactEmailVerified?: boolean;
 }>();
 
 const isEdit = props.job !== null;
@@ -209,6 +229,8 @@ const form = useForm({
     // Wages are monthly only (App\Support\Wage).
     wage_type: 'monthly',
     address: props.job?.address ?? '',
+    // The area / locality under the city (as the app asks it).
+    area: props.job?.area ?? '',
     city: props.job?.city ?? '',
     state: props.job?.state ?? '',
     // The interview follows it (the server sets interview_mode from it).
@@ -225,6 +247,10 @@ const form = useForm({
     contact_phone: props.job?.contact_phone ?? '',
     contact_name: props.job?.contact_name ?? '',
     contact_designation: props.job?.contact_designation ?? '',
+    // The company shown with the contact on a job that takes calls (as the app asks it).
+    contact_company: props.job?.contact_company ?? '',
+    contact_email: props.job?.contact_email ?? '',
+    contact_address: props.job?.contact_address ?? '',
     // A new job starts on a day shift, 9 AM – 6 PM.
     shift: props.job?.shift ?? (isEdit ? '' : 'day'),
     // Every shift offered (QA 7 Dec 2026); `shift` is the one the hours follow.
@@ -241,6 +267,9 @@ const form = useForm({
     requires_worker_fee: props.job?.requires_worker_fee ?? false,
     worker_fee_amount: props.job?.worker_fee_amount ?? '',
     worker_fee_purpose: props.job?.worker_fee_purpose ?? '',
+    // Who takes the fee, and why when it is for something else.
+    worker_fee_receiver: props.job?.worker_fee_receiver ?? '',
+    worker_fee_note: props.job?.worker_fee_note ?? '',
     ai_shortlist_enabled: props.job?.ai_shortlist_enabled ?? true,
     // A new job starts with AI calls on only when there are credits to pay for them.
     ai_call_enabled: props.job?.ai_call_enabled ?? (props.aiOptions.credits?.can_enable ?? true),
@@ -257,6 +286,7 @@ const form = useForm({
     reach_city: props.job?.reach_city ?? '',
     reach_state: props.job?.reach_state ?? '',
     relocation_allowed: props.job?.relocation_allowed ?? false,
+    incentive_min: plainNumber(props.job?.incentive_min),
     incentive_max: plainNumber(props.job?.incentive_max),
     incentive_type: props.job?.incentive_type ?? '',
     work_days: props.job?.work_days?.length ? [...props.job.work_days] : isEdit ? [] : [...DEFAULT_WORK_DAYS],
@@ -266,6 +296,8 @@ const form = useForm({
     interview_address: props.job?.interview_address ?? '',
     hiring_urgency: (props.job?.hiring_urgency ?? '') as string,
     other_requirements: props.job?.other_requirements ?? '',
+    qualifications: props.job?.qualifications ?? [],
+    certifications: props.job?.certifications ?? [],
 });
 
 type JobFormData = ReturnType<typeof form.data>;
@@ -293,8 +325,8 @@ const canOpen = (target: Step) => STEPS.indexOf(target) <= reached.value;
 
 // Which step holds each field: a server error opens the step it belongs to.
 const STEP_FIELDS: Record<Step, JobFormKey[]> = {
-    basics: ['title', 'category', 'vacancies', 'state', 'city', 'address', 'latitude', 'longitude', 'wage_min', 'wage_max', 'wage_type', 'incentive_max', 'incentive_type', 'other_requirements'],
-    requirements: ['experience_min', 'experience_max', 'english', 'gender', 'reach', 'reach_km', 'reach_city', 'reach_state', 'relocation_allowed', 'skills', 'age_min', 'age_max', 'languages', 'assets'],
+    basics: ['title', 'category', 'vacancies', 'state', 'city', 'area', 'address', 'latitude', 'longitude', 'wage_min', 'wage_max', 'wage_type', 'incentive_min', 'incentive_max', 'incentive_type', 'other_requirements'],
+    requirements: ['experience_min', 'experience_max', 'english', 'gender', 'reach', 'reach_km', 'reach_city', 'reach_state', 'relocation_allowed', 'skills', 'qualifications', 'certifications', 'age_min', 'age_max', 'languages', 'assets'],
     details: [
         'shift',
         'shifts',
@@ -315,9 +347,25 @@ const STEP_FIELDS: Record<Step, JobFormKey[]> = {
         'requires_worker_fee',
         'worker_fee_amount',
         'worker_fee_purpose',
-        'description',
+        'worker_fee_receiver',
+        'worker_fee_note',
     ],
-    review: ['contact_mode', 'contact_phone', 'contact_name', 'contact_designation', 'hiring_urgency', 'ai_shortlist_enabled', 'ai_call_enabled', 'status', 'expires_at'],
+    // The description sits on the last step, after every other detail, as in the app.
+    review: [
+        'description',
+        'contact_mode',
+        'contact_phone',
+        'contact_name',
+        'contact_designation',
+        'contact_company',
+        'contact_email',
+        'contact_address',
+        'hiring_urgency',
+        'ai_shortlist_enabled',
+        'ai_call_enabled',
+        'status',
+        'expires_at',
+    ],
 };
 
 const stepOfField = (field: string): Step =>
@@ -588,10 +636,17 @@ const pickRequirement = (field: ReqField, value: string) => {
 const suggested = computed(() => defaults.value?.values ?? null);
 const tagFor = (field: ReqField) => (defaults.value?.from_jobs?.includes(field) ? t('jobForm.suggestedTag') : t('jobForm.usualTag'));
 
+// "Tailor jobs", from the job title, where the app says it too ("craft jobs"
+// read wrong for a job that is not a craft).
+const jobNoun = computed(() => {
+    const title = form.title.trim();
+    return title ? t('jobForm.jobNounTitle', { title }) : t('jobForm.jobNounNone');
+});
+
 const autoFillNote = computed(() =>
     defaults.value?.from_jobs?.length && form.category && form.category !== OTHER
         ? t('jobForm.requirementsAutoFilled', { count: defaults.value.jobs, category: form.category })
-        : t('jobForm.requirementsUsual'),
+        : t('jobForm.requirementsUsual', { jobs: jobNoun.value }),
 );
 
 const experienceOptions = computed(() => [
@@ -626,6 +681,11 @@ const urgencyOptions = computed(() => [
     { value: 'soon', label: t('jobForm.urgencySoon'), desc: t('jobForm.urgencySoonDesc') },
     { value: 'can_wait', label: t('jobForm.urgencyCanWait'), desc: t('jobForm.urgencyCanWaitDesc') },
 ]);
+// Who takes a fee or deposit, and the qualifications and certificates to
+// suggest (the employer can add their own), as in the app.
+const FEE_RECEIVERS = ['employer', 'contractor', 'consultancy', 'other'] as const;
+const qualificationOptions = computed(() => props.detailOptions.qualifications ?? ['Not required', '5th pass', '8th pass', '10th pass', '12th pass', 'ITI', 'Diploma', 'Graduate']);
+const certificationOptions = computed(() => props.detailOptions.certifications ?? []);
 const yesNo = computed(() => [
     { value: true, label: t('jobForm.yes') },
     { value: false, label: t('jobForm.no') },
@@ -681,8 +741,18 @@ const assetOptions = computed(() => ASSETS.map((asset) => ({ value: asset as str
 // ── Pay ─────────────────────────────────────────────────────────────
 // A bonus or incentive on top of the monthly pay, asked right under it: up
 // to how much, and what for.
-const hasIncentive = ref(!!props.job?.incentive_max);
+const hasIncentive = ref(!!(props.job?.incentive_max || props.job?.incentive_min));
 const INCENTIVE_TYPES = ['Per-piece rate', 'Overtime', 'Performance bonus', 'Festival bonus', 'Commission'];
+
+// The typed amount read back with commas: 1500 vs 15000 is easy to miss in the box.
+const amountEcho = (low: unknown, high: unknown) => {
+    const parts = [low, high].filter((v) => v !== '' && v !== null && v !== undefined && Number(v) > 0);
+    return parts.length ? parts.map(money).join(' – ') : '';
+};
+
+// The "Note for karigars" moved into the description (as in the app); a job
+// saved with a note still shows its box.
+const showNote = !!props.job?.other_requirements?.trim();
 
 // How many karigars: − and + around the number.
 const stepOpenings = (by: number) => {
@@ -722,13 +792,102 @@ const contactModes = [
 // tap fills the usual roles.
 const DESIGNATIONS = ['Owner', 'Manager', 'Supervisor', 'HR'];
 
-// An apply-only job needs no number or designation: their old messages go.
+// An apply-only job shows no contact, so it asks for none (as in the app): their old messages go.
 watch(
     () => form.contact_mode,
     (mode) => {
-        if (mode === 'apply') form.clearErrors('contact_designation', 'contact_phone');
+        if (mode === 'apply') form.clearErrors('contact_designation', 'contact_phone', 'contact_name', 'contact_company', 'contact_email', 'contact_address');
     },
 );
+
+const fillFromBusinessProfile = () => {
+    const saved = props.savedCompany;
+    if (!saved) return;
+    if (saved.name) form.contact_company = saved.name;
+    if (saved.address) form.contact_address = saved.address;
+};
+
+// ── Contact email, proved with a code ───────────────────────────────
+const csrf = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+const normalEmail = (email: string) => email.trim().toLowerCase();
+const looksLikeEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+
+const verifiedEmail = ref(props.contactEmailVerified && props.job?.contact_email ? normalEmail(props.job.contact_email) : '');
+const emailVerified = computed(() => !!form.contact_email.trim() && normalEmail(form.contact_email) === verifiedEmail.value);
+const emailCodeSent = ref(false);
+const emailCode = ref('');
+const emailBusy = ref(false);
+const emailNote = ref('');
+const emailProblem = ref('');
+
+watch(
+    () => form.contact_email,
+    () => {
+        emailCodeSent.value = false;
+        emailCode.value = '';
+        emailNote.value = '';
+        emailProblem.value = '';
+    },
+);
+
+const postJson = async (url: string, body: Record<string, string>) => {
+    const res = await fetch(url, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf(), 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, data: data as { verified?: boolean; message?: string } };
+};
+
+const sendEmailCode = async () => {
+    if (!looksLikeEmail(form.contact_email)) {
+        emailProblem.value = t('jobForm.emailInvalid');
+        return;
+    }
+    emailBusy.value = true;
+    emailProblem.value = '';
+    try {
+        const { ok, data } = await postJson('/employer/contact-email/send-code', { email: form.contact_email.trim() });
+        if (!ok) {
+            emailProblem.value = data.message ?? t('jobForm.emailSendFailed');
+        } else if (data.verified) {
+            verifiedEmail.value = normalEmail(form.contact_email);
+            form.clearErrors('contact_email');
+        } else {
+            emailCodeSent.value = true;
+            emailNote.value = data.message ?? '';
+        }
+    } catch {
+        emailProblem.value = t('jobForm.emailSendFailed');
+    } finally {
+        emailBusy.value = false;
+    }
+};
+
+const verifyEmailCode = async () => {
+    if (!/^\d{6}$/.test(emailCode.value.trim())) {
+        emailProblem.value = t('jobForm.emailCodeRequired');
+        return;
+    }
+    emailBusy.value = true;
+    emailProblem.value = '';
+    try {
+        const { ok, data } = await postJson('/employer/contact-email/verify', { email: form.contact_email.trim(), code: emailCode.value.trim() });
+        if (ok && data.verified) {
+            verifiedEmail.value = normalEmail(form.contact_email);
+            emailCodeSent.value = false;
+            emailCode.value = '';
+            form.clearErrors('contact_email');
+        } else {
+            emailProblem.value = data.message ?? t('jobForm.emailCodeWrong');
+        }
+    } catch {
+        emailProblem.value = t('jobForm.emailCodeWrong');
+    } finally {
+        emailBusy.value = false;
+    }
+};
 
 // Where the work is done. The interview follows it: in person for work at
 // the workplace, on phone or video for work from home, the karigar's choice
@@ -750,6 +909,58 @@ watch(
     },
 );
 
+// ── Area / locality ─────────────────────────────────────────────────
+// The city's areas (post offices) for "State → City → Area", as in the app.
+// Picking one moves the pin there, unless the employer placed it by hand.
+interface Area {
+    name: string;
+    pincode?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+}
+const areas = ref<Area[]>([]);
+const areasLoading = ref(false);
+let areasFor = '';
+
+const loadAreas = async () => {
+    const key = `${form.state}|${form.city}`;
+    if (!form.state || !form.city) {
+        areas.value = [];
+        areasFor = '';
+        return;
+    }
+    if (key === areasFor) return;
+    areasLoading.value = true;
+    try {
+        const res = await fetch(`/api/v1/reference/areas?${new URLSearchParams({ state: form.state, city: form.city })}`, { headers: { Accept: 'application/json' } });
+        const data = res.ok ? await res.json() : { areas: [] };
+        if (`${form.state}|${form.city}` !== key) return;
+        areas.value = (data.areas ?? []) as Area[];
+        areasFor = key;
+    } catch {
+        areas.value = [];
+    } finally {
+        areasLoading.value = false;
+    }
+};
+
+watch(
+    () => [form.state, form.city],
+    (now, before) => {
+        // Another city picked: its areas are other ones. A city filled in from
+        // nothing (a restored draft) keeps the area that came with it.
+        if (before?.[1] && (now[0] !== before[0] || now[1] !== before[1])) form.area = '';
+        loadAreas();
+    },
+);
+onMounted(loadAreas);
+
+// An older job's area that is not in the list still shows.
+const areaChoices = computed(() => {
+    const names = areas.value.map((a) => a.name);
+    return form.area && !names.includes(form.area) ? [form.area, ...names] : names;
+});
+
 // ── Map picker ──────────────────────────────────────────────────────
 // The pin follows the city and the address as they are filled in: on the
 // city's centre at once, then on the address when it is found. The employer
@@ -760,6 +971,7 @@ const {
     source: pinSource,
     locating,
     moveByHand,
+    placeAtArea,
     reset: resetPin,
 } = useMapPin({
     lat: form.latitude ? Number(form.latitude) : null,
@@ -772,8 +984,17 @@ const {
     },
 });
 
+watch(
+    () => form.area,
+    (name) => {
+        const area = areas.value.find((a) => a.name === name);
+        if (area?.latitude != null && area?.longitude != null) placeAtArea(Number(area.latitude), Number(area.longitude));
+    },
+);
+
 const mapNote = computed(() => {
     if (locating.value) return t('jobForm.locating');
+    if (pinSource.value === 'area') return t('jobForm.pinArea', { area: form.area });
     if (pinSource.value === 'city') return t('jobForm.pinCity', { city: form.city });
     if (pinSource.value === 'address') return t('jobForm.pinAddress');
     if (pinSource.value === 'manual' || pinSource.value === 'saved') return t('jobForm.pinSet');
@@ -793,9 +1014,33 @@ const aiLanguage = ref<'en' | 'hi'>('en');
 
 const canSuggest = computed(() => form.title.trim().length >= 3);
 
+// Everything filled in so far, for the AI draft (as the app sends it): it
+// wrote "timings can be discussed" about a job that gave its timings.
+const aiDetails = () =>
+    [
+        form.area && `Area: ${form.area}`,
+        `Openings: ${form.vacancies || 1}`,
+        payRange.value && `Monthly pay: ${payRange.value}`,
+        bonusText.value && `Bonus: ${bonusText.value}`,
+        `Experience: ${experienceText.value}`,
+        `Who can apply: ${genderOptions.value.find((g) => g.value === form.gender)?.label ?? t('jobForm.genderBoth')}`,
+        shiftText.value && `Shift: ${shiftText.value}`,
+        workDaysText.value && `Working days: ${workDaysText.value}`,
+        `Work place: ${t(workModes.find((m) => m.value === form.work_mode)?.label ?? 'jobs.workOnSite')}`,
+        form.perks.length && `Perks: ${form.perks.join(', ')}`,
+        form.qualifications.length && `Qualification: ${form.qualifications.join(', ')}`,
+        form.requires_worker_fee
+            ? `Fee or deposit from the karigar: ${money(form.worker_fee_amount)}${form.worker_fee_purpose ? ` (${form.worker_fee_purpose === 'other' ? form.worker_fee_note.trim() : t(feePurposeKey(form.worker_fee_purpose))})` : ''}`
+            : 'Fee: none, free to join',
+        form.other_requirements.trim() && `Note: ${plainText(form.other_requirements).trim()}`,
+    ]
+        .filter((line): line is string => typeof line === 'string' && line !== '')
+        .map((line) => line.slice(0, 200));
+
 const fetchSuggestions = async () => {
     const title = form.title.trim();
-    const key = `${aiLanguage.value}:${title}`;
+    const details = aiDetails();
+    const key = `${aiLanguage.value}:${title}:${details.join('|')}`;
     if (!canSuggest.value || suggesting.value || suggestedFor.value === key) return;
 
     suggesting.value = true;
@@ -806,6 +1051,7 @@ const fetchSuggestions = async () => {
         if (form.city) params.set('city', form.city);
         if (form.state) params.set('state', form.state);
         form.skills.forEach((s) => params.append('skills[]', s));
+        details.forEach((d) => params.append('details[]', d));
 
         const res = await fetch(`/employer/jobs/suggest-description?${params}`, {
             headers: { Accept: 'application/json' },
@@ -914,7 +1160,7 @@ const restoreDraft = () => {
     }
 
     experienceLevel.value = experienceLevelOf(form.experience_min, form.experience_max);
-    hasIncentive.value = draft.hasIncentive ?? !!form.incentive_max;
+    hasIncentive.value = draft.hasIncentive ?? !!(form.incentive_max || form.incentive_min);
     interviewAtJobAddress.value = !form.interview_address;
     extras.age = form.age_min !== '' || form.age_max !== '';
     extras.languages = form.languages.length > 0;
@@ -953,9 +1199,14 @@ const checkStep = (s: Step): boolean => {
         if (!form.category) errors.category = t('jobForm.categoryRequired');
         if (!form.state) errors.state = t('jobForm.stateRequired');
         if (!form.city) errors.city = t('jobForm.cityRequired');
+        else if (!form.area.trim()) errors.area = t('jobForm.areaRequired');
         if (!(Number(form.vacancies) >= 1)) errors.vacancies = t('jobForm.vacanciesRequired');
         if (filled(form.wage_min) && filled(form.wage_max) && Number(form.wage_max) < Number(form.wage_min)) errors.wage_max = t('jobForm.wageMaxBelowMin');
-        if (hasIncentive.value && !(Number(form.incentive_max) > 0)) errors.incentive_max = t('jobForm.incentiveRequired');
+        if (hasIncentive.value) {
+            if (!(Number(form.incentive_min) > 0)) errors.incentive_min = t('jobForm.incentiveMinRequired');
+            else if (!(Number(form.incentive_max) > 0)) errors.incentive_max = t('jobForm.incentiveMaxRequired');
+            else if (Number(form.incentive_max) < Number(form.incentive_min)) errors.incentive_max = t('jobForm.incentiveMaxBelowMin');
+        }
     }
 
     if (s === 'requirements') {
@@ -968,18 +1219,29 @@ const checkStep = (s: Step): boolean => {
     }
 
     if (s === 'details') {
-        if (!form.description.trim()) errors.description = t('jobForm.descriptionRequired');
         if (!!form.interview_start !== !!form.interview_end) errors.interview_end = t('jobForm.interviewHoursBoth');
         else if (form.interview_start && form.interview_end && form.interview_end <= form.interview_start) errors.interview_end = t('jobForm.interviewEndAfterStart');
         if (form.requires_worker_fee && !(Number(form.worker_fee_amount) > 0)) errors.worker_fee_amount = t('jobForm.feeAmountRequired');
+        if (form.requires_worker_fee && form.worker_fee_purpose === 'other' && !form.worker_fee_note.trim()) errors.worker_fee_note = t('jobForm.feeNoteRequired');
+        if (form.requires_worker_fee && !form.worker_fee_receiver) errors.worker_fee_receiver = t('jobForm.feeReceiverRequired');
         if (coreHoursCheck.value) errors[coreHoursCheck.value.field] = coreHoursCheck.value.message;
     }
 
-    // A job that takes calls needs the number and who picks up (designation).
+    if (s === 'review' && !form.description.trim()) errors.description = t('jobForm.descriptionRequired');
+
+    // A job that takes calls needs the whole contact, the email proved with a code (as in the app).
     if (s === 'review' && form.contact_mode !== 'apply') {
+        if (!form.contact_name.trim()) errors.contact_name = t('jobForm.contactNameRequired');
         if (!form.contact_designation.trim()) errors.contact_designation = t('jobForm.designationRequired');
         if (form.contact_phone.replace(/\D/g, '').length < 10) errors.contact_phone = t('jobForm.phoneRequired');
+        if (!form.contact_company.trim()) errors.contact_company = t('jobForm.companyRequired');
+        if (!looksLikeEmail(form.contact_email)) errors.contact_email = t('jobForm.emailInvalid');
+        else if (!emailVerified.value) errors.contact_email = t('jobForm.emailNotVerified');
+        if (!form.contact_address.trim()) errors.contact_address = t('jobForm.companyAddressRequired');
     }
+
+    // When the karigar should join: asked, not assumed (as in the app).
+    if (s === 'review' && !form.hiring_urgency) errors.hiring_urgency = t('jobForm.urgencyRequired');
 
     form.clearErrors(...STEP_FIELDS[s]);
     form.setError(errors);
@@ -1027,11 +1289,11 @@ const payRange = computed(() => {
 const salaryText = computed(() => (payRange.value ? `${payRange.value} ${t('jobForm.perMonth')}` : t('jobForm.notDisclosed')));
 
 // "Bonus up to ₹2,000 a month · Per-piece rate", under the pay.
-const bonusText = computed(() =>
-    hasIncentive.value && Number(form.incentive_max) > 0
-        ? [t('jobForm.bonusUpTo', { amount: money(form.incentive_max) }), form.incentive_type.trim()].filter(Boolean).join(' · ')
-        : '',
-);
+const bonusText = computed(() => {
+    if (!hasIncentive.value || !(Number(form.incentive_max) > 0 || Number(form.incentive_min) > 0)) return '';
+    const amount = amountEcho(form.incentive_min, form.incentive_max);
+    return [t('jobForm.bonusRange', { amount }), form.incentive_type.trim()].filter(Boolean).join(' · ');
+});
 
 const reachText = computed(() => {
     if (form.reach === 'nearby') return t('jobForm.reachWithinJob', { km: form.reach_km });
@@ -1090,10 +1352,11 @@ const review = computed<Record<Exclude<Step, 'review'>, ReviewRow[]>>(() => ({
     basics: rows([
         { label: t('jobForm.rowCraft'), value: form.category === OTHER ? t('jobForm.categoryOther') : form.category },
         { label: t('jobForm.rowOpenings'), value: String(form.vacancies) },
+        { label: t('jobForm.areaLabel'), value: form.area },
         { label: t('jobForm.address'), value: [form.address, form.city, form.state].filter(Boolean).join(', ') },
         { label: t('jobForm.payTitle'), value: salaryText.value },
         { label: t('jobForm.incentiveShort'), value: bonusText.value },
-        { label: t('jobForm.otherRequirementsShort'), value: form.other_requirements },
+        { label: t('jobForm.otherRequirementsShort'), value: plainText(form.other_requirements) },
     ]),
     requirements: rows([
         { label: t('jobForm.experience'), value: experienceText.value },
@@ -1102,6 +1365,8 @@ const review = computed<Record<Exclude<Step, 'review'>, ReviewRow[]>>(() => ({
         { label: t('jobForm.rowKarigarsFrom'), value: reachText.value },
         { label: t('jobForm.relocationShort'), value: form.relocation_allowed ? t('jobForm.relocationYesShort') : t('jobForm.relocationNo') },
         { label: t('jobForm.skills'), value: form.skills.join(', ') },
+        { label: t('jobForm.qualification'), value: form.qualifications.join(', ') },
+        { label: t('jobForm.certification'), value: form.certifications.join(', ') },
         { label: t('jobForm.age'), value: ageRange(form.age_min, form.age_max) ? t('jobForm.yearsRange', { range: ageRange(form.age_min, form.age_max) }) : '' },
         { label: t('jobForm.languages'), value: form.languages.join(', ') },
         { label: t('jobForm.assets'), value: form.assets.map((a) => assetLabel(a, t)).join(', ') },
@@ -1117,7 +1382,8 @@ const review = computed<Record<Exclude<Step, 'review'>, ReviewRow[]>>(() => ({
             label: t('jobForm.feeShort'),
             value: form.requires_worker_fee ? [money(form.worker_fee_amount), form.worker_fee_purpose ? t(feePurposeKey(form.worker_fee_purpose)) : null].filter(Boolean).join(' · ') : t('jobForm.noFeeOption'),
         },
-        { label: t('jobs.description'), value: form.description.length > 220 ? `${form.description.slice(0, 220)}…` : form.description },
+        form.requires_worker_fee && form.worker_fee_purpose === 'other' && { label: t('jobForm.feeReasonShort'), value: form.worker_fee_note },
+        form.requires_worker_fee && { label: t('jobForm.feeReceiverShort'), value: form.worker_fee_receiver ? t(`jobForm.feeReceivers.${form.worker_fee_receiver}`) : '' },
     ]),
 }));
 
@@ -1191,11 +1457,14 @@ const submit = () => {
         scheduleFields({
             ...data,
             category: data.category === OTHER ? '' : data.category,
+            incentive_min: hasIncentive.value ? data.incentive_min : '',
             incentive_max: hasIncentive.value ? data.incentive_max : '',
             incentive_type: hasIncentive.value ? data.incentive_type : '',
             // The interview is held where the work is (the server sets interview_mode from work_mode).
             interview_address: interviewAtJobAddress.value || data.work_mode === 'remote' ? '' : data.interview_address,
             worker_fee_purpose: data.requires_worker_fee ? data.worker_fee_purpose : '',
+            worker_fee_receiver: data.requires_worker_fee ? data.worker_fee_receiver : '',
+            worker_fee_note: data.requires_worker_fee && data.worker_fee_purpose === 'other' ? data.worker_fee_note : '',
             // Only the reach picked keeps its field.
             reach_km: data.reach === 'nearby' ? data.reach_km : '',
             reach_city: data.reach === 'city' ? data.reach_city : '',
@@ -1411,6 +1680,21 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                         </div>
                     </div>
 
+                    <div class="mt-4 grid gap-2 sm:max-w-[calc(50%-0.5rem)]">
+                        <Label for="area">{{ $t('jobForm.areaLabel') }} <span class="text-rose-600">*</span></Label>
+                        <!-- A city has hundreds of areas (Jaipur 2,000+): searchable, as in the app -->
+                        <CitySelect
+                            id="area"
+                            v-model="form.area"
+                            :cities="areaChoices"
+                            :disabled="!form.city || areasLoading"
+                            :placeholder="!form.city ? $t('jobForm.areaPickCity') : areasLoading ? $t('jobForm.areaLoading') : $t('jobForm.areaSelect')"
+                            :search-placeholder="$t('jobForm.areaSearch')"
+                            no-match-key="jobForm.areaNoMatch"
+                        />
+                        <InputError :message="form.errors.area" />
+                    </div>
+
                     <div class="mt-4 grid gap-2">
                         <Label for="address">{{ $t('jobForm.address') }}</Label>
                         <Input id="address" v-model="form.address" :placeholder="$t('jobForm.addressPlaceholder')" />
@@ -1448,7 +1732,8 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                             <InputError :message="form.errors.wage_max" />
                         </div>
                     </div>
-                    <p class="mt-2 text-xs text-muted-foreground">{{ $t('jobForm.salaryHint') }}</p>
+                    <p v-if="amountEcho(form.wage_min, form.wage_max)" class="mt-2 text-sm font-semibold">{{ amountEcho(form.wage_min, form.wage_max) }} {{ $t('jobForm.perMonth') }}</p>
+                    <p class="mt-1 text-xs text-muted-foreground">{{ $t('jobForm.salaryHint') }}</p>
 
                     <label class="mt-5 flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-4 transition" :class="hasIncentive ? 'border-orange-500/40 bg-orange-500/5' : 'hover:border-orange-300'">
                         <span class="grid gap-0.5">
@@ -1459,12 +1744,20 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     </label>
                     <div v-if="hasIncentive" class="mt-4 grid items-start gap-4 border-t border-dashed pt-4 sm:grid-cols-2">
                         <div class="grid gap-2">
-                            <Label for="incentive_max">{{ $t('jobForm.incentiveMax') }} <span class="text-rose-600">*</span></Label>
-                            <div class="relative">
-                                <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">₹</span>
-                                <Input id="incentive_max" v-model="form.incentive_max" type="number" min="1" step="100" class="pl-7" placeholder="2000" />
+                            <Label for="incentive_min">{{ $t('jobForm.incentiveAmount') }} <span class="text-rose-600">*</span></Label>
+                            <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                                <div class="relative">
+                                    <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">₹</span>
+                                    <Input id="incentive_min" v-model="form.incentive_min" type="number" min="1" step="100" class="pl-7" :placeholder="$t('jobForm.incentiveMinimum')" />
+                                </div>
+                                <span class="text-sm text-muted-foreground">{{ $t('jobForm.to') }}</span>
+                                <div class="relative">
+                                    <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">₹</span>
+                                    <Input id="incentive_max" v-model="form.incentive_max" type="number" min="1" step="100" class="pl-7" :placeholder="$t('jobForm.incentiveMaximum')" />
+                                </div>
                             </div>
-                            <InputError :message="form.errors.incentive_max" />
+                            <p v-if="amountEcho(form.incentive_min, form.incentive_max)" class="text-sm font-semibold">{{ amountEcho(form.incentive_min, form.incentive_max) }} {{ $t('jobForm.bonusAMonth') }}</p>
+                            <InputError :message="form.errors.incentive_min || form.errors.incentive_max" />
                         </div>
                         <div class="grid gap-2">
                             <Label for="incentive_type">{{ $t('jobForm.incentiveType') }}</Label>
@@ -1476,7 +1769,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                     type="button"
                                     class="rounded-full border px-2.5 py-1 text-xs transition"
                                     :class="form.incentive_type === type ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300' : 'text-muted-foreground hover:border-orange-300 hover:text-foreground'"
-                                    @click="form.incentive_type = type"
+                                    @click="form.incentive_type = form.incentive_type === type ? '' : type"
                                 >
                                     {{ type }}
                                 </button>
@@ -1486,18 +1779,17 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     </div>
                 </section>
 
-                <!-- Note for karigars -->
-                <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
+                <!-- Note for karigars: now part of the description (as in the app); a job saved with a note keeps its box -->
+                <section v-if="showNote" class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
                     <Label for="other_requirements" class="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
                         <ListChecks class="size-4 text-orange-500" /> {{ $t('jobForm.otherRequirements') }}
                         <span class="font-normal">{{ $t('jobForm.optional') }}</span>
                     </Label>
-                    <textarea
+                    <RichTextarea
                         id="other_requirements"
                         v-model="form.other_requirements"
-                        rows="2"
+                        rows="4"
                         maxlength="500"
-                        :class="textareaClass"
                         class="mt-3"
                         :placeholder="$t('jobForm.otherRequirementsPlaceholder')"
                     />
@@ -1561,7 +1853,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                 :suggested-label="tagFor('english')"
                                 @update:model-value="pickRequirement('english', $event)"
                             />
-                            <p class="text-xs text-muted-foreground">{{ $t('jobForm.englishHint') }}</p>
+                            <p class="text-xs text-muted-foreground">{{ $t('jobForm.englishHint', { jobs: jobNoun }) }}</p>
                             <InputError :message="form.errors.english" />
                         </div>
                     </div>
@@ -1648,7 +1940,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     </div>
 
                     <div class="mt-5 grid gap-2">
-                        <Label>{{ $t('jobForm.relocationQuestion', { city: form.city || $t('jobForm.theCity') }) }}</Label>
+                        <Label class="leading-snug">{{ $t('jobForm.relocationQuestionLong') }}</Label>
                         <ChoiceChips v-model="form.relocation_allowed" name="relocation_allowed" :options="relocationOptions" />
                         <InputError :message="form.errors.relocation_allowed" />
                     </div>
@@ -1670,6 +1962,42 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     />
                     <p class="mt-2 text-xs text-muted-foreground">{{ form.category && form.category !== OTHER ? $t('jobForm.skillsHint') : $t('jobForm.skillsPickCategory') }}</p>
                     <InputError :message="form.errors.skills" />
+                </section>
+
+                <!-- Qualification and certification, as in the app -->
+                <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
+                    <h2 class="mb-1 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                        <GraduationCap class="size-4 text-orange-500" /> {{ $t('jobForm.qualification') }}
+                        <span class="font-normal">{{ $t('jobForm.optional') }}</span>
+                    </h2>
+                    <p class="mb-3 text-xs text-muted-foreground">{{ $t('jobForm.qualificationHint', { jobs: jobNoun }) }}</p>
+                    <TagPicker
+                        id="qualifications"
+                        v-model="form.qualifications"
+                        small
+                        :options="qualificationOptions"
+                        :placeholder="$t('jobForm.addQualificationPlaceholder')"
+                        :add-label="$t('jobForm.add')"
+                        :max="detailOptions.max_qualifications ?? 10"
+                        :max-length="60"
+                    />
+                    <InputError :message="form.errors.qualifications" />
+
+                    <h2 class="mt-6 mb-3 flex items-center gap-2 border-t border-dashed pt-5 text-sm font-semibold text-muted-foreground">
+                        <BadgeCheck class="size-4 text-orange-500" /> {{ $t('jobForm.certification') }}
+                        <span class="font-normal">{{ $t('jobForm.optional') }}</span>
+                    </h2>
+                    <TagPicker
+                        id="certifications"
+                        v-model="form.certifications"
+                        small
+                        :options="certificationOptions"
+                        :placeholder="$t('jobForm.addCertificationPlaceholder')"
+                        :add-label="$t('jobForm.add')"
+                        :max="detailOptions.max_qualifications ?? 10"
+                        :max-length="60"
+                    />
+                    <InputError :message="form.errors.certifications" />
                 </section>
 
                 <!-- More filters: age, languages, must have -->
@@ -1970,6 +2298,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     <InputError class="mt-2" :message="form.errors.requires_worker_fee" />
 
                     <div v-if="form.requires_worker_fee" class="mt-4 grid gap-4 border-t border-dashed pt-4">
+                        <p class="rounded-xl bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">{{ $t('jobForm.feeReviewNote') }}</p>
                         <div class="grid max-w-xs gap-2">
                             <Label for="worker_fee_amount">{{ $t('jobForm.feeAmount') }} <span class="text-rose-600">*</span></Label>
                             <div class="relative">
@@ -1995,66 +2324,35 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                             </div>
                             <InputError :message="form.errors.worker_fee_purpose" />
                         </div>
-                    </div>
-                </section>
-
-                <!-- Description -->
-                <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
-                    <div class="grid gap-2">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <Label for="description" class="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                                <Pencil class="size-4 text-orange-500" /> {{ $t('jobs.description') }} <span class="text-rose-600">*</span>
-                            </Label>
-                            <div class="flex items-center gap-2">
-                                <div class="inline-flex rounded-lg border p-0.5 text-xs font-semibold">
-                                    <button
-                                        v-for="lang in (['en', 'hi'] as const)"
-                                        :key="lang"
-                                        type="button"
-                                        class="rounded-md px-2 py-0.5 transition"
-                                        :class="aiLanguage === lang ? 'bg-orange-500/10 text-orange-600 dark:text-orange-300' : 'text-muted-foreground hover:text-foreground'"
-                                        :disabled="!canSuggest || suggesting"
-                                        @click="setAiLanguage(lang)"
-                                    >
-                                        {{ lang === 'en' ? 'English' : 'हिंदी' }}
-                                    </button>
-                                </div>
+                        <div v-if="form.worker_fee_purpose === 'other'" class="grid max-w-xl gap-2">
+                            <Label for="worker_fee_note">{{ $t('jobForm.feeNoteLabel') }} <span class="text-rose-600">*</span></Label>
+                            <textarea
+                                id="worker_fee_note"
+                                v-model="form.worker_fee_note"
+                                rows="3"
+                                maxlength="255"
+                                :class="textareaClass"
+                                :placeholder="$t('jobForm.feeNotePlaceholder')"
+                            />
+                            <InputError :message="form.errors.worker_fee_note" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label>{{ $t('jobForm.feeReceiverLabel') }} <span class="text-rose-600">*</span></Label>
+                            <div class="flex flex-wrap gap-1.5">
                                 <button
+                                    v-for="r in FEE_RECEIVERS"
+                                    :key="r"
                                     type="button"
-                                    :disabled="!canSuggest || suggesting"
-                                    class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-50"
-                                    @click="fetchSuggestions"
+                                    :aria-pressed="form.worker_fee_receiver === r"
+                                    class="rounded-full border px-2.5 py-1 text-xs font-medium transition"
+                                    :class="form.worker_fee_receiver === r ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300' : 'text-muted-foreground hover:border-orange-300 hover:text-foreground'"
+                                    @click="form.worker_fee_receiver = r"
                                 >
-                                    <Sparkles class="size-3.5 text-orange-500" />
-                                    {{ suggesting ? $t('jobForm.aiWriting') : $t('jobForm.aiSuggest') }}
+                                    {{ $t(`jobForm.feeReceivers.${r}`) }}
                                 </button>
                             </div>
+                            <InputError :message="form.errors.worker_fee_receiver" />
                         </div>
-                        <textarea
-                            id="description"
-                            v-model="form.description"
-                            rows="6"
-                            :class="textareaClass"
-                            placeholder="Describe the work, requirements and timing…"
-                            @focus="onDescriptionFocus"
-                        />
-
-                        <!-- AI drafts: tap one to drop it in, then edit freely -->
-                        <p v-if="suggesting" class="text-xs text-muted-foreground">{{ $t('jobForm.aiWritingHint') }}</p>
-                        <p v-else-if="suggestError" class="text-xs text-muted-foreground">{{ $t('jobForm.aiFailed') }}</p>
-                        <div v-else-if="suggestions.length" class="grid gap-2">
-                            <p class="text-xs text-muted-foreground">{{ $t('jobForm.aiPick') }}</p>
-                            <button
-                                v-for="(s, i) in suggestions"
-                                :key="i"
-                                type="button"
-                                class="rounded-xl border border-dashed bg-muted/30 p-3 text-left text-sm text-muted-foreground transition hover:border-orange-500/50 hover:bg-muted/60 hover:text-foreground"
-                                @click="useSuggestion(s)"
-                            >
-                                {{ s }}
-                            </button>
-                        </div>
-                        <InputError :message="form.errors.description" />
                     </div>
                 </section>
             </template>
@@ -2087,6 +2385,59 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                 <span class="inline-flex items-center gap-1.5"><Users class="size-4" /> {{ $t('jobForm.openingsCount', { n: form.vacancies }, Number(form.vacancies)) }}</span>
                                 <span v-if="shiftText" class="inline-flex items-center gap-1.5"><Clock class="size-4" /> {{ shiftText }}</span>
                                 <span v-if="workDaysText" class="inline-flex items-center gap-1.5"><CalendarDays class="size-4" /> {{ workDaysText }}</span>
+                            </div>
+                        </section>
+
+                        <!-- The description, after every other detail (as in the app), with bold and bullets -->
+                        <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
+                            <div class="grid gap-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <Label for="description" class="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                                        <Pencil class="size-4 text-orange-500" /> {{ $t('jobs.description') }} <span class="text-rose-600">*</span>
+                                    </Label>
+                                    <div class="flex items-center gap-2">
+                                        <div class="inline-flex rounded-lg border p-0.5 text-xs font-semibold">
+                                            <button
+                                                v-for="lang in (['en', 'hi'] as const)"
+                                                :key="lang"
+                                                type="button"
+                                                class="rounded-md px-2 py-0.5 transition"
+                                                :class="aiLanguage === lang ? 'bg-orange-500/10 text-orange-600 dark:text-orange-300' : 'text-muted-foreground hover:text-foreground'"
+                                                :disabled="!canSuggest || suggesting"
+                                                @click="setAiLanguage(lang)"
+                                            >
+                                                {{ lang === 'en' ? 'English' : 'हिंदी' }}
+                                            </button>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            :disabled="!canSuggest || suggesting"
+                                            class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-50"
+                                            @click="fetchSuggestions"
+                                        >
+                                            <Sparkles class="size-3.5 text-orange-500" />
+                                            {{ suggesting ? $t('jobForm.aiWriting') : $t('jobForm.aiSuggest') }}
+                                        </button>
+                                    </div>
+                                </div>
+                                <RichTextarea id="description" v-model="form.description" rows="7" :placeholder="$t('jobForm.descriptionPlaceholder')" @focus="onDescriptionFocus" />
+
+                                <!-- AI drafts: tap one to drop it in, then edit freely -->
+                                <p v-if="suggesting" class="text-xs text-muted-foreground">{{ $t('jobForm.aiWritingHint') }}</p>
+                                <p v-else-if="suggestError" class="text-xs text-muted-foreground">{{ $t('jobForm.aiFailed') }}</p>
+                                <div v-else-if="suggestions.length" class="grid gap-2">
+                                    <p class="text-xs text-muted-foreground">{{ $t('jobForm.aiPick') }}</p>
+                                    <button
+                                        v-for="(s, i) in suggestions"
+                                        :key="i"
+                                        type="button"
+                                        class="rounded-xl border border-dashed bg-muted/30 p-3 text-left text-sm text-muted-foreground transition hover:border-orange-500/50 hover:bg-muted/60 hover:text-foreground"
+                                        @click="useSuggestion(s)"
+                                    >
+                                        {{ s }}
+                                    </button>
+                                </div>
+                                <InputError :message="form.errors.description" />
                             </div>
                         </section>
 
@@ -2127,23 +2478,19 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                             <InputError class="mt-2" :message="form.errors.contact_mode" />
                         </section>
 
-                        <!-- The contact person: on a job that takes calls, the designation and the number are required -->
-                        <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
+                        <!-- The contact person and company: only on a job that takes calls; apply-only shows no contact (as in the app) -->
+                        <section v-if="form.contact_mode !== 'apply'" class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
                             <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
                                 <UserRound class="size-4 text-orange-500" /> {{ $t('jobForm.contactPersonTitle') }}
                             </h2>
                             <div class="grid items-start gap-4 sm:grid-cols-2">
                                 <div class="grid content-start gap-2">
-                                    <Label for="contact_name">{{ $t('jobForm.contactName') }} <span class="font-normal text-muted-foreground">{{ $t('jobForm.optional') }}</span></Label>
+                                    <Label for="contact_name">{{ $t('jobForm.contactName') }} <span class="text-rose-600">*</span></Label>
                                     <Input id="contact_name" v-model="form.contact_name" maxlength="100" :placeholder="$t('jobForm.contactNamePlaceholder')" />
                                     <InputError :message="form.errors.contact_name" />
                                 </div>
                                 <div class="grid content-start gap-2">
-                                    <Label for="contact_designation">
-                                        {{ $t('jobForm.contactDesignation') }}
-                                        <span v-if="form.contact_mode !== 'apply'" class="text-rose-600">*</span>
-                                        <span v-else class="font-normal text-muted-foreground">{{ $t('jobForm.optional') }}</span>
-                                    </Label>
+                                    <Label for="contact_designation">{{ $t('jobForm.contactDesignation') }} <span class="text-rose-600">*</span></Label>
                                     <Input id="contact_designation" v-model="form.contact_designation" maxlength="100" :placeholder="$t('jobForm.contactDesignationPlaceholder')" />
                                     <div class="flex flex-wrap gap-1.5">
                                         <button
@@ -2159,11 +2506,84 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                     </div>
                                     <InputError :message="form.errors.contact_designation" />
                                 </div>
-                                <div v-if="form.contact_mode !== 'apply'" class="grid gap-2">
+                                <div class="grid content-start gap-2">
                                     <Label for="contact_phone">{{ $t('jobForm.phoneWorkersCall') }} <span class="text-rose-600">*</span></Label>
-                                    <Input id="contact_phone" v-model="form.contact_phone" type="tel" placeholder="98765 43210" />
+                                    <Input id="contact_phone" v-model="form.contact_phone" type="tel" maxlength="10" placeholder="98765 43210" />
                                     <p class="text-xs text-muted-foreground">{{ $t('jobForm.phonePublicHint') }}</p>
                                     <InputError :message="form.errors.contact_phone" />
+                                </div>
+                                <div class="grid content-start gap-2">
+                                    <Label for="contact_company">{{ $t('jobForm.companyName') }} <span class="text-rose-600">*</span></Label>
+                                    <Input id="contact_company" v-model="form.contact_company" maxlength="150" :placeholder="$t('jobForm.companyNamePlaceholder')" />
+                                    <InputError :message="form.errors.contact_company" />
+                                </div>
+
+                                <!-- The email, proved with a 6-digit code -->
+                                <div class="grid content-start gap-2 sm:col-span-2">
+                                    <Label for="contact_email">{{ $t('jobForm.contactEmail') }} <span class="text-rose-600">*</span></Label>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <Input id="contact_email" v-model="form.contact_email" type="email" maxlength="255" class="max-w-sm" :placeholder="$t('jobForm.contactEmailPlaceholder')" />
+                                        <span v-if="emailVerified" class="inline-flex items-center gap-1 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+                                            <BadgeCheck class="size-4" /> {{ $t('jobForm.emailVerified') }}
+                                        </span>
+                                        <button
+                                            v-else-if="!emailCodeSent"
+                                            type="button"
+                                            :disabled="emailBusy || !form.contact_email.trim()"
+                                            class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-semibold transition hover:bg-muted disabled:opacity-50"
+                                            @click="sendEmailCode"
+                                        >
+                                            <Mail class="size-4 text-orange-500" /> {{ emailBusy ? $t('jobForm.emailSending') : $t('jobForm.emailSendCode') }}
+                                        </button>
+                                    </div>
+                                    <div v-if="emailCodeSent && !emailVerified" class="grid max-w-sm gap-2 rounded-xl border border-dashed p-3">
+                                        <p class="text-xs text-muted-foreground">{{ emailNote || $t('jobForm.emailCodeSent', { email: form.contact_email.trim() }) }}</p>
+                                        <div class="flex items-center gap-2">
+                                            <Input
+                                                v-model="emailCode"
+                                                inputmode="numeric"
+                                                maxlength="6"
+                                                class="w-32 tracking-[0.3em]"
+                                                placeholder="······"
+                                                :aria-label="$t('jobForm.emailCodeLabel')"
+                                                @keydown.enter.prevent="verifyEmailCode"
+                                            />
+                                            <button
+                                                type="button"
+                                                :disabled="emailBusy"
+                                                class="rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                                                @click="verifyEmailCode"
+                                            >
+                                                {{ emailBusy ? $t('jobForm.emailChecking') : $t('jobForm.emailVerify') }}
+                                            </button>
+                                            <button type="button" :disabled="emailBusy" class="text-xs font-semibold text-orange-600 hover:underline disabled:opacity-50 dark:text-orange-300" @click="sendEmailCode">
+                                                {{ $t('jobForm.emailSendAgain') }}
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <InputError :message="emailProblem || form.errors.contact_email" />
+                                </div>
+
+                                <div class="grid content-start gap-2 sm:col-span-2">
+                                    <Label for="contact_address">{{ $t('jobForm.companyAddress') }} <span class="text-rose-600">*</span></Label>
+                                    <textarea
+                                        id="contact_address"
+                                        v-model="form.contact_address"
+                                        rows="3"
+                                        maxlength="500"
+                                        :class="textareaClass"
+                                        :placeholder="$t('jobForm.companyAddressPlaceholder')"
+                                    />
+                                    <button
+                                        v-if="savedCompany"
+                                        type="button"
+                                        class="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-orange-600 transition hover:text-orange-700 dark:text-orange-300"
+                                        @click="fillFromBusinessProfile"
+                                    >
+                                        <Building2 class="size-4" /> {{ $t('jobForm.fillFromProfile') }}
+                                    </button>
+                                    <p class="text-xs text-muted-foreground">{{ $t('jobForm.companyAddressHint') }}</p>
+                                    <InputError :message="form.errors.contact_address" />
                                 </div>
                             </div>
                         </section>
@@ -2171,7 +2591,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                         <!-- When should they join? -->
                         <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
                             <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
-                                <Flame class="size-4 text-orange-500" /> {{ $t('jobForm.urgencyQuestion') }}
+                                <Flame class="size-4 text-orange-500" /> {{ $t('jobForm.urgencyQuestion') }} <span class="text-rose-600">*</span>
                             </h2>
                             <ChoiceChips v-model="form.hiring_urgency" cards name="hiring_urgency" :options="urgencyOptions" />
                             <InputError class="mt-2" :message="form.errors.hiring_urgency" />
