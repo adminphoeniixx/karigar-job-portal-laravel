@@ -3,8 +3,10 @@
 use App\Http\Middleware\EnsureActiveAccount;
 use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\EnsureApplicantVisible;
+use App\Http\Middleware\EnsureEmployerSetup;
 use App\Http\Middleware\EnsureKycEnabled;
 use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\EnsureWorkerSetup;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SecurityHeaders;
@@ -57,6 +59,9 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleAppearance::class,
             SetLocale::class,
             EnsureActiveAccount::class,
+            // Employers finish "Set up your profile" first (QA 17 Dec 2026).
+            EnsureEmployerSetup::class,
+            EnsureWorkerSetup::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);

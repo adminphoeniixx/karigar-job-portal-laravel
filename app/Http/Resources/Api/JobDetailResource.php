@@ -96,6 +96,7 @@ class JobDetailResource extends JsonResource
             'employer' => [
                 'id' => $this->employer->id,
                 'name' => $this->employer->businessName(),
+                'logo_url' => $this->employer->employerProfile?->logo_url,
                 // Business verified by the admin; false while verification is switched off.
                 'verified' => $this->employer->isKycVerified(),
             ],

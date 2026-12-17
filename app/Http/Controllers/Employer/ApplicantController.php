@@ -63,6 +63,13 @@ class ApplicantController extends Controller
                 'status' => $a->status->value,
                 'cover_note' => $a->cover_note,
                 'expected_wage' => $a->expected_wage,
+                // The hire offer the karigar sees (pay, joining date, note).
+                'offer' => $a->status === ApplicationStatus::Accepted ? [
+                    'wage' => $a->offered_wage,
+                    'start_date' => $a->start_date?->format('Y-m-d'),
+                    'start_label' => $a->start_date?->format('d M Y'),
+                    'message' => $a->offer_message,
+                ] : null,
                 'shortlisted' => $a->shortlisted_at !== null && $a->status === ApplicationStatus::Pending,
                 'created_at' => $a->created_at?->diffForHumans(),
                 'tracking_steps' => $a->trackingSteps(),
@@ -121,7 +128,7 @@ class ApplicantController extends Controller
         return Inertia::render('applicants/Index', [
             // interview_mode: what the confirm-interview modal starts from.
             // open: a closed job offers no actions (QA 4 Dec 2026).
-            'job' => [...$job->only('id', 'title'), 'interview_mode' => $job->bookedInterviewMode(), 'open' => $job->status === JobStatus::Active],
+            'job' => [...$job->only('id', 'title'), 'interview_mode' => $job->bookedInterviewMode(), 'open' => $job->status === JobStatus::Active, 'wage_max' => $job->wage_max, 'wage_min' => $job->wage_min],
             'applications' => $applications,
             'sort' => $sort,
             'access' => $access->summary($job),
@@ -205,16 +212,28 @@ class ApplicantController extends Controller
 
         $data = $request->validate([
             'status' => ['required', 'in:accepted,rejected'],
+            // Hire sheet, as in the app (QA 17 Dec 2026): pay, joining date, note.
+            'offered_wage' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
+            'start_date' => ['nullable', 'date'],
+            'message' => ['nullable', 'string', 'max:1000'],
             // Reject: why, for the employer only (the karigar is not told).
             'reason' => ['nullable', 'string', 'in:'.implode(',', array_keys(ReferenceData::EMPLOYER_REJECTION_REASONS))],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
         $status = ApplicationStatus::from($data['status']);
+        $offer = $status === ApplicationStatus::Accepted ? [
+            'offered_wage' => $data['offered_wage'] ?? $application->offered_wage,
+            'start_date' => $data['start_date'] ?? $application->start_date,
+            'offer_message' => $data['message'] ?? $application->offer_message,
+        ] : [];
 
         // Already in that state: nothing to tell the karigar again (a new
-        // reason on a rejection is still kept).
-        if ($application->status === $status) {
+        // reason on a rejection is still kept). A changed offer is sent again.
+        if ($application->status === $status && $offer !== []) {
+            $application->update($offer);
+        }
+        if ($application->status === $status && ! $application->wasChanged(['offered_wage', 'start_date', 'offer_message'])) {
             if ($status === ApplicationStatus::Rejected && isset($data['reason'])) {
                 $application->update([
                     'rejection_reason' => $data['reason'],
@@ -228,9 +247,11 @@ class ApplicantController extends Controller
             ]);
         }
 
-        $application->update($status === ApplicationStatus::Rejected
-            ? JobApplication::rejectionFields(JobApplication::REJECTED_BY_EMPLOYER, $data['reason'] ?? null, $data['note'] ?? null)
-            : ['status' => $status, 'status_changed_at' => now()]);
+        if ($application->status !== $status) {
+            $application->update($status === ApplicationStatus::Rejected
+                ? JobApplication::rejectionFields(JobApplication::REJECTED_BY_EMPLOYER, $data['reason'] ?? null, $data['note'] ?? null)
+                : ['status' => $status, 'status_changed_at' => now(), ...$offer]);
+        }
         $application->loadMissing('job.employer', 'worker');
         $application->worker->notify(new ApplicationStatusNotification($application));
 

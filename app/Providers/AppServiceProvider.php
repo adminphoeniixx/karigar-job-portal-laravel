@@ -94,7 +94,7 @@ class AppServiceProvider extends ServiceProvider
         // ("invalid input syntax for type bigint") and come back as a 500;
         // now it is a plain 404.
         foreach ([
-            'application', 'call', 'category', 'conversation', 'coupon', 'customJobTitle',
+            'application', 'call', 'category', 'company', 'conversation', 'coupon', 'customJobTitle',
             'emailTemplate', 'escrow', 'invoice', 'job', 'kyc', 'member', 'pack', 'plan',
             'subscription', 'token', 'user', 'worker',
         ] as $parameter) {

@@ -17,8 +17,24 @@ class ProfileDeleteRequest extends FormRequest
      */
     public function rules(): array
     {
+        // Typing DELETE confirms, as the apps' "confirm" does: an account made
+        // with a phone OTP has no password to type (QA 17 Dec 2026).
+        if ($this->filled('confirm')) {
+            return [
+                'confirm' => ['required', 'string', 'in:DELETE,delete'],
+            ];
+        }
+
         return [
             'password' => $this->currentPasswordRules(),
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return ['confirm.in' => __('Type DELETE to confirm.')];
     }
 }

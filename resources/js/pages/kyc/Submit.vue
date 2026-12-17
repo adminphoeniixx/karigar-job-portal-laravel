@@ -51,7 +51,7 @@ interface DocSpec {
 const props = defineProps<{
     role: 'worker' | 'employer';
     kyc: Kyc | null;
-    business: { business_type: string | null; legal_name: string | null; registered_address: string | null } | null;
+    business: { business_type: string | null; legal_name: string | null; registered_address: string | null; gstin?: string | null; pan_number?: string | null } | null;
     verification: { required: boolean; can_post_jobs: boolean; message: string | null } | null;
     applyVerification: { required: boolean; can_apply: boolean; message: string | null } | null;
     digilocker: { available: boolean; verified: boolean; name: string | null; masked_aadhaar: string | null };
@@ -75,8 +75,8 @@ const form = useForm<Record<string, string | boolean | File | null>>({
     legal_name: props.business?.legal_name ?? '',
     registered_address: props.business?.registered_address ?? '',
     aadhaar_number: '',
-    pan_number: '',
-    gstin: '',
+    pan_number: props.business?.pan_number ?? '',
+    gstin: props.business?.gstin ?? '',
     address_proof_type: props.kyc?.documents.find((d) => d.type === 'address_proof')?.proof_type ?? '',
     address_proof_doc: null,
     ...Object.fromEntries(

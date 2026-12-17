@@ -59,12 +59,18 @@ it('gives the apps the types of work, how often, and the platform crafts for ste
         ])
         ->assertJsonPath('hiring_skills.Jewellery, bags & accessories', ['Handmade Jewellery']);
 
-    // "Other", the old types and every business industry offer every craft.
+    // "Other" and the old types offer every craft.
     $all = ['Tailoring', 'Kadhai / Embroidery', 'Weaving', 'Electrician', 'Handmade Jewellery'];
     expect($reference->json('hiring_skills.Other'))->toBe($all)
         ->and($reference->json('hiring_skills')['Event & Personal Work'])->toBe($all);
+
+    // A business industry offers the crafts it usually hires, in platform order (17 Dec QA).
+    $skills = $reference->json('hiring_skills');
+    expect($skills['Manufacturing'])->toBe(['Tailoring', 'Kadhai / Embroidery', 'Weaving', 'Handmade Jewellery'])
+        ->and($skills['Facility & Maintenance'])->toBe(['Electrician'])
+        ->and($skills['Interiors & Furnishing'])->toBe(['Tailoring', 'Kadhai / Embroidery', 'Weaving']);
     foreach ($reference->json('industries') as $industry) {
-        expect($reference->json('hiring_skills')[$industry])->toBe($all);
+        expect($skills[$industry])->not->toBeEmpty();
     }
 });
 

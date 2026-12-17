@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Worker;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\JobBrowseController;
 use App\Models\JobListing;
+use App\Support\CompanyProfile;
 use App\Support\JobFeed;
 use App\Support\JobSearch;
 use App\Support\WorkerVerification;
@@ -56,6 +57,22 @@ class JobController extends Controller
             'filters' => $filters,
             'unavailable' => $unavailable,
             'forYou' => $forYou,
+            // Where the feed is measured from, for the "Jobs near …" bar:
+            // source chosen | profile | city | none (QA 17 Dec 2026).
+            'feedLocation' => $unavailable ? null : (function () use ($user) {
+                $meta = JobFeed::for($user)->meta();
+                $profile = $user->workerProfile;
+
+                return [
+                    'source' => $meta['location'],
+                    'label' => $meta['location'] === 'chosen'
+                        ? $meta['location_label']
+                        : (collect([$profile?->area, $profile?->city])->filter()->unique()->join(', ') ?: null),
+                    'latitude' => $meta['latitude'],
+                    'longitude' => $meta['longitude'],
+                    'has_profile_pin' => $profile?->latitude !== null && $profile?->longitude !== null,
+                ];
+            })(),
             'showingAll' => $request->boolean('all'),
         ]);
     }
@@ -66,11 +83,15 @@ class JobController extends Controller
         // Paused, expired or closed jobs are gone except for workers who applied.
         abort_unless($job->isViewableBy($user), 404);
 
-        $job->load('employer:id,name');
+        $job->load('employer:id,name,created_at', 'employer.kyc', 'employer.employerProfile');
+
+        // "About the company", with a link to its page (QA 17 Dec 2026).
+        $company = $job->employer ? CompanyProfile::full($job->employer) : null;
 
         $application = $job->applications()->where('worker_id', $user->id)->first();
 
         return Inertia::render('worker/JobShow', [
+            'company' => $company,
             'job' => $job->setAttribute('distance_km', JobSearch::distanceTo(JobFeed::for($user)->point(), $job))->forPublicPage(),
             'employerRating' => $job->employer ? [
                 'average' => $job->employer->averageRating(),

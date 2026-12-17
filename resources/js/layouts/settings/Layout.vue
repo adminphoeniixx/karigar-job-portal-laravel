@@ -20,6 +20,14 @@ const sidebarNavItems: NavItem[] = [
         href: editSecurity(),
     },
     {
+        title: 'Devices',
+        href: '/settings/devices',
+    },
+    {
+        title: 'Notifications',
+        href: '/settings/notifications',
+    },
+    {
         title: 'Appearance',
         href: editAppearance(),
     },

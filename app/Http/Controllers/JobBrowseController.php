@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\JobListing;
+use App\Support\CompanyProfile;
 use App\Support\JobFeed;
 use App\Support\JobSearch;
 use App\Support\WorkerVerification;
@@ -34,7 +35,10 @@ class JobBrowseController extends Controller
             $job->incrementQuietly('views_count');
         }
 
-        $job->load('employer:id,name');
+        $job->load('employer:id,name,created_at', 'employer.kyc', 'employer.employerProfile');
+
+        // "About the company", with a link to its page (QA 17 Dec 2026).
+        $company = $job->employer ? CompanyProfile::full($job->employer) : null;
 
         $isWorker = $user?->isWorker() ?? false;
 
@@ -48,6 +52,7 @@ class JobBrowseController extends Controller
         }
 
         return Inertia::render('jobs/Show', [
+            'company' => $company,
             'job' => $job->forPublicPage(),
             'canApply' => $isWorker && $open,
             'isOpen' => $open,

@@ -22,7 +22,7 @@ interface Job {
     wage_min: string | null;
     wage_max: string | null;
     wage_type: string | null;
-    employer: { id: number; name: string };
+    employer: { id: number; name: string; company_name?: string; logo_url?: string | null; verified?: boolean };
 }
 
 const props = defineProps<{
@@ -153,7 +153,7 @@ const selectClass = inputClass;
                         <h3 class="text-xl font-bold tracking-tight">
                             <span class="link-underline">{{ job.title }}</span>
                         </h3>
-                        <p class="mt-1.5 text-[13px] text-muted-foreground">{{ t('jobs.by') }} {{ job.employer.name }}</p>
+                        <p class="mt-1.5 text-[13px] text-muted-foreground">{{ t('jobs.by') }} {{ job.employer.company_name ?? job.employer.name }}</p>
                     </div>
                     <div class="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
                         <MapPin class="size-3.5" /> {{ [job.city, job.state].filter(Boolean).join(', ') || t('jobs.locationNA') }}<template v-if="job.work_mode === 'remote' || job.work_mode === 'both'"> · <span class="font-semibold text-violet-700 dark:text-violet-300">{{ t(job.work_mode === 'remote' ? 'jobs.workRemote' : 'jobs.workBoth') }}</span></template>

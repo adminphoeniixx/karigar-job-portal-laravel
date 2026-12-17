@@ -7,6 +7,7 @@ use App\Notifications\Channels\FcmChannel;
 use App\Notifications\Channels\TemplatedMailChannel;
 use App\Notifications\Messages\FcmMessage;
 use App\Notifications\Messages\TemplatedMailMessage;
+use App\Support\AlertPreferences;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Str;
@@ -25,7 +26,7 @@ class NewMessageNotification extends Notification
      */
     public function via(object $notifiable): array
     {
-        return ['database', FcmChannel::class, TemplatedMailChannel::class];
+        return AlertPreferences::channels($notifiable, AlertPreferences::MESSAGES, ['database', FcmChannel::class, TemplatedMailChannel::class]);
     }
 
     public function toFcm(object $notifiable): FcmMessage

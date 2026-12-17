@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, BadgeCheck, Bookmark, Briefcase, Check, Clock, G
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ApplicationTracker from '@/components/ApplicationTracker.vue';
+import CompanyAbout, { type Company } from '@/components/CompanyAbout.vue';
 import FormattedText from '@/components/FormattedText.vue';
 import JobMap from '@/components/JobMap.vue';
 import JobRequirements, { type JobRequirementFields } from '@/components/JobRequirements.vue';
@@ -58,10 +59,11 @@ interface Job extends JobRequirementFields {
     contact_company?: string | null;
     contact_email?: string | null;
     contact_address?: string | null;
-    employer: { id: number; name: string };
+    employer: { id: number; name: string; company_name?: string; logo_url?: string | null; verified?: boolean };
 }
 
 const props = defineProps<{
+    company: Company | null;
     job: Job;
     employerRating: { average: number; count: number } | null;
     application: { status: string; created_at: string; tracking_steps: TrackStep[] } | null;
@@ -75,7 +77,7 @@ const props = defineProps<{
 
 const employerLine = (() => {
     const r = props.employerRating;
-    return r && r.count ? `by ${props.job.employer.name} · ★ ${r.average} (${r.count})` : `by ${props.job.employer.name}`;
+    return r && r.count ? `by ${(props.job.employer.company_name ?? props.job.employer.name)} · ★ ${r.average} (${r.count})` : `by ${(props.job.employer.company_name ?? props.job.employer.name)}`;
 })();
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Browse Jobs', href: '/worker/jobs' }, { title: 'Job', href: '#' }] } });
@@ -149,8 +151,9 @@ const { t } = useI18n();
 
 const contactPerson = [props.job.contact_name, props.job.contact_designation].filter(Boolean).join(', ');
 
-// "Bonus ₹1,000 – ₹3,000 a month · Overtime" (or "up to ₹3,000"), under the pay, as the app shows it.
-const bonus = bonusLabel(props.job.incentive_min, props.job.incentive_max, props.job.incentive_type, t);
+// The extra pay under the wage, named by what it is for: "Overtime up to ₹5,000 a month"
+// (17 Dec QA: not "Bonus", the employer pays it for overtime). As the app shows it.
+const extraPay = bonusLabel(props.job.incentive_min, props.job.incentive_max, props.job.incentive_type, t);
 
 // The company behind a job that takes calls: name, email and office address (16 Dec 2026, as in the app).
 const companyRows = [
@@ -208,8 +211,7 @@ const fmtDate = (iso: string | null): string =>
                             <div>
                                 <div class="text-xs text-muted-foreground">{{ $t('jobs.wage') }}</div>
                                 <div class="font-semibold">{{ wage }}</div>
-                                <!-- The bonus sits with the pay (2026-11-22) -->
-                                <div v-if="bonus" class="mt-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">+ {{ bonus }}</div>
+                                <div v-if="extraPay" class="mt-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">+ {{ extraPay }}</div>
                             </div>
                         </div>
                         <div class="flex items-center gap-3 rounded-xl border p-4">
@@ -252,6 +254,8 @@ const fmtDate = (iso: string | null): string =>
                         >{{ $t('jobs.openMaps') }}</a>
                     </div>
                 </div>
+
+                <CompanyAbout v-if="company" :company="company" variant="card" class="mt-6" />
             </div>
 
             <!-- Apply card -->

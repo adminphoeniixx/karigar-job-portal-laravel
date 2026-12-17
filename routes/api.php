@@ -34,6 +34,7 @@ use App\Http\Controllers\Api\ScreeningWebhookController;
 use App\Http\Controllers\Api\SessionController;
 use App\Http\Controllers\Api\SupportController;
 use App\Http\Controllers\Api\Worker\ApplicationController;
+use App\Http\Controllers\Api\Worker\CompanyController;
 use App\Http\Controllers\Api\Worker\DashboardController;
 use App\Http\Controllers\Api\Worker\FeedLocationController;
 use App\Http\Controllers\Api\Worker\JobController;
@@ -175,6 +176,8 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
             // Jobs
             Route::get('jobs', [JobController::class, 'index'])->name('api.jobs');
             Route::get('jobs/{job}', [JobController::class, 'show'])->name('api.jobs.show');
+            // The company behind a job: profile + open jobs.
+            Route::get('companies/{company}', [CompanyController::class, 'show'])->name('api.companies.show');
 
             // Applications
             Route::get('worker/applications', [ApplicationController::class, 'index'])->name('api.applications');

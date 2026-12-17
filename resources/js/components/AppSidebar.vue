@@ -32,6 +32,7 @@ const navByRole = computed((): Record<string, NavItem[]> => ({
         { title: t('nav.myApplications'), href: '/worker/applications', icon: FileText },
         { title: t('nav.savedJobs'), href: '/worker/saved', icon: Bookmark },
         { title: t('nav.myProfile'), href: '/worker/profile', icon: UserRound },
+        { title: t('nav.reviews'), href: '/reviews', icon: Star },
         { title: t('nav.aiResume'), href: '/worker/resume/builder', icon: Sparkles },
         // Chats with employers: the app has them, the web sidebar did not.
         { title: t('nav.messages'), href: '/messages', icon: MessageSquare, badge: chatUnread.value },
@@ -51,6 +52,7 @@ const navByRole = computed((): Record<string, NavItem[]> => ({
         { title: t('nav.team'), href: '/employer/team', icon: UsersRound },
         { title: t('nav.subscription'), href: '/subscription', icon: CreditCard },
         { title: t('nav.companyProfile'), href: '/employer/profile', icon: UserRound },
+        { title: t('nav.reviews'), href: '/reviews', icon: Star },
         { title: t('nav.kyc'), href: '/kyc', icon: ShieldCheck },
         { title: t('help.menu'), href: '/help', icon: LifeBuoy },
     ],

@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Category;
 use App\Models\User;
+use App\Support\ReferenceData;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -25,7 +27,7 @@ class DirectoryController extends Controller
 
         $employers = User::where('role', 'employer')
             ->whereDoesntHave('teamMembership') // owners only, not staff accounts
-            ->with('employerProfile:id,user_id,company_name,city,state,phone', 'kyc:id,user_id,status')
+            ->with('employerProfile', 'kyc:id,user_id,status')
             ->withCount('jobListings')
             ->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($sub) => $sub
                 ->where('name', 'ilike', "%{$term}%")
@@ -52,9 +54,36 @@ class DirectoryController extends Controller
                 'kyc' => $u->kyc?->status->value,
                 'suspended' => $u->suspended_at !== null,
                 'joined' => $u->created_at?->timezone(config('app.display_timezone'))->format('d M Y'),
+                // For the Edit popup (QA 17 Dec 2026).
+                'profile' => [
+                    'name' => $u->name,
+                    'email' => str_ends_with((string) $u->email, '@phone.karigar') ? '' : (string) $u->email,
+                    'hiring_as' => $u->employerProfile?->hiring_as,
+                    'company_name' => $u->employerProfile?->company_name,
+                    'industry' => $u->employerProfile?->industry,
+                    'industry_other' => $u->employerProfile?->industry_other,
+                    'company_size' => $u->employerProfile?->company_size,
+                    'hiring_categories' => $u->employerProfile?->hiring_categories ?? [],
+                    'phone' => $u->employerProfile?->phone,
+                    'gstin' => $u->employerProfile?->gstin,
+                    'address' => $u->employerProfile?->address,
+                    'area' => $u->employerProfile?->area,
+                    'city' => $u->employerProfile?->city,
+                    'state' => $u->employerProfile?->state,
+                    'about' => $u->employerProfile?->about,
+                    'logo_url' => $u->employerProfile?->logo_url,
+                ],
             ]);
 
         return Inertia::render('admin/Employers', [
+            // Choices for the Edit popup.
+            'options' => [
+                'hiring_as' => ReferenceData::HIRING_AS,
+                'industries' => ReferenceData::INDUSTRIES,
+                'individual_work_types' => ReferenceData::INDIVIDUAL_WORK_TYPES,
+                'company_sizes' => ReferenceData::COMPANY_SIZES,
+                'crafts' => array_values(Category::cachedActiveNames()),
+            ],
             'employers' => $employers,
             'filters' => $filters,
         ]);

@@ -52,11 +52,11 @@ it('sends a new employer from Buy straight to that plan\'s checkout', function (
     expect(User::where('phone', '9876501234')->first()->role)->toBe(UserRole::Employer);
 });
 
-it('still sends a new employer to the profile form when they did not come from Buy', function () {
+it('sends a new employer to Set up your profile when they did not come from Buy', function () {
     $this->post('/otp/send', ['phone' => '9876501235']);
 
     $this->post('/employer/otp/verify', ['phone' => '9876501235', 'otp' => Cache::get('phone_otp.9876501235')])
-        ->assertRedirect('/employer/profile');
+        ->assertRedirect('/employer/setup');
 });
 
 it('shows the page text the admin wrote, built-in text where they left a box blank', function () {

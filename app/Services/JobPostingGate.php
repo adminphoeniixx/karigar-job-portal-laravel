@@ -116,6 +116,26 @@ class JobPostingGate
     }
 
     /**
+     * Whether the public pages should say "your first job post is free": the
+     * admin's switch is on, and the viewer is a guest, a karigar, or an
+     * employer who has not spent theirs (QA 17 Dec 2026).
+     */
+    public static function advertiseFreePost(?User $viewer): bool
+    {
+        if (! Setting::bool('first_post_free_enabled', true)) {
+            return false;
+        }
+
+        if ($viewer === null || ! $viewer->isEmployer()) {
+            return true;
+        }
+
+        $account = $viewer->employerAccount();
+
+        return $account->employerProfile === null || self::freePostAvailable($account);
+    }
+
+    /**
      * Mark the account's free post as consumed. Call once, after the job that
      * used the free post goes live (a job held by the safety check spends it
      * when the check passes, {@see JobModeration}).

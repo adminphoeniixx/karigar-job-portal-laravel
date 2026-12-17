@@ -92,7 +92,7 @@ final class JobFeed
      */
     public function query(?float $radiusKm = null): Builder
     {
-        $query = JobListing::query()->active()->hiring()->with('employer:id,name', 'employer.kyc', 'employer.employerProfile:id,user_id,company_name')
+        $query = JobListing::query()->active()->hiring()->with('employer:id,name', 'employer.kyc', 'employer.employerProfile:id,user_id,company_name,logo_path')
             ->whereDoesntHave('applications', fn (Builder $q) => $q->where('worker_id', $this->worker->id));
 
         if ($this->skills !== []) {

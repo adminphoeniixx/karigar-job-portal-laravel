@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Models\Category;
 use App\Models\JobListing;
 use App\Models\User;
+use App\Services\JobPostingGate;
 use Illuminate\Support\Facades\View;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -30,7 +31,7 @@ class HomeController extends Controller
         // section already has its own empty state.
         $latestJobs = JobListing::active()->hiring()
             ->whereIn('category', Category::cachedActiveNames())
-            ->with('employer:id,name')
+            ->with('employer:id,name', 'employer.kyc', 'employer.employerProfile:id,user_id,company_name,logo_path')
             ->latest()
             ->limit(6)
             ->get()
@@ -49,6 +50,8 @@ class HomeController extends Controller
                 'cities' => $cities,
             ],
             'latestJobs' => $latestJobs,
+            // "First job post free" on the employer panel (Admin → Settings).
+            'firstPostFree' => JobPostingGate::advertiseFreePost(auth()->user()),
         ]);
     }
 }

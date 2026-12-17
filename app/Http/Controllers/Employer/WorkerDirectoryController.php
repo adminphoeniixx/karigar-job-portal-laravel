@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Employer;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\ReviewController;
+use App\Models\JobListing;
 use App\Models\User;
 use App\Models\WorkerProfile;
 use App\Services\ContactList;
@@ -181,6 +182,8 @@ class WorkerDirectoryController extends Controller
             ],
             'unlocks' => $this->unlocks($wallet),
             'reviews' => $worker->user ? ReviewController::summaryFor($worker->user) : null,
+            // "Invite to a job", as in the app: the employer's live jobs.
+            'inviteJobs' => $this->inviteJobs($request, $worker),
         ]);
     }
 
@@ -254,5 +257,25 @@ class WorkerDirectoryController extends Controller
             'limit' => $wallet->planLimit(),
             'remaining' => $wallet->planRemaining(),
         ];
+    }
+
+    /**
+     * @return list<array{id: int, title: string, city: ?string, invited: bool, applied: bool}>
+     */
+    private function inviteJobs(Request $request, WorkerProfile $worker): array
+    {
+        return $request->user()->employerAccount()->jobListings()
+            ->active()
+            ->latest()
+            ->limit(30)
+            ->get(['id', 'title', 'city', 'status', 'expires_at', 'employer_id'])
+            ->filter(fn (JobListing $job) => $job->isOpenForApplications())
+            ->map(fn (JobListing $job) => [
+                'id' => $job->id,
+                'title' => $job->title,
+                'city' => $job->city,
+                'invited' => $job->invites()->where('worker_id', $worker->user_id)->exists(),
+                'applied' => $job->applications()->where('worker_id', $worker->user_id)->exists(),
+            ])->values()->all();
     }
 }

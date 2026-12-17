@@ -1,0 +1,74 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Category;
+use App\Models\User;
+
+/**
+ * Sign-up on the website, as in the employer app (QA 17 Dec 2026): after the
+ * OTP, an employer fills in "Set up your profile" (their name, who they hire
+ * as, the business name, industry, where they are, which karigars they hire,
+ * then GST/PAN or "Skip for now") before anything else opens. Until then the
+ * account was left as "Employer 1720" with no company name, and that showed
+ * on its jobs.
+ *
+ * Done means `hiring_as` is saved: the mark the app goes by too
+ * (employerNeedsRegistration()). Team members use the owner's profile and
+ * never see it.
+ */
+class EmployerSetup
+{
+    /**
+     * Whether this user must finish setup before using the employer pages.
+     */
+    public static function needed(?User $user): bool
+    {
+        if (! config('services.employer_setup_required', true)) {
+            return false;
+        }
+
+        if ($user === null || ! $user->isEmployer() || ! $user->employerAccount()->is($user)) {
+            return false;
+        }
+
+        return blank($user->employerProfile?->hiring_as);
+    }
+
+    /**
+     * The name an OTP sign-up is given until the person types their own
+     * ("Employer 1720", "Worker 0042"): never a real name.
+     */
+    public static function isPlaceholderName(?string $name): bool
+    {
+        return $name === null || preg_match('/^(Employer|Worker) \d{4}$/', trim($name)) === 1;
+    }
+
+    /**
+     * The choices on each step, the same lists the app gets from
+     * /reference.
+     *
+     * @return array<string, mixed>
+     */
+    public static function options(): array
+    {
+        $crafts = array_values(Category::cachedActiveNames());
+        $skills = ReferenceData::hiringSkills($crafts);
+
+        return [
+            'hiring_as' => ReferenceData::HIRING_AS,
+            'industries' => ReferenceData::INDUSTRIES,
+            'individual_work_types' => collect(ReferenceData::INDIVIDUAL_WORK_TYPES)
+                ->map(fn (string $type) => ['name' => $type, 'skills' => $type === 'Other' ? [] : $skills[$type]])
+                ->all(),
+            'company_sizes' => ReferenceData::COMPANY_SIZES,
+            'hiring_frequencies' => collect(ReferenceData::HIRING_FREQUENCIES)
+                ->map(fn (string $label, string $value) => ['value' => $value, 'label' => $label])
+                ->values()
+                ->all(),
+            'hiring_skills' => $skills,
+            // Step 5 is shown only while verification is on, as in the app.
+            'verification' => Verification::enabled(),
+        ];
+    }
+}

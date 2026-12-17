@@ -144,7 +144,8 @@ class PhoneOtpController extends Controller
             ]);
         }
 
-        return redirect($role === 'worker' ? '/worker/profile' : '/employer/profile')
+        // Both fill in "Set up your profile" first, as in the apps.
+        return redirect($role === 'worker' ? '/worker/setup' : '/employer/setup')
             ->with('toast', [
                 'type' => 'success',
                 'message' => __('Welcome to Super Karigar! Complete your profile to get started.'),

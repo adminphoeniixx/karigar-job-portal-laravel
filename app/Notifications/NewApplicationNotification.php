@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Models\JobApplication;
 use App\Notifications\Channels\FcmChannel;
 use App\Notifications\Messages\FcmMessage;
+use App\Support\AlertPreferences;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
@@ -19,7 +20,7 @@ class NewApplicationNotification extends Notification
      */
     public function via(object $notifiable): array
     {
-        return ['database', FcmChannel::class];
+        return AlertPreferences::channels($notifiable, AlertPreferences::APPLICANTS, ['database', FcmChannel::class]);
     }
 
     /**

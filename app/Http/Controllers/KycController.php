@@ -36,8 +36,13 @@ class KycController extends Controller
             'kyc' => $kyc ? (new KycResource($kyc))->resolve($request) : null,
             'business' => $profile ? [
                 'business_type' => $profile->business_type,
-                'legal_name' => $profile->legal_name,
+                'legal_name' => $profile->legal_name ?? $profile->company_name,
                 'registered_address' => $profile->registered_address ?? $profile->address,
+                // The GST / PAN typed on sign-up step 5, so the proofs page
+                // asks only for the photos. Before the first submission only:
+                // after it the masked KYC values are what is shown.
+                'gstin' => $kyc ? null : $profile->gstin,
+                'pan_number' => $kyc ? null : $profile->pan_number,
             ] : null,
             'verification' => $user->isEmployer() ? EmployerVerification::summary($account) : null,
             'applyVerification' => $user->isWorker() ? WorkerVerification::summary($account) : null,

@@ -48,6 +48,8 @@ interface Applicant {
     status: 'pending' | 'accepted' | 'rejected' | 'withdrawn';
     cover_note: string | null;
     expected_wage: string | null;
+    // Accepted only: the hire offer sent to the karigar.
+    offer: { wage: string | null; start_date: string | null; start_label: string | null; message: string | null } | null;
     shortlisted: boolean;
     created_at: string;
     tracking_steps: TrackStep[];
@@ -85,7 +87,7 @@ interface Applicant {
 
 const props = defineProps<{
     // interview_mode: site | phone, from how the job says interviews are held.
-    job: { id: number; title: string; interview_mode?: 'site' | 'phone'; open?: boolean };
+    job: { id: number; title: string; interview_mode?: 'site' | 'phone'; open?: boolean; wage_min?: string | number | null; wage_max?: string | number | null };
     applications: Applicant[];
     sort: 'best_match' | 'recent';
     escrowEnabled: boolean;
@@ -109,8 +111,27 @@ const statusPill: Record<string, string> = {
     pending: 'bg-amber-500/10 text-amber-600 ring-amber-500/20 dark:text-amber-300',
 };
 
-const setStatus = (id: number, status: 'accepted' | 'rejected') => {
-    router.patch(`/employer/applications/${id}`, { status }, { preserveScroll: true });
+// ── Hire sheet, as in the app: pay, joining date and a note (QA 17 Dec 2026) ──
+const hireFor = ref<Applicant | null>(null);
+const hireForm = useForm({ status: 'accepted' as const, offered_wage: '' as string | number, start_date: '', message: '' });
+const today = new Date().toISOString().slice(0, 10);
+const openHire = (a: Applicant) => {
+    hireFor.value = a;
+    hireForm.clearErrors();
+    hireForm.offered_wage = a.offer?.wage ?? a.expected_wage ?? props.job.wage_max ?? props.job.wage_min ?? '';
+    hireForm.start_date = a.offer?.start_date ?? '';
+    hireForm.message = a.offer?.message ?? '';
+};
+const submitHire = () => {
+    if (hireFor.value === null) return;
+    hireForm
+        .transform((d) => ({
+            status: 'accepted',
+            offered_wage: d.offered_wage === '' ? null : Number(d.offered_wage),
+            start_date: d.start_date || null,
+            message: d.message.trim() || null,
+        }))
+        .patch(`/employer/applications/${hireFor.value.id}`, { preserveScroll: true, onSuccess: () => (hireFor.value = null) });
 };
 
 // ── Reject with a reason (employer-only; the karigar is just "not selected") ──
@@ -314,7 +335,17 @@ const submitReview = () => {
     <Head :title="`Applicants · ${job.title}`" />
 
     <div class="flex flex-col gap-6 p-4 md:p-6">
-        <PageHeader :icon="Users" :title="$t('applicants.title')" :description="job.title" />
+        <PageHeader :icon="Users" :title="$t('applicants.title')" :description="job.title">
+            <template #action>
+                <Link
+                    v-if="job.open !== false"
+                    :href="`/employer/jobs/${job.id}/matches`"
+                    class="inline-flex items-center gap-1.5 rounded-xl border bg-card px-4 py-2.5 text-sm font-semibold transition hover:bg-muted"
+                >
+                    <Sparkles class="size-4 text-orange-500" /> {{ $t('applicants.matchedKarigars') }}
+                </Link>
+            </template>
+        </PageHeader>
 
         <!-- Applicants arrive in batches, and only with a job plan. -->
         <div v-if="access.reason === 'batch'" class="flex items-start gap-2 rounded-2xl border bg-orange-500/5 px-5 py-4 text-sm">
@@ -580,7 +611,7 @@ const submitReview = () => {
                         <FileText class="size-3.5" /> {{ $t('applicants.resume') }}
                     </a>
                     <template v-if="a.status === 'pending' && job.open !== false">
-                        <button class="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-700" @click="setStatus(a.id, 'accepted')">
+                        <button class="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-700" @click="openHire(a)">
                             <Check class="size-3.5" /> {{ $t('applicants.accept') }}
                         </button>
                         <button v-if="!a.interview" class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground" @click="openInterview(a)">
@@ -590,6 +621,13 @@ const submitReview = () => {
                             <X class="size-3.5" /> {{ $t('applicants.reject') }}
                         </button>
                     </template>
+                    <button
+                        v-if="a.status === 'accepted' && job.open !== false"
+                        class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition hover:bg-muted"
+                        @click="openHire(a)"
+                    >
+                        <IndianRupee class="size-3.5 text-orange-500" /> {{ a.offer?.wage || a.offer?.start_date ? $t('applicants.hire.editOffer') : $t('applicants.hire.addOffer') }}
+                    </button>
                     <button
                         v-if="a.status === 'accepted'"
                         class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition hover:bg-muted"
@@ -632,6 +670,13 @@ const submitReview = () => {
                         <ChevronDown class="size-3.5 transition-transform" :class="{ 'rotate-180': expanded.has(a.id) }" />
                     </button>
                 </div>
+
+                <p v-if="a.offer && (a.offer.wage || a.offer.start_label || a.offer.message)" class="mt-3 rounded-xl bg-orange-500/5 px-3 py-2 text-xs text-muted-foreground ring-1 ring-orange-500/15">
+                    <span class="font-semibold text-foreground">{{ $t('applicants.hire.offerSent') }}:</span>
+                    <template v-if="a.offer.wage"> ₹{{ rupees(a.offer.wage) }}{{ $t('applicants.hire.perMonth') }}</template>
+                    <template v-if="a.offer.start_label"> · {{ $t('applicants.hire.joining') }} {{ a.offer.start_label }}</template>
+                    <template v-if="a.offer.message"> · “{{ a.offer.message }}”</template>
+                </p>
 
                 <div v-if="expanded.has(a.id)" class="mt-4 border-t pt-4">
                     <ApplicationTracker :steps="a.tracking_steps" class="max-w-md" />
@@ -748,6 +793,32 @@ const submitReview = () => {
                 <button class="rounded-xl border px-4 py-2 text-sm font-semibold transition hover:bg-muted" @click="confirmFor = null">{{ $t('common.cancel') }}</button>
                 <button :disabled="confirmForm.processing" class="rounded-xl bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-orange-700 disabled:opacity-60" @click="submitConfirm">
                     {{ $t('applicants.screening.confirm') }}
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hire sheet: pay, joining date and a note, as in the app -->
+    <div v-if="hireFor !== null" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="hireFor = null">
+        <div class="w-full max-w-md rounded-2xl border bg-card p-6 shadow-xl">
+            <h3 class="text-lg font-semibold">{{ $t('applicants.hire.title', { name: hireFor.worker.name }) }}</h3>
+            <p class="mt-1 text-sm text-muted-foreground">{{ $t('applicants.hire.hint') }}</p>
+            <label for="hire-wage" class="mt-4 block text-xs font-semibold text-muted-foreground">{{ $t('applicants.hire.salary') }}</label>
+            <div class="relative mt-1">
+                <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">₹</span>
+                <input id="hire-wage" v-model="hireForm.offered_wage" type="number" min="0" inputmode="numeric" class="w-full rounded-xl border bg-background py-2.5 pl-7 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+            </div>
+            <p v-if="hireForm.errors.offered_wage" class="mt-1 text-xs text-rose-500">{{ hireForm.errors.offered_wage }}</p>
+            <label for="hire-date" class="mt-4 block text-xs font-semibold text-muted-foreground">{{ $t('applicants.hire.joiningDate') }}</label>
+            <input id="hire-date" v-model="hireForm.start_date" type="date" :min="today" class="mt-1 w-full rounded-xl border bg-background px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+            <p v-if="hireForm.errors.start_date" class="mt-1 text-xs text-rose-500">{{ hireForm.errors.start_date }}</p>
+            <label for="hire-note" class="mt-4 block text-xs font-semibold text-muted-foreground">{{ $t('applicants.hire.note') }}</label>
+            <textarea id="hire-note" v-model="hireForm.message" rows="2" maxlength="1000" :placeholder="$t('applicants.hire.notePlaceholder')" class="mt-1 w-full rounded-xl border bg-background px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40"></textarea>
+            <p v-if="hireForm.errors.message" class="mt-1 text-xs text-rose-500">{{ hireForm.errors.message }}</p>
+            <div class="mt-5 flex justify-end gap-2">
+                <button class="rounded-xl border px-4 py-2 text-sm font-semibold transition hover:bg-muted" @click="hireFor = null">{{ $t('common.cancel') }}</button>
+                <button :disabled="hireForm.processing" class="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-orange-700 disabled:opacity-50" @click="submitHire">
+                    <Check class="size-4" /> {{ hireFor.status === 'accepted' ? $t('applicants.hire.saveOffer') : $t('applicants.hire.confirm') }}
                 </button>
             </div>
         </div>

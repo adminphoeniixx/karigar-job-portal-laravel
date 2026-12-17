@@ -24,7 +24,7 @@ class JobSearch
         // index until `jobs:sync-hiring` runs; it must not show meanwhile.
         // Typed in Hindi or Marathi: the English the index knows.
         $search = JobListing::search(DevanagariQuery::toLatin(trim((string) ($filters['q'] ?? ''))) ?: '*')
-            ->query(fn ($query) => $query->with('employer:id,name', 'employer.kyc', 'employer.employerProfile:id,user_id,company_name')->hiring());
+            ->query(fn ($query) => $query->with('employer:id,name', 'employer.kyc', 'employer.employerProfile:id,user_id,company_name,logo_path')->hiring());
 
         // The karigar's point: $origin (the feed's point: picked place, phone,
         // then profile pin), else the request's lat/lng.

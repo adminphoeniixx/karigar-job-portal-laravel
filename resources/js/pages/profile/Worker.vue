@@ -18,6 +18,10 @@ import { plainNumber } from '@/lib/utils';
 
 interface WorkerProfile {
     phone: string | null;
+    gender: string | null;
+    education: string | null;
+    spoken_languages: string[] | null;
+    travel_radius_km: number | null;
     skills: string[] | null;
     experience_years: number | null;
     bio: string | null;
@@ -45,8 +49,9 @@ type Option = { key: string; label: string };
 const props = defineProps<{
     profile: WorkerProfile;
     email: string | null;
+    name: string;
     resume: Resume | null;
-    options: { wage_types: Option[]; english_levels: Option[]; resources: Option[]; shifts: Option[] };
+    options: { spoken_languages: string[]; education_levels: string[]; wage_types: Option[]; english_levels: Option[]; resources: Option[]; shifts: Option[] };
 }>();
 
 defineOptions({
@@ -58,6 +63,11 @@ defineOptions({
 const preview = ref<string | null>(props.profile.avatar_url);
 
 const form = useForm<{
+    name: string;
+    gender: string;
+    education: string;
+    spoken_languages: string[];
+    travel_radius_km: number;
     email: string;
     phone: string;
     skills: string[];
@@ -83,6 +93,11 @@ const form = useForm<{
     resources: string[];
     shift_preferences: string[];
 }>({
+    name: props.name,
+    gender: props.profile.gender ?? '',
+    education: props.profile.education ?? '',
+    spoken_languages: [...(props.profile.spoken_languages ?? [])],
+    travel_radius_km: props.profile.travel_radius_km ?? 15,
     email: props.email ?? '',
     phone: props.profile.phone ?? '',
     skills: props.profile.skills ?? [],
@@ -107,6 +122,9 @@ const form = useForm<{
     resources: props.profile.resources ?? [],
     shift_preferences: props.profile.shift_preferences ?? [],
 });
+
+// "ITI / Diploma" → "itidiploma": a safe translation key.
+const eduKey = (e: string) => e.replace(/[^a-z0-9]/gi, '').toLowerCase();
 
 const toggle = (arr: string[], value: string) => {
     const i = arr.indexOf(value);
@@ -180,6 +198,7 @@ const submit = () => {
     form.transform((data) => ({
         ...data,
         resources: data.resources.length ? data.resources : '',
+        spoken_languages: data.spoken_languages.length ? data.spoken_languages : '',
         shift_preferences: data.shift_preferences.length ? data.shift_preferences : '',
         _method: 'patch',
     })).post('/worker/profile', { preserveScroll: true });
@@ -209,6 +228,28 @@ const submit = () => {
                             </label>
                         </div>
                         <div class="flex-1 space-y-4">
+                            <!-- Name and gender, as in the app's Edit Profile (QA 17 Dec 2026) -->
+                            <div class="grid gap-2">
+                                <Label for="worker_name">{{ $t('workerSetup.name') }}</Label>
+                                <Input id="worker_name" v-model="form.name" maxlength="100" :placeholder="$t('workerSetup.namePlaceholder')" />
+                                <InputError :message="form.errors.name" />
+                            </div>
+                            <div class="grid gap-2">
+                                <Label>{{ $t('workerSetup.gender') }}</Label>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <button
+                                        v-for="g in ['male', 'female', 'other']"
+                                        :key="g"
+                                        type="button"
+                                        class="rounded-full border px-3 py-1 text-xs font-medium transition"
+                                        :class="form.gender === g ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300' : 'hover:bg-muted'"
+                                        @click="form.gender = g"
+                                    >
+                                        {{ $t(`workerSetup.genders.${g}`) }}
+                                    </button>
+                                </div>
+                                <InputError :message="form.errors.gender" />
+                            </div>
                             <div class="grid gap-2">
                                 <Label for="email">{{ $t('profile.email') }}</Label>
                                 <Input id="email" type="email" v-model="form.email" placeholder="you@example.com" />
@@ -282,6 +323,22 @@ const submit = () => {
                         <JobMap :lat="mapLat" :lng="mapLng" editable height="280px" @move="moveByHand" />
                         <InputError :message="form.errors.latitude || form.errors.longitude" />
                     </div>
+
+                    <div class="mt-4 grid gap-2">
+                        <Label>{{ $t('workerSetup.travel') }}</Label>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button
+                                v-for="r in [5, 15, 100]"
+                                :key="r"
+                                type="button"
+                                class="rounded-full border px-3 py-1 text-xs font-medium transition"
+                                :class="form.travel_radius_km === r ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300' : 'hover:bg-muted'"
+                                @click="form.travel_radius_km = r"
+                            >
+                                {{ $t(`workerSetup.radius.${r}`) }}
+                            </button>
+                        </div>
+                    </div>
                 </section>
             </div>
 
@@ -308,6 +365,33 @@ const submit = () => {
                                 <option v-for="o in options.wage_types" :key="o.key" :value="o.key">{{ $t(`profile.more.wageTypes.${o.key}`) }}</option>
                             </select>
                             <InputError :message="form.errors.wage_type" />
+                        </div>
+                    </div>
+
+                    <div class="mt-4 grid gap-4 sm:grid-cols-3">
+                        <div class="grid gap-2">
+                            <Label for="education">{{ $t('workerSetup.education') }}</Label>
+                            <select id="education" v-model="form.education" :class="selectClass">
+                                <option value="">—</option>
+                                <option v-for="e in options.education_levels" :key="e" :value="e">{{ $t(`workerSetup.educationLevels.${eduKey(e)}`) }}</option>
+                            </select>
+                            <InputError :message="form.errors.education" />
+                        </div>
+                        <div class="grid gap-2 sm:col-span-2">
+                            <Label>{{ $t('workerSetup.languages') }}</Label>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button
+                                    v-for="l in options.spoken_languages"
+                                    :key="l"
+                                    type="button"
+                                    class="rounded-full border px-3 py-1 text-xs transition"
+                                    :class="form.spoken_languages.includes(l) ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300' : 'hover:bg-muted'"
+                                    @click="toggle(form.spoken_languages, l)"
+                                >
+                                    {{ l }}
+                                </button>
+                            </div>
+                            <InputError :message="form.errors.spoken_languages" />
                         </div>
                     </div>
 

@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Settings\DeviceController;
+use App\Http\Controllers\Settings\NotificationPreferenceController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -23,7 +25,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('throttle:6,1')
         ->name('user-password.update');
 
+    // The apps' alert switches (17 Dec 2026).
+    Route::get('settings/notifications', [NotificationPreferenceController::class, 'edit'])->name('notification-preferences.edit');
+    Route::patch('settings/notifications', [NotificationPreferenceController::class, 'update'])->name('notification-preferences.update');
+
     Route::inertia('settings/appearance', 'settings/Appearance')->name('appearance.edit');
+
+    // Phones and browsers signed in to this account (QA 17 Dec 2026).
+    Route::get('settings/devices', [DeviceController::class, 'index'])->name('devices.index');
+    Route::delete('settings/devices/app', [DeviceController::class, 'destroyAllApps'])->name('devices.app.destroy-all');
+    Route::delete('settings/devices/app/{token}', [DeviceController::class, 'destroyApp'])->whereNumber('token')->name('devices.app.destroy');
+    Route::delete('settings/devices/browser/{session}', [DeviceController::class, 'destroyBrowser'])->name('devices.browser.destroy');
 });
 
 Route::get('.well-known/passkey-endpoints', function () {

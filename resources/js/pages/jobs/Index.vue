@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { BriefcaseBusiness, CalendarDays, LoaderCircle, MapPin, Pencil, Phone, Plus, RotateCcw, Search, ShieldCheck, Trash2, Users, UsersRound, X } from '@lucide/vue';
-import { onUnmounted, reactive, watch } from 'vue';
+import { Ban, BriefcaseBusiness, CalendarDays, Check, Link2, LoaderCircle, MapPin, Pencil, Phone, Plus, RotateCcw, Search, ShieldCheck, Trash2, Users, UsersRound, X } from '@lucide/vue';
+import { onUnmounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import PageHeader from '@/components/PageHeader.vue';
 
@@ -96,6 +96,27 @@ const checkedTitle = (job: Job): string =>
     t(job.moderation_method === 'phrases' ? 'myJobs.basicCheckedOn' : 'myJobs.aiCheckedOn', {
         date: job.moderated_at ? new Date(job.moderated_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—',
     });
+
+// As in the app (QA 17 Dec 2026): copy the public job link to share on
+// WhatsApp, and close a live job without opening the edit form.
+const copied = ref<number | null>(null);
+const copyLink = async (job: Job) => {
+    const url = `${window.location.origin}/jobs/${job.id}`;
+    try {
+        await navigator.clipboard.writeText(url);
+    } catch {
+        window.prompt(t('myJobs.copyLinkPrompt'), url);
+        return;
+    }
+    copied.value = job.id;
+    setTimeout(() => (copied.value = copied.value === job.id ? null : copied.value), 2000);
+};
+const canClose = (job: Job): boolean => job.status === 'active' && job.moderation_status !== 'checking' && !isExpired(job);
+const close = (job: Job) => {
+    if (window.confirm(t('myJobs.closeConfirm', { title: job.title }))) {
+        router.post(`/employer/jobs/${job.id}/close`, {}, { preserveScroll: true });
+    }
+};
 
 const destroy = (id: number) => {
     if (window.confirm(t('myJobs.deleteConfirm'))) {
@@ -265,6 +286,21 @@ const destroy = (id: number) => {
                                         @click="repost(job.id)"
                                     >
                                         <RotateCcw class="size-3.5" /> {{ $t('myJobs.repost') }}
+                                    </button>
+                                    <button
+                                        v-if="job.status === 'active' && !isExpired(job)"
+                                        class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                                        :title="$t('myJobs.copyLink')"
+                                        @click="copyLink(job)"
+                                    >
+                                        <component :is="copied === job.id ? Check : Link2" class="size-3.5" /> {{ copied === job.id ? $t('myJobs.copied') : $t('myJobs.share') }}
+                                    </button>
+                                    <button
+                                        v-if="canClose(job)"
+                                        class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                                        @click="close(job)"
+                                    >
+                                        <Ban class="size-3.5" /> {{ $t('myJobs.close') }}
                                     </button>
                                     <Link
                                         v-if="job.moderation_status !== 'checking'"

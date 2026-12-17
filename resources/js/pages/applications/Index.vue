@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { CalendarCheck, ChevronDown, FileText, MapPin, Star } from '@lucide/vue';
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -20,6 +20,8 @@ interface Application {
     offer: { wage_label: string | null; start_date_label: string | null; message: string | null; address: string | null; contact_name: string | null; contact_phone: string | null } | null;
     company: string;
     job_open: boolean;
+    can_review: boolean;
+    has_reviewed: boolean;
     job: {
         id: number;
         title: string;
@@ -60,6 +62,22 @@ const fmtDate = (iso: string | null): string =>
 const expanded = ref<Set<number>>(new Set());
 const toggleTrack = (id: number) => {
     expanded.value.has(id) ? expanded.value.delete(id) : expanded.value.add(id);
+};
+
+// "Rate employer" once hired, as in the app; a rating can't be changed afterwards.
+const rateFor = ref<Application | null>(null);
+const rateForm = useForm({ rating: 0, comment: '' });
+const openRate = (a: Application) => {
+    rateForm.reset();
+    rateForm.clearErrors();
+    rateFor.value = a;
+};
+const submitRate = () => {
+    if (!rateFor.value || rateForm.rating < 1) return;
+    rateForm.post(`/applications/${rateFor.value.id}/review`, {
+        preserveScroll: true,
+        onSuccess: () => (rateFor.value = null),
+    });
 };
 
 const withdraw = (id: number) => {
@@ -187,6 +205,16 @@ const withdraw = (id: number) => {
                                 >
                                     {{ $t('applications.withdraw') }}
                                 </button>
+                                <button
+                                    v-if="a.can_review"
+                                    class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-500/10 dark:text-amber-300"
+                                    @click="openRate(a)"
+                                >
+                                    <Star class="size-3.5" /> {{ $t('applications.rateEmployer') }}
+                                </button>
+                                <span v-else-if="a.has_reviewed && a.status === 'accepted'" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-muted-foreground">
+                                    <Star class="size-3.5 text-amber-400" fill="currentColor" /> {{ $t('applications.rated') }}
+                                </span>
                             </td>
                         </tr>
                         <tr v-if="expanded.has(a.id)" class="border-t bg-muted/20">
@@ -221,6 +249,26 @@ const withdraw = (id: number) => {
                 @click="go(link.url)"
                 v-html="link.label"
             />
+        </div>
+    </div>
+
+    <!-- Rate employer -->
+    <div v-if="rateFor" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="rateFor = null">
+        <div class="w-full max-w-md rounded-2xl bg-card p-6 shadow-xl">
+            <h3 class="text-lg font-semibold">{{ $t('applications.rateTitle', { company: rateFor.company }) }}</h3>
+            <p class="mt-1 text-sm text-muted-foreground">{{ rateFor.job.title }}</p>
+            <div class="mt-4 flex gap-1" role="radiogroup" :aria-label="$t('applications.rateEmployer')">
+                <button v-for="n in 5" :key="n" type="button" role="radio" :aria-checked="rateForm.rating === n" :aria-label="`${n}`" @click="rateForm.rating = n">
+                    <Star class="size-8 transition" :class="n <= rateForm.rating ? 'text-amber-400' : 'text-muted-foreground/30'" :fill="n <= rateForm.rating ? 'currentColor' : 'none'" />
+                </button>
+            </div>
+            <textarea v-model="rateForm.comment" rows="3" maxlength="1000" :placeholder="$t('applications.rateComment')" class="mt-4 w-full rounded-xl border bg-background px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40"></textarea>
+            <p v-if="rateForm.errors.rating" class="mt-1 text-xs text-rose-500">{{ rateForm.errors.rating }}</p>
+            <p class="mt-2 text-xs text-muted-foreground">{{ $t('applications.rateNote') }}</p>
+            <div class="mt-5 flex justify-end gap-2">
+                <button type="button" class="rounded-xl border px-4 py-2 text-sm font-semibold transition hover:bg-muted" @click="rateFor = null">{{ $t('applications.rateCancel') }}</button>
+                <button type="button" :disabled="rateForm.processing || rateForm.rating < 1" class="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-60" @click="submitRate">{{ $t('applications.rateSubmit') }}</button>
+            </div>
         </div>
     </div>
 </template>

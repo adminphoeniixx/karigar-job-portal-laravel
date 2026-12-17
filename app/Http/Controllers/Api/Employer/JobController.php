@@ -7,23 +7,18 @@ use App\Enums\JobStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\JobListingRequest;
 use App\Http\Resources\Api\EmployerJobResource;
-use App\Models\JobInvite;
 use App\Models\JobListing;
 use App\Models\User;
-use App\Models\WorkerProfile;
-use App\Notifications\JobInviteNotification;
 use App\Services\AiCredits;
-use App\Services\ContactUnlocks;
 use App\Services\JobDescriptionWriter;
 use App\Services\JobPostingGate;
 use App\Services\JobRepost;
-use App\Services\WorkerRejections;
 use App\Support\EmployerVerification;
 use App\Support\JobAnnouncer;
 use App\Support\JobFormOptions;
+use App\Support\JobInvites;
 use App\Support\JobModeration;
 use App\Support\JobProfileMatcher;
-use App\Support\KarigarLocation;
 use App\Support\MatchingKarigars;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -259,58 +254,11 @@ class JobController extends Controller
     {
         $this->authorize('view', $job);
 
-        $applied = $job->applications()->pluck('worker_id');
-        $invited = $job->invites()->pluck('worker_id');
-        $skills = collect($job->skills ?? [])->filter()->values();
-        // Karigars this employer turned down in the Worker Database.
-        $rejected = WorkerRejections::for($request->user())->ids();
-
-        $profiles = WorkerProfile::query()
-            ->with('user:id,name', 'user.kyc')
-            ->whereHas('user', fn ($q) => $q->where('role', 'worker')->whereNotIn('id', $applied))
-            ->whereNotIn('user_id', $rejected)
-            ->where('available', true)
-            ->when($skills->isNotEmpty() || $job->category, function ($q) use ($skills, $job) {
-                $q->where(function ($q) use ($skills, $job) {
-                    foreach ($skills as $skill) {
-                        $q->orWhereJsonContains('skills', $skill);
-                    }
-
-                    if ($job->category) {
-                        $q->orWhereJsonContains('skills', $job->category);
-                    }
-                });
-            })
-            ->when($job->city, fn ($q) => $q->where('city', $job->city))
-            ->when($job->experience_min, fn ($q, $min) => $q->where('experience_years', '>=', $min))
-            ->orderByDesc('experience_years')
-            ->limit(20)
-            ->get();
-
-        $origin = KarigarLocation::jobOrigin($job, $request->user());
-        $othersUnlocked = ContactUnlocks::for($request->user())->othersUnlockCounts($profiles->pluck('user_id')->all());
+        $workers = JobInvites::matches($job, $request->user());
 
         return response()->json([
-            'workers' => $profiles->map(fn (WorkerProfile $w) => [
-                'id' => $w->id,
-                'user_id' => $w->user_id,
-                'name' => $w->user?->name,
-                'avatar_url' => $w->avatar_url,
-                'skills' => $w->skills ?? [],
-                'city' => $w->city,
-                'state' => $w->state,
-                'experience_years' => $w->experience_years,
-                'expected_wage' => $w->expected_wage,
-                'wage_type' => $w->wage_type,
-                'available' => (bool) $w->available,
-                'verified' => (bool) $w->user?->isKycVerified(),
-                'rating' => $w->user?->averageRating() ?? 0.0,
-                // Measured from the job's site.
-                ...KarigarLocation::for($w, $origin),
-                'unlocked_by_count' => $othersUnlocked[$w->user_id] ?? 0,
-                'invited' => $invited->contains($w->user_id),
-            ])->values(),
-            'total' => $profiles->count(),
+            'workers' => $workers,
+            'total' => count($workers),
         ]);
     }
 
@@ -327,42 +275,14 @@ class JobController extends Controller
         ]);
 
         $worker = User::where('id', $data['worker_id'])->where('role', 'worker')->firstOrFail();
+        $result = JobInvites::send($job, $worker, $data['message'] ?? null);
+        $message = JobInvites::message($result, $worker);
 
-        // Paused by a lapsed plan, closed or expired: the invite would lead
-        // the karigar to a job page they cannot open.
-        if (! $job->isOpenForApplications()) {
-            return response()->json([
-                'message' => __('This job is not taking applications, so nobody can be invited to it.'),
-                'code' => 'job_not_hiring',
-            ], 422);
-        }
-
-        if ($worker->isUnavailableWorker()) {
-            return response()->json([
-                'message' => __('This karigar is not available for work right now.'),
-                'code' => 'worker_unavailable',
-            ], 422);
-        }
-
-        $invite = JobInvite::firstOrCreate(
-            ['job_listing_id' => $job->id, 'worker_id' => $worker->id],
-            ['employer_id' => $job->employer_id, 'message' => $data['message'] ?? null],
-        );
-
-        if (! $invite->wasRecentlyCreated) {
-            return response()->json([
-                'message' => __('This worker has already been invited.'),
-                'invited' => true,
-            ]);
-        }
-
-        $job->loadMissing('employer:id,name');
-        $worker->notify(new JobInviteNotification($job, $data['message'] ?? null));
-
-        return response()->json([
-            'message' => __('Invite sent to :name.', ['name' => $worker->name]),
-            'invited' => true,
-        ], 201);
+        return match ($result) {
+            JobInvites::SENT => response()->json(['message' => $message, 'invited' => true], 201),
+            JobInvites::ALREADY => response()->json(['message' => $message, 'invited' => true]),
+            default => response()->json(['message' => $message, 'code' => $result], 422),
+        };
     }
 
     /**

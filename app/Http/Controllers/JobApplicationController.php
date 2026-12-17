@@ -7,6 +7,7 @@ use App\Enums\JobStatus;
 use App\Jobs\ScoreApplication;
 use App\Models\JobApplication;
 use App\Models\JobListing;
+use App\Models\Review;
 use App\Notifications\NewApplicationNotification;
 use App\Services\DatabaseShortlist;
 use App\Services\Screening\ScreeningService;
@@ -44,8 +45,16 @@ class JobApplicationController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        // Jobs whose employer this karigar has rated already ("Rate employer", as in the app).
+        $ratedJobIds = Review::where('reviewer_id', $request->user()->id)
+            ->whereIn('job_listing_id', $applications->getCollection()->pluck('job_listing_id'))
+            ->pluck('job_listing_id')
+            ->all();
+
         $applications->getCollection()->each(fn (JobApplication $application) => $application
             ->append('tracking_steps')
+            ->setAttribute('has_reviewed', in_array($application->job_listing_id, $ratedJobIds))
+            ->setAttribute('can_review', $application->status === ApplicationStatus::Accepted && ! in_array($application->job_listing_id, $ratedJobIds))
             // The booked interview and the hire offer, as the app shows them.
             ->setAttribute('interview', $application->interviewForWorker())
             ->setAttribute('offer', $application->offerForWorker())

@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Http\Requests\WorkerProfileUpdateRequest;
 use App\Services\BunnyCdn;
 use App\Services\Geocoder;
+use App\Support\EmployerSetup;
 use App\Support\KarigarArea;
 use App\Support\ReferenceData;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -27,7 +29,10 @@ class WorkerProfileController extends Controller
             // as its own prop rather than as part of the profile payload.
             'resume' => $profile->resumeSummary(),
             // Choices for pay mode and the questions employers filter on (QA 7 Dec 2026).
+            'name' => EmployerSetup::isPlaceholderName($request->user()->name) ? '' : $request->user()->name,
             'options' => [
+                'spoken_languages' => ReferenceData::SPOKEN_LANGUAGES,
+                'education_levels' => ReferenceData::EDUCATION_LEVELS,
                 'wage_types' => ReferenceData::options(ReferenceData::WORKER_WAGE_TYPES),
                 'english_levels' => ReferenceData::options(ReferenceData::WORKER_ENGLISH_LEVELS),
                 'resources' => ReferenceData::options(ReferenceData::WORKER_RESOURCES),
@@ -52,7 +57,16 @@ class WorkerProfileController extends Controller
     {
         $user = $request->user();
         $profile = $user->workerProfile()->firstOrCreate([]);
-        $profile->fill($request->safe()->except('avatar', 'email', 'location_source'));
+        $profile->fill($request->safe()->except('avatar', 'email', 'location_source', 'name'));
+
+        if ($request->filled('name')) {
+            $name = trim((string) $request->validated('name'));
+            if (EmployerSetup::isPlaceholderName($name)) {
+                throw ValidationException::withMessages(['name' => __('Enter your name.')]);
+            }
+            $user->name = $name;
+            $user->save();
+        }
         KarigarArea::apply($profile, $request->validated(), app(Geocoder::class));
 
         if ($request->filled('email')) {

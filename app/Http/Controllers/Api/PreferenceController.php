@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\AlertPreferences;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -12,18 +13,10 @@ use Illuminate\Http\Request;
  */
 class PreferenceController extends Controller
 {
-    /** Defaults applied when the user has never saved a preference. */
-    private const DEFAULTS = [
-        'theme' => 'system',              // system | light | dark
-        'applicant_alerts' => true,       // employer: new-application pushes
-        'job_alerts' => true,             // worker: matching-job pushes
-        'message_alerts' => true,
-    ];
-
     public function show(Request $request): JsonResponse
     {
         return response()->json([
-            'preferences' => array_merge(self::DEFAULTS, $request->user()->preferences ?? []),
+            'preferences' => AlertPreferences::for($request->user()),
         ]);
     }
 
@@ -37,7 +30,7 @@ class PreferenceController extends Controller
         ]);
 
         $user = $request->user();
-        $preferences = array_merge(self::DEFAULTS, $user->preferences ?? [], $data);
+        $preferences = array_merge(AlertPreferences::for($user), array_filter($data, fn ($v) => $v !== null));
 
         $user->update(['preferences' => $preferences]);
 

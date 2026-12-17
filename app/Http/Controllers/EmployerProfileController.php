@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\EmployerProfileUpdateRequest;
 use App\Services\BunnyCdn;
+use App\Support\EmployerSetup;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -20,6 +22,10 @@ class EmployerProfileController extends Controller
             'profile' => $profile,
             // Hide the phone-OTP placeholder so the field reads as "not set yet".
             'email' => str_ends_with((string) $email, '@phone.karigar') ? null : $email,
+            // Contact person, industry, size and "usually hiring", as the
+            // app's profile edit has them (QA 17 Dec 2026).
+            'contactName' => EmployerSetup::isPlaceholderName($request->user()->name) ? '' : $request->user()->name,
+            'options' => EmployerSetup::options(),
         ]);
     }
 
@@ -27,7 +33,26 @@ class EmployerProfileController extends Controller
     {
         $user = $request->user();
         $profile = $user->employerProfile()->firstOrCreate([]);
-        $profile->fill($request->safe()->except('logo', 'email', 'finish'));
+
+        // A business or contractor keeps a company name: it is what karigars
+        // see on its jobs (QA 17 Dec 2026). Someone hiring for their home has none.
+        if ($profile->hiring_as !== 'individual' && $request->exists('company_name') && blank($request->validated('company_name'))) {
+            throw ValidationException::withMessages(['company_name' => __('Enter your business or company name.')]);
+        }
+
+        $profile->fill($request->safe()->except('logo', 'email', 'finish', 'name'));
+        if ($profile->industry !== 'Other') {
+            $profile->industry_other = null;
+        }
+
+        if ($request->filled('name')) {
+            $name = trim((string) $request->validated('name'));
+            if (mb_strlen($name) < 2 || EmployerSetup::isPlaceholderName($name)) {
+                throw ValidationException::withMessages(['name' => __('Enter your name.')]);
+            }
+            $user->name = $name;
+            $user->save();
+        }
 
         if ($request->filled('email')) {
             $user->email = $request->validated('email');

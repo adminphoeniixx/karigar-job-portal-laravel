@@ -8,6 +8,7 @@ use App\Http\Resources\Api\JobDetailResource;
 use App\Http\Resources\Api\JobResource;
 use App\Models\JobListing;
 use App\Models\User;
+use App\Support\CompanyProfile;
 use App\Support\JobFeed;
 use App\Support\JobSearch;
 use App\Support\WorkerVerification;
@@ -102,7 +103,7 @@ class JobController extends Controller
             $job->incrementQuietly('views_count');
         }
 
-        $job->load('employer:id,name', 'employer.kyc', 'employer.employerProfile:id,user_id,company_name');
+        $job->load('employer:id,name,created_at', 'employer.kyc', 'employer.employerProfile');
         $application = $job->applications()->where('worker_id', $user->id)->first();
 
         // The same distance the card showed: from the phone's lat/lng when
@@ -116,6 +117,8 @@ class JobController extends Controller
 
         return (new JobDetailResource($job))->additional([
             'meta' => [
+                // "About the company" on the job page; GET /companies/{id} has its jobs.
+                'company' => $job->employer ? CompanyProfile::full($job->employer) : null,
                 'employer_rating' => $job->employer ? [
                     'average' => $job->employer->averageRating(),
                     'count' => $job->employer->reviewsReceived()->count(),

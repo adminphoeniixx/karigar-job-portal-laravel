@@ -99,12 +99,12 @@ export const bonusLabel = (
 
     const rupee = (v: number) => `₹${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
     const lower = Number(min);
-    const line =
-        min && lower > 0 && lower <= upper
-            ? t('jobDetail.bonusRangeLine', { amount: lower === upper ? rupee(upper) : `${rupee(lower)} – ${rupee(upper)}` })
-            : t('jobDetail.bonusLine', { amount: rupee(upper) });
+    // Named by what it is paid for ("Overtime"), never "Bonus" (17 Dec QA).
+    const kind = type?.trim() || t('jobDetail.extraPay');
 
-    return [line, type].filter(Boolean).join(' · ');
+    return min && lower > 0 && lower <= upper
+        ? t('jobDetail.bonusRangeLine', { kind, amount: lower === upper ? rupee(upper) : `${rupee(lower)} – ${rupee(upper)}` })
+        : t('jobDetail.bonusLine', { kind, amount: rupee(upper) });
 };
 
 /** Who takes a fee: one of the usual ones by its name, else as written. */

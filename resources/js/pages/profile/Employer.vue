@@ -6,6 +6,7 @@ import CitySelect from '@/components/CitySelect.vue';
 import InputError from '@/components/InputError.vue';
 import JobMap from '@/components/JobMap.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import SkillTagInput from '@/components/SkillTagInput.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useMapPin } from '@/composables/useMapPin';
@@ -13,6 +14,11 @@ import { citiesFor, indianStates } from '@/data/indianLocations';
 
 interface EmployerProfile {
     company_name: string | null;
+    hiring_as?: string | null;
+    industry?: string | null;
+    industry_other?: string | null;
+    company_size?: string | null;
+    hiring_categories?: string[] | null;
     gstin: string | null;
     phone: string | null;
     address: string | null;
@@ -24,7 +30,17 @@ interface EmployerProfile {
     logo_url: string | null;
 }
 
-const props = defineProps<{ profile: EmployerProfile; email: string | null }>();
+const props = defineProps<{
+    profile: EmployerProfile;
+    email: string | null;
+    contactName: string;
+    options: {
+        industries: string[];
+        individual_work_types: { name: string; skills: string[] }[];
+        company_sizes: string[];
+        hiring_skills: Record<string, string[]>;
+    };
+}>();
 
 defineOptions({
     layout: {
@@ -35,6 +51,11 @@ defineOptions({
 const preview = ref<string | null>(props.profile.logo_url);
 
 const form = useForm<{
+    name: string;
+    industry: string;
+    industry_other: string;
+    company_size: string;
+    hiring_categories: string[];
     email: string;
     company_name: string;
     gstin: string;
@@ -47,6 +68,11 @@ const form = useForm<{
     about: string;
     logo: File | null;
 }>({
+    name: props.contactName,
+    industry: props.profile.industry ?? '',
+    industry_other: props.profile.industry_other ?? '',
+    company_size: props.profile.company_size ?? '',
+    hiring_categories: [...(props.profile.hiring_categories ?? [])],
     email: props.email ?? '',
     company_name: props.profile.company_name ?? '',
     gstin: props.profile.gstin ?? '',
@@ -70,6 +96,11 @@ const onLogo = (e: Event) => {
     form.logo = file;
     if (file) preview.value = URL.createObjectURL(file);
 };
+
+const isIndividual = computed(() => props.profile.hiring_as === 'individual');
+const industryChoices = computed(() => (isIndividual.value ? props.options.individual_work_types.map((w) => w.name) : props.options.industries));
+// Karigars usually hired in that industry, offered as quick picks.
+const skillSuggestions = computed(() => props.options.hiring_skills[form.industry] ?? props.options.hiring_skills.Other ?? []);
 
 const cities = computed(() => citiesFor(form.state));
 watch(() => form.state, () => {
@@ -123,7 +154,7 @@ const submit = () =>
                         </div>
                         <div class="flex-1 space-y-4">
                             <div class="grid gap-2">
-                                <Label for="company_name">{{ $t('profile.companyName') }}</Label>
+                                <Label for="company_name">{{ $t('profile.companyName') }} <span v-if="profile.hiring_as !== 'individual'" class="text-rose-600">*</span></Label>
                                 <Input id="company_name" v-model="form.company_name" />
                                 <InputError :message="form.errors.company_name" />
                             </div>
@@ -147,6 +178,44 @@ const submit = () =>
                             </div>
                             <InputError :message="form.errors.logo" />
                         </div>
+                    </div>
+                </section>
+
+                <!-- Business details, as in the app's profile edit -->
+                <section class="rounded-2xl border bg-card p-5 shadow-sm md:p-6">
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="grid gap-2">
+                            <Label for="contact_name">{{ $t('profile.contactPerson') }} <span class="text-rose-600">*</span></Label>
+                            <Input id="contact_name" v-model="form.name" maxlength="255" />
+                            <InputError :message="form.errors.name" />
+                        </div>
+                        <div class="grid gap-2">
+                            <Label for="industry">{{ isIndividual ? $t('profile.typeOfWork') : $t('profile.industry') }}</Label>
+                            <select id="industry" v-model="form.industry" :class="textareaClass">
+                                <option value="">—</option>
+                                <option v-if="form.industry && !industryChoices.includes(form.industry)" :value="form.industry">{{ form.industry }}</option>
+                                <option v-for="i in industryChoices" :key="i" :value="i">{{ i }}</option>
+                            </select>
+                            <InputError :message="form.errors.industry" />
+                        </div>
+                        <div v-if="form.industry === 'Other'" class="grid gap-2">
+                            <Label for="industry_other">{{ $t('profile.industryOther') }}</Label>
+                            <Input id="industry_other" v-model="form.industry_other" maxlength="100" />
+                            <InputError :message="form.errors.industry_other" />
+                        </div>
+                        <div v-if="!isIndividual" class="grid gap-2">
+                            <Label for="company_size">{{ $t('profile.companySize') }}</Label>
+                            <select id="company_size" v-model="form.company_size" :class="textareaClass">
+                                <option value="">—</option>
+                                <option v-for="sz in options.company_sizes" :key="sz" :value="sz">{{ sz }}</option>
+                            </select>
+                            <InputError :message="form.errors.company_size" />
+                        </div>
+                    </div>
+                    <div class="mt-4 grid gap-2">
+                        <Label>{{ $t('profile.usuallyHiring') }}</Label>
+                        <SkillTagInput v-model="form.hiring_categories" :suggestions="skillSuggestions" :placeholder="$t('profile.usuallyHiringPlaceholder')" />
+                        <InputError :message="form.errors.hiring_categories" />
                     </div>
                 </section>
 

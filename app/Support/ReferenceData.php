@@ -255,9 +255,39 @@ class ReferenceData
     ];
 
     /**
+     * The crafts a business in each industry usually hires for (17 Dec QA:
+     * step 4 offered every craft whatever step 2 said). Names not active on
+     * the platform are dropped; an industry left with none offers them all.
+     *
+     * @var array<string, list<string>>
+     */
+    public const INDUSTRY_CRAFTS = [
+        'Construction & Real Estate' => [
+            'Electrician', 'AC & Appliance Repair', 'Painting & Coloring', 'Wood Carving', 'Decorative Handicrafts',
+        ],
+        'Interiors & Furnishing' => [
+            'Wood Carving', 'Painting & Coloring', 'Weaving', 'Basket / Cane Work', 'Decorative Handicrafts',
+            'Clay Work', 'Pottery / Handmade Pots', 'Traditional / Artisan Crafts', 'Tailoring', 'Kadhai / Embroidery',
+        ],
+        'Facility & Maintenance' => ['Electrician', 'AC & Appliance Repair', 'Painting & Coloring'],
+        'Manufacturing' => [
+            'Tailoring', 'Kadhai / Embroidery', 'Bunai / Knitting', 'Crochet', 'Weaving',
+            'Handmade Jewellery', 'Handmade Bags / Accessories', 'Pottery / Handmade Pots', 'Clay Work',
+            'Wood Carving', 'Basket / Cane Work', 'Decorative Handicrafts', 'Traditional / Artisan Crafts',
+        ],
+        'Home Services' => ['Electrician', 'AC & Appliance Repair', 'Tailoring', 'Painting & Coloring'],
+        'Hospitality' => [
+            'Decorative Handicrafts', 'Painting & Coloring', 'Traditional / Artisan Crafts', 'Tailoring',
+            'Electrician', 'AC & Appliance Repair',
+        ],
+        'Logistics & Transport' => ['Electrician', 'AC & Appliance Repair'],
+    ];
+
+    /**
      * What sign-up step 4 offers for each industry or type of work: the
-     * platform's active crafts. A type of work offers its own group; a
-     * business industry, "Other" and the old types offer every craft.
+     * platform's active crafts. A type of work offers its own group, a
+     * business industry its INDUSTRY_CRAFTS; "Other" and the old types
+     * offer every craft.
      *
      * @param  list<string>  $crafts  the active category names
      * @return array<string, list<string>>
@@ -270,6 +300,11 @@ class ReferenceData
         foreach (self::CRAFT_GROUPS as $type => $group) {
             $own = array_values(array_filter($crafts, fn (string $c) => in_array($c, $group, true)));
             $skills[$type] = $own === [] ? $crafts : $own;
+        }
+
+        foreach (self::INDUSTRY_CRAFTS as $industry => $usual) {
+            $own = array_values(array_filter($crafts, fn (string $c) => in_array($c, $usual, true)));
+            $skills[$industry] = $own === [] ? $crafts : $own;
         }
 
         foreach ([...self::INDUSTRIES, ...self::OLD_WORK_TYPES, 'Other'] as $key) {

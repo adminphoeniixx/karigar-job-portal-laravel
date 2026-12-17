@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, BadgeCheck, Bookmark, Briefcase, Check, Clock, G
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import BrandWordmark from '@/components/BrandWordmark.vue';
+import CompanyAbout, { type Company } from '@/components/CompanyAbout.vue';
 import CompanyDetails from '@/components/CompanyDetails.vue';
 import FormattedText from '@/components/FormattedText.vue';
 import JobMap from '@/components/JobMap.vue';
@@ -54,10 +55,11 @@ interface Job extends JobRequirementFields {
     contact_company?: string | null;
     contact_email?: string | null;
     contact_address?: string | null;
-    employer: { id: number; name: string };
+    employer: { id: number; name: string; company_name?: string; logo_url?: string | null; verified?: boolean };
 }
 
 const props = defineProps<{
+    company: Company | null;
     job: Job;
     canApply: boolean;
     // false once the employer stopped hiring (plan lapsed) or the job expired.
@@ -129,8 +131,9 @@ const contactPerson = [props.job.contact_name, props.job.contact_designation].fi
 
 const { t } = useI18n();
 
-// "Bonus ₹1,000 – ₹3,000 a month · Overtime" (or "up to ₹3,000"), under the pay, as the app shows it.
-const bonus = bonusLabel(props.job.incentive_min, props.job.incentive_max, props.job.incentive_type, t);
+// The extra pay under the wage, named by what it is for: "Overtime up to ₹5,000 a month"
+// (17 Dec QA: not "Bonus", the employer pays it for overtime). As the app shows it.
+const extraPay = bonusLabel(props.job.incentive_min, props.job.incentive_max, props.job.incentive_type, t);
 
 // The company behind a job that takes calls: name, email and office address (16 Dec 2026, as in the app).
 const companyRows = [
@@ -191,7 +194,7 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
                 <h1 class="display-lg mt-5 max-w-3xl">{{ job.title }}</h1>
                 <p class="mt-4 inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                     <MapPin class="size-4" /> <template v-if="job.distance_km != null"><b class="font-semibold text-foreground">{{ $t('jobs.kmAway', { km: job.distance_km < 10 ? job.distance_km : Math.round(job.distance_km) }) }}</b> · </template>{{ [job.area, job.city, job.state].filter(Boolean).join(', ') || $t('jobs.locationNA') }}
-                    <span class="text-foreground/25">·</span> {{ $t('jobs.by') }} {{ job.employer.name }}
+                    <span class="text-foreground/25">·</span> {{ $t('jobs.by') }} <Link :href="`/companies/${job.employer.id}`" class="link-underline font-semibold text-foreground">{{ job.employer.company_name ?? job.employer.name }}</Link><BadgeCheck v-if="job.employer.verified" class="size-4 text-emerald-600" />
                 </p>
             </div>
 
@@ -200,8 +203,7 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
                 <div class="py-7 pr-6">
                     <div class="label-rule text-muted-foreground">{{ $t('jobs.wage') }}</div>
                     <div class="mt-2 text-2xl font-bold tracking-tight">{{ wage }}</div>
-                    <!-- The bonus sits with the pay (2026-11-22) -->
-                    <div v-if="bonus" class="mt-1 text-xs font-semibold text-primary">+ {{ bonus }}</div>
+                    <div v-if="extraPay" class="mt-1 text-xs font-semibold text-primary">+ {{ extraPay }}</div>
                 </div>
                 <div class="py-7 pl-6 pr-6">
                     <div class="label-rule text-muted-foreground">{{ $t('jobs.vacancies') }}</div>
@@ -364,6 +366,8 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
                     </div>
                 </aside>
             </div>
+
+            <CompanyAbout v-if="company" :company="company" />
         </main>
 
         <!-- Footer -->

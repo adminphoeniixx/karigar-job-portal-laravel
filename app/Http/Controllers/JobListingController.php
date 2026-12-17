@@ -360,6 +360,23 @@ class JobListingController extends Controller
     }
 
     /**
+     * Close a live job from the list, as the app's "Close job" does
+     * (QA 17 Dec 2026). Reopen it later with Repost.
+     */
+    public function close(JobListing $job): RedirectResponse
+    {
+        $this->authorize('update', $job);
+
+        if (JobModeration::isChecking($job)) {
+            return back()->with('toast', ['type' => 'error', 'message' => JobModeration::busyMessage()]);
+        }
+
+        $job->update(['status' => JobStatus::Closed]);
+
+        return back()->with('toast', ['type' => 'success', 'message' => __('Job closed.')]);
+    }
+
+    /**
      * Repost a closed or expired job: a new copy, live today (JobRepost).
      */
     public function repost(JobListing $job): RedirectResponse

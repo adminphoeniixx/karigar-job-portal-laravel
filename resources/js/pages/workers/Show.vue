@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, BadgeCheck, Briefcase, KeyRound, Mail, MapPin, Phone, RotateCcw, Star, ThumbsDown, UserRound, Users } from '@lucide/vue';
+import { ArrowLeft, BadgeCheck, Briefcase, Check, KeyRound, Mail, MapPin, Phone, RotateCcw, Send, Star, ThumbsDown, UserRound, Users } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { wageText } from '@/lib/utils';
@@ -38,6 +38,8 @@ const props = defineProps<{
     };
     unlocks: { used: number; limit: number; remaining: number | null };
     reviews: { average: number; count: number; items: Review[] } | null;
+    // The employer's live jobs, for "Invite to a job".
+    inviteJobs: { id: number; title: string; city: string | null; invited: boolean; applied: boolean }[];
 }>();
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Find Karigars', href: '/employer/workers' }, { title: 'Profile', href: '#' }] } });
@@ -61,6 +63,27 @@ const toggleReject = () => {
     } else {
         router.post(`/employer/workers/${props.worker.id}/reject`, {}, done);
     }
+};
+
+// ── Invite to a job, as in the app (QA 17 Dec 2026) ──
+const inviteOpen = ref(false);
+const inviteJobId = ref<number | null>(null);
+const inviteMessage = ref('');
+const inviting = ref(false);
+const invitable = computed(() => props.inviteJobs.filter((j) => !j.invited && !j.applied));
+const openInvite = () => {
+    inviteJobId.value = invitable.value[0]?.id ?? null;
+    inviteMessage.value = '';
+    inviteOpen.value = true;
+};
+const sendInvite = () => {
+    if (inviteJobId.value === null) return;
+    inviting.value = true;
+    router.post(
+        `/employer/jobs/${inviteJobId.value}/invite`,
+        { worker_id: props.worker.user_id, message: inviteMessage.value.trim() || null },
+        { preserveScroll: true, onSuccess: () => (inviteOpen.value = false), onFinish: () => (inviting.value = false) },
+    );
 };
 </script>
 
@@ -167,6 +190,28 @@ const toggleReject = () => {
                         <Users class="size-3.5" /> {{ worker.unlocked_by_count }} HR{{ worker.unlocked_by_count === 1 ? '' : 's' }} unlocked this karigar
                     </p>
 
+                    <!-- Invite to apply for one of the employer's live jobs -->
+                    <div v-if="worker.available && !worker.rejected" class="mt-4 border-t pt-4">
+                        <button
+                            v-if="invitable.length"
+                            type="button"
+                            class="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-orange-700"
+                            @click="openInvite"
+                        >
+                            <Send class="size-4" /> Invite to a job
+                        </button>
+                        <p v-else-if="inviteJobs.length" class="text-center text-xs text-muted-foreground">Already invited to (or applied for) all your live jobs.</p>
+                        <p v-else class="text-center text-xs text-muted-foreground">
+                            Post a job to invite this karigar.
+                            <Link href="/employer/jobs/create" class="font-semibold text-primary hover:underline">Post a job</Link>
+                        </p>
+                        <ul v-if="inviteJobs.some((j) => j.invited || j.applied)" class="mt-3 space-y-1 text-xs text-muted-foreground">
+                            <li v-for="j in inviteJobs.filter((j) => j.invited || j.applied)" :key="j.id" class="flex items-center gap-1.5">
+                                <Check class="size-3.5 text-emerald-600" /> {{ j.applied ? 'Applied' : 'Invited' }}: {{ j.title }}
+                            </li>
+                        </ul>
+                    </div>
+
                     <div class="mt-4 border-t pt-4">
                         <button
                             type="button"
@@ -180,6 +225,36 @@ const toggleReject = () => {
                         </button>
                         <p v-if="!worker.rejected" class="mt-2 text-center text-xs text-muted-foreground">Free: no unlock is used, and they leave your search.</p>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Invite popup -->
+        <div v-if="inviteOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="inviteOpen = false">
+            <div class="w-full max-w-md rounded-2xl border bg-card p-6 shadow-xl">
+                <h3 class="text-lg font-semibold">Invite {{ worker.name }} to apply</h3>
+                <p class="mt-1 text-sm text-muted-foreground">They get a notification with the job. No contact unlock is used.</p>
+                <div class="mt-4 max-h-60 space-y-2 overflow-y-auto">
+                    <label
+                        v-for="j in invitable"
+                        :key="j.id"
+                        class="flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition"
+                        :class="inviteJobId === j.id ? 'border-orange-500 bg-orange-500/5' : 'hover:bg-muted'"
+                    >
+                        <input v-model="inviteJobId" type="radio" :value="j.id" class="accent-orange-600" />
+                        <span class="min-w-0 flex-1">
+                            <span class="block truncate font-medium">{{ j.title }}</span>
+                            <span v-if="j.city" class="text-xs text-muted-foreground">{{ j.city }}</span>
+                        </span>
+                    </label>
+                </div>
+                <label for="invite-msg" class="mt-4 block text-xs font-semibold text-muted-foreground">Message (optional)</label>
+                <textarea id="invite-msg" v-model="inviteMessage" rows="2" maxlength="500" placeholder="e.g. Your work looks great, please apply" class="mt-1 w-full rounded-xl border bg-background px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40"></textarea>
+                <div class="mt-5 flex justify-end gap-2">
+                    <button class="rounded-xl border px-4 py-2 text-sm font-semibold transition hover:bg-muted" @click="inviteOpen = false">Cancel</button>
+                    <button :disabled="inviteJobId === null || inviting" class="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-orange-700 disabled:opacity-50" @click="sendInvite">
+                        <Send class="size-4" /> Send invite
+                    </button>
                 </div>
             </div>
         </div>

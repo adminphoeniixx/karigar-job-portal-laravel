@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\CouponController as AdminCouponController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\DirectoryController as AdminDirectoryController;
 use App\Http\Controllers\Admin\EmailTemplateController as AdminEmailTemplateController;
+use App\Http\Controllers\Admin\EmployerProfileController as AdminEmployerProfileController;
 use App\Http\Controllers\Admin\EscrowController as AdminEscrowController;
 use App\Http\Controllers\Admin\JobModerationController as AdminJobModerationController;
 use App\Http\Controllers\Admin\KycController as AdminKycController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Admin\VerificationCallController as AdminVerificationCallController;
 use App\Http\Controllers\Auth\PhoneOtpController;
 use App\Http\Controllers\Auth\RoleAuthController;
+use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeleteAccountController;
 use App\Http\Controllers\Employer\AiCallSettingsController;
@@ -29,7 +31,9 @@ use App\Http\Controllers\Employer\ApplicantController;
 use App\Http\Controllers\Employer\ContactEmailController;
 use App\Http\Controllers\Employer\ContactListController;
 use App\Http\Controllers\Employer\EscrowController;
+use App\Http\Controllers\Employer\JobInviteController as EmployerJobInviteController;
 use App\Http\Controllers\Employer\ScreeningController;
+use App\Http\Controllers\Employer\SetupController as EmployerSetupController;
 use App\Http\Controllers\Employer\TeamController;
 use App\Http\Controllers\Employer\WorkerDirectoryController;
 use App\Http\Controllers\EmployerProfileController;
@@ -51,10 +55,13 @@ use App\Http\Controllers\RazorpayWebhookController;
 use App\Http\Controllers\ResumeBuilderController;
 use App\Http\Controllers\ResumeController;
 use App\Http\Controllers\ReviewController;
+use App\Http\Controllers\ReviewsReceivedController;
 use App\Http\Controllers\SavedJobController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\TermsController;
+use App\Http\Controllers\Worker\FeedLocationController as WorkerFeedLocationController;
 use App\Http\Controllers\Worker\JobController as WorkerJobController;
+use App\Http\Controllers\Worker\SetupController as WorkerSetupController;
 use App\Http\Controllers\WorkerProfileController;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
@@ -79,6 +86,9 @@ Route::get('delete-account', DeleteAccountController::class)->name('delete-accou
 // Public job browsing
 Route::get('jobs', [JobBrowseController::class, 'index'])->name('jobs.browse');
 Route::get('jobs/{job}', [JobBrowseController::class, 'show'])->name('jobs.show');
+
+// A company's public page: its profile and open jobs.
+Route::get('companies/{company}', [CompanyController::class, 'show'])->name('companies.show');
 
 // Language switch (works for guests and authenticated users)
 Route::post('locale', [LocaleController::class, 'update'])->name('locale.update');
@@ -118,6 +128,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
 Route::middleware(['auth'])->group(function () {
     // Worker profile
     Route::middleware('role:worker')->group(function () {
+        // Sign-up wizard, as in the karigar app (QA 17 Dec 2026).
+        Route::get('worker/setup', [WorkerSetupController::class, 'show'])->name('worker.setup');
+        Route::post('worker/setup', [WorkerSetupController::class, 'store'])->name('worker.setup.store');
+        // Where the job feed looks around: a picked place, or back to the profile.
+        Route::get('worker/places', [WorkerFeedLocationController::class, 'places'])->middleware('throttle:30,1,webPlaces')->name('worker.places');
+        Route::put('worker/feed-location', [WorkerFeedLocationController::class, 'update'])->name('worker.feed-location.update');
+        Route::delete('worker/feed-location', [WorkerFeedLocationController::class, 'destroy'])->name('worker.feed-location.destroy');
         Route::get('worker/profile', [WorkerProfileController::class, 'edit'])->name('worker.profile.edit');
         Route::patch('worker/profile', [WorkerProfileController::class, 'update'])->name('worker.profile.update');
         Route::patch('worker/availability', [WorkerProfileController::class, 'availability'])->name('worker.availability');
@@ -125,6 +142,9 @@ Route::middleware(['auth'])->group(function () {
 
     // Employer profile
     Route::middleware('role:employer')->group(function () {
+        // Sign-up's "Set up your profile", as in the app (QA 17 Dec 2026).
+        Route::get('employer/setup', [EmployerSetupController::class, 'show'])->name('employer.setup');
+        Route::post('employer/setup', [EmployerSetupController::class, 'store'])->name('employer.setup.store');
         Route::get('employer/profile', [EmployerProfileController::class, 'edit'])->name('employer.profile.edit');
         Route::patch('employer/profile', [EmployerProfileController::class, 'update'])->name('employer.profile.update');
     });
@@ -155,6 +175,8 @@ Route::middleware(['auth'])->group(function () {
 
     // Reviews (either party of an accepted application)
     Route::post('applications/{application}/review', [ReviewController::class, 'store'])->name('reviews.store');
+    // Reviews this account received, as the apps list them.
+    Route::get('reviews', ReviewsReceivedController::class)->name('reviews.received');
 
     // Worker: applying to jobs, saved jobs
     Route::middleware('role:worker')->group(function () {
@@ -218,6 +240,10 @@ Route::middleware(['auth'])->group(function () {
         Route::patch('employer/jobs/{job}', [JobListingController::class, 'update'])->name('jobs.update');
         Route::delete('employer/jobs/{job}', [JobListingController::class, 'destroy'])->name('jobs.destroy');
         Route::post('employer/jobs/{job}/repost', [JobListingController::class, 'repost'])->name('jobs.repost');
+        Route::post('employer/jobs/{job}/close', [JobListingController::class, 'close'])->name('jobs.close');
+        // Matched karigars for a job, and "Invite to apply" (also from a karigar's profile).
+        Route::get('employer/jobs/{job}/matches', [EmployerJobInviteController::class, 'matches'])->name('jobs.matches');
+        Route::post('employer/jobs/{job}/invite', [EmployerJobInviteController::class, 'store'])->name('jobs.invite');
 
         // Applicants for a job
         Route::get('employer/jobs/{job}/applicants', [ApplicantController::class, 'index'])->name('applicants.index');
@@ -291,6 +317,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 
     // Separate employer / karigar directories (location-filterable)
     Route::get('employers', [AdminDirectoryController::class, 'employers'])->name('employers.index');
+    // The admin edits an employer's business profile (QA 17 Dec 2026).
+    Route::post('employers/{user}/profile', [AdminEmployerProfileController::class, 'update'])->name('employers.profile.update');
     Route::get('karigars', [AdminDirectoryController::class, 'karigars'])->name('karigars.index');
 
     // Reports with data filters + CSV export

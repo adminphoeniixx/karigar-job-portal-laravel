@@ -58,6 +58,13 @@ return [
         'worker_required' => env('WORKER_VERIFICATION_REQUIRED', true),
     ],
 
+    // New employers on the website fill in "Set up your profile" (business
+    // name and the rest, as in the app) before any employer page opens
+    // (QA 17 Dec 2026). Off in tests, whose employers have no profile.
+    'employer_setup_required' => env('EMPLOYER_SETUP_REQUIRED', true),
+    // Karigars who sign up on the website fill in /worker/setup first.
+    'worker_setup_required' => env('WORKER_SETUP_REQUIRED', true),
+
     // Decentro checks PAN and GSTIN numbers against government records and
     // reads a verified Aadhaar out of the user's DigiLocker. Without a client
     // id nothing is checked and every submission waits for an admin.

@@ -8,6 +8,7 @@ import {
     BadgeCheck,
     Flower2,
     Gem,
+    Gift,
     Grid2x2,
     Landmark,
     Languages,
@@ -41,11 +42,12 @@ interface Job {
     wage_min: string | null;
     wage_max: string | null;
     wage_type: string | null;
-    employer: { id: number; name: string };
+    employer: { id: number; name: string; company_name?: string; logo_url?: string | null; verified?: boolean };
 }
 
 const props = defineProps<{
     stats: { jobs: number; workers: number; employers: number; cities: number };
+    firstPostFree: boolean;
     latestJobs: Job[];
 }>();
 
@@ -324,6 +326,10 @@ const wage = (j: Job) => {
                     <div class="label-rule text-background/70">02 / {{ $t('landing.forEmployers') }}</div>
                     <h2 class="display-lg mt-4 max-w-sm text-background">{{ $t('landing.getStarted') }}</h2>
                     <p class="mt-4 max-w-sm text-sm leading-relaxed text-background/80">{{ $t('landing.forEmployersDesc') }}</p>
+                    <!-- Admin → Settings → "First job post free" (QA 17 Dec 2026) -->
+                    <p v-if="firstPostFree" class="mt-5 flex w-fit items-center gap-2 rounded-sm bg-primary px-3 py-1.5 text-[13px] font-bold text-primary-foreground">
+                        <Gift class="size-4" /> {{ $t('landing.firstPostFree') }}
+                    </p>
                     <span class="mt-7 inline-flex items-center gap-2 border-b border-background/50 pb-1 text-sm font-semibold">
                         {{ $t('landing.getStarted') }} <ArrowRight class="size-4 transition group-hover:translate-x-1" />
                     </span>
@@ -398,7 +404,7 @@ const wage = (j: Job) => {
                             <h3 class="text-xl font-bold tracking-tight">
                                 <span class="link-underline">{{ job.title }}</span>
                             </h3>
-                            <p class="mt-1.5 text-[13px] text-muted-foreground">{{ job.employer.name }}</p>
+                            <p class="mt-1.5 text-[13px] text-muted-foreground">{{ job.employer.company_name ?? job.employer.name }}</p>
                         </div>
                         <div class="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
                             <MapPin class="size-3.5" /> {{ [job.city, job.state].filter(Boolean).join(', ') || $t('jobs.locationNA') }}

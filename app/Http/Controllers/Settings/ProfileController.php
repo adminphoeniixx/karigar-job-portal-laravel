@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Enums\UserRole;
 use App\Exceptions\AccountDeletionRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
@@ -24,6 +25,9 @@ class ProfileController extends Controller
         return Inertia::render('settings/Profile', [
             'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
             'status' => $request->session()->get('status'),
+            // What deleting the account takes with it, as the apps show before
+            // they delete (GET /api/v1/account/deletion).
+            'deletion' => $request->user()->role === UserRole::Admin ? null : app(AccountDeletion::class)->summary($request->user()),
         ]);
     }
 

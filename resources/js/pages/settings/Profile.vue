@@ -101,5 +101,5 @@ const user = computed(() => page.props.auth.user);
         </Form>
     </div>
 
-    <DeleteUser />
+    <DeleteUser :summary="(page.props.deletion as any) ?? null" />
 </template>

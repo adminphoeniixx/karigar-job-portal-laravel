@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Plan;
 use App\Services\AiCredits;
 use App\Services\Billing\Gst;
+use App\Services\JobPostingGate;
 use App\Support\PricingPage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\View;
@@ -55,6 +56,8 @@ class PricingController extends Controller
                 default => 'other',
             },
             // Team members buy through the account owner, the same rule checkout enforces.
+            // "Your first job post is free" above the plans (Admin → Settings).
+            'firstPostFree' => JobPostingGate::advertiseFreePost($user),
             'canBuyCredits' => $user === null || $user->id === $user->employerAccount()->id,
         ]);
     }

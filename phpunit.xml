@@ -45,6 +45,8 @@
         <env name="GEOCODER_ENABLED" value="false"/>
         <env name="EMPLOYER_VERIFICATION_REQUIRED" value="false"/>
         <env name="WORKER_VERIFICATION_REQUIRED" value="false"/>
+        <env name="EMPLOYER_SETUP_REQUIRED" value="false"/>
+        <env name="WORKER_SETUP_REQUIRED" value="false"/>
         <env name="DECENTRO_CLIENT_ID" value=""/>
         <env name="DIGILOCKER_CLIENT_ID" value=""/>
         <env name="DIGILOCKER_CLIENT_SECRET" value=""/>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { ArrowRight, Check } from '@lucide/vue';
+import { ArrowRight, Check, Gift } from '@lucide/vue';
 import { computed } from 'vue';
 import BrandWordmark from '@/components/BrandWordmark.vue';
 import CompanyDetails from '@/components/CompanyDetails.vue';
@@ -70,6 +70,7 @@ const props = defineProps<{
     creditRules: string[];
     gstPercent: number;
     viewer: 'guest' | 'employer' | 'other';
+    firstPostFree: boolean;
     canBuyCredits: boolean;
     page: PageText;
 }>();
@@ -131,6 +132,14 @@ const num = (n: number) => n.toLocaleString('en-IN');
                     {{ page.intro }}
                     <template v-if="gstPercent > 0">{{ page.gst_note }}</template>
                 </p>
+                <!-- Admin → Settings → "First job post free" (QA 17 Dec 2026) -->
+                <div v-if="firstPostFree" class="mt-8 flex max-w-2xl items-start gap-3 border-l-2 border-primary bg-primary/5 px-4 py-3">
+                    <Gift class="mt-0.5 size-5 shrink-0 text-primary" />
+                    <div>
+                        <div class="text-base font-bold">{{ $t('landing.firstPostFree') }}</div>
+                        <p class="mt-0.5 text-sm text-muted-foreground">{{ $t('landing.firstPostFreeSub') }}</p>
+                    </div>
+                </div>
                 <p v-if="viewer === 'other'" class="mt-6 max-w-2xl border-l-2 border-primary pl-4 text-sm text-muted-foreground">
                     You are signed in with a karigar account. Plans are bought from an employer account — sign out and sign in as an employer to buy one.
                 </p>

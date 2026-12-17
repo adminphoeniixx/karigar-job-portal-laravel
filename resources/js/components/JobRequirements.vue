@@ -101,7 +101,7 @@ const rows = computed(() => {
             <div v-for="row in rows" :key="row.label" class="grid gap-1 py-4 text-sm sm:grid-cols-[12rem_1fr]">
                 <dt class="label-rule text-muted-foreground">{{ row.label }}</dt>
                 <dd class="font-semibold break-words whitespace-pre-line">
-                    <FormattedText v-if="row.formatted" class="whitespace-normal" :text="row.value" />
+                    <FormattedText v-if="row.formatted" class="font-normal whitespace-normal" :text="row.value" />
                     <template v-else>{{ row.value }}</template>
                 </dd>
             </div>
@@ -112,7 +112,7 @@ const rows = computed(() => {
                 <template v-for="row in rows" :key="row.label">
                     <dt class="text-muted-foreground">{{ row.label }}</dt>
                     <dd class="font-medium break-words whitespace-pre-line">
-                        <FormattedText v-if="row.formatted" class="whitespace-normal" :text="row.value" />
+                        <FormattedText v-if="row.formatted" class="font-normal whitespace-normal" :text="row.value" />
                         <template v-else>{{ row.value }}</template>
                     </dd>
                 </template>

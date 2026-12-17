@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\JobStatus;
+use App\Support\CompanyProfile;
 use App\Support\JobDetailLabels;
 use App\Support\ReferenceData;
 use App\Support\Rupees;
@@ -585,8 +586,15 @@ class JobListing extends Model
         // the labels of the details added on 2026-11-19.
         $this->append(['shift_hours_label', 'shift_names', 'gender_label', 'detail_labels', 'experience_level']);
 
-        if ($this->relationLoaded('employer')) {
-            $this->employer?->unsetRelation('kyc');
+        // The company's name, not the account's ("Employer 1720" on the
+        // landing page, QA 17 Dec 2026), with its logo and verified mark.
+        if ($this->relationLoaded('employer') && $this->employer) {
+            $card = CompanyProfile::card($this->employer);
+            $this->employer->setAttribute('company_name', $card['name']);
+            $this->employer->setAttribute('logo_url', $card['logo_url']);
+            $this->employer->setAttribute('verified', $card['verified']);
+            $this->employer->unsetRelation('kyc');
+            $this->employer->unsetRelation('employerProfile');
         }
 
         return $this;

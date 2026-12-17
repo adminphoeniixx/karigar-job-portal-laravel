@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Rules\SafeUpload;
+use App\Support\ReferenceData;
 use App\Support\WorkerProfileFields;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -32,6 +33,13 @@ class WorkerProfileUpdateRequest extends FormRequest
             // Real email lives on the user record; handled by the controller.
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->user()->id)],
             'phone' => ['nullable', 'string', 'max:20'],
+            // As the app's Edit Profile has them (QA 17 Dec 2026).
+            'name' => ['nullable', 'string', 'min:2', 'max:100'],
+            'gender' => ['nullable', Rule::in(['male', 'female', 'other'])],
+            'education' => ['nullable', Rule::in(ReferenceData::EDUCATION_LEVELS)],
+            'spoken_languages' => ['nullable', 'array', 'max:15'],
+            'spoken_languages.*' => ['string', 'max:40'],
+            'travel_radius_km' => ['nullable', 'integer', 'min:1', 'max:500'],
             'skills' => ['nullable', 'array', 'max:30'],
             'skills.*' => ['string', 'max:50'],
             'experience_years' => ['nullable', 'integer', 'min:0', 'max:70'],

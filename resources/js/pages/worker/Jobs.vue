@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowUpRight, Briefcase, CalendarDays, MapPin, PauseCircle, Search, X } from '@lucide/vue';
-import { computed, reactive, ref, watch } from 'vue';
+import { ArrowUpRight, Briefcase, CalendarDays, LocateFixed, MapPin, Navigation, PauseCircle, RotateCcw, Search, X } from '@lucide/vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import JobMap from '@/components/JobMap.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { citiesFor, indianStates } from '@/data/indianLocations';
 import { commonSkills } from '@/data/skills';
@@ -22,7 +23,7 @@ interface Job {
     wage_type: string | null;
     created_at: string;
     expires_at: string | null;
-    employer: { id: number; name: string };
+    employer: { id: number; name: string; company_name?: string; logo_url?: string | null; verified?: boolean };
     // km from the karigar's point, as in the app (null without one).
     distance_km?: number | null;
     // "Applied", "Selected", "Not selected" or "Withdrawn" once applied.
@@ -37,7 +38,100 @@ const props = defineProps<{
     // No search typed: the app's feed (own crafts, nearest first, not applied).
     forYou?: boolean;
     showingAll?: boolean;
+    // Where the feed measures from (QA 17 Dec 2026): a picked place, the
+    // profile pin, only the city, or nothing yet.
+    feedLocation?: {
+        source: 'chosen' | 'current' | 'profile' | 'city' | 'none';
+        label: string | null;
+        latitude: number | null;
+        longitude: number | null;
+        has_profile_pin: boolean;
+    } | null;
 }>();
+
+// ── "Jobs near …" picker, as in the app ─────────────────────────────
+interface Place {
+    label: string;
+    latitude: number;
+    longitude: number;
+}
+const pickerOpen = ref(false);
+const placeQuery = ref('');
+const places = ref<Place[]>([]);
+const placesLoading = ref(false);
+const pick = reactive<{ lat: number | null; lng: number | null; label: string | null }>({ lat: null, lng: null, label: null });
+const locatingMe = ref(false);
+const savingPlace = ref(false);
+let placeTimer: ReturnType<typeof setTimeout> | undefined;
+
+const placeInput = ref<HTMLInputElement | null>(null);
+const openPicker = () => {
+    pick.lat = props.feedLocation?.latitude ?? null;
+    pick.lng = props.feedLocation?.longitude ?? null;
+    // Opens on where the feed is now, named as the bar names it.
+    pick.label = props.feedLocation?.label ?? null;
+    placeQuery.value = '';
+    places.value = [];
+    pickerOpen.value = true;
+    nextTick(() => placeInput.value?.focus());
+};
+// The map service allows about one request a second: wait for a pause.
+watch(placeQuery, (q) => {
+    clearTimeout(placeTimer);
+    // The box now shows the place just chosen: nothing to look up.
+    if (q.trim().length < 2 || q === pick.label) {
+        places.value = [];
+        return;
+    }
+    placeTimer = setTimeout(async () => {
+        placesLoading.value = true;
+        try {
+            const res = await fetch(`/worker/places?${new URLSearchParams({ q: q.trim() })}`, { headers: { Accept: 'application/json' } });
+            places.value = res.ok ? ((await res.json()).places ?? []) : [];
+        } catch {
+            places.value = [];
+        } finally {
+            placesLoading.value = false;
+        }
+    }, 700);
+});
+const choosePlace = (p: Place) => {
+    pick.lat = Number(p.latitude);
+    pick.lng = Number(p.longitude);
+    pick.label = p.label;
+    places.value = [];
+    placeQuery.value = p.label;
+};
+// A pin moved by hand: the server names the place.
+const movePin = (lat: number, lng: number) => {
+    pick.lat = lat;
+    pick.lng = lng;
+    pick.label = null;
+};
+const useCurrentPlace = () => {
+    if (!navigator.geolocation) return;
+    locatingMe.value = true;
+    navigator.geolocation.getCurrentPosition(
+        (pos) => {
+            movePin(+pos.coords.latitude.toFixed(7), +pos.coords.longitude.toFixed(7));
+            locatingMe.value = false;
+        },
+        () => (locatingMe.value = false),
+        { enableHighAccuracy: true, timeout: 10000 },
+    );
+};
+const savePlace = () => {
+    if (pick.lat === null || pick.lng === null) return;
+    savingPlace.value = true;
+    router.put(
+        '/worker/feed-location',
+        { latitude: pick.lat, longitude: pick.lng, label: pick.label },
+        { preserveScroll: true, onSuccess: () => (pickerOpen.value = false), onFinish: () => (savingPlace.value = false) },
+    );
+};
+const backToProfile = () => {
+    router.delete('/worker/feed-location', { preserveScroll: true, onSuccess: () => (pickerOpen.value = false) });
+};
 
 const turningOn = ref(false);
 const turnOn = () => {
@@ -177,6 +271,22 @@ const fmtDate = (iso: string | null): string =>
             </div>
         </div>
 
+        <!-- Where "nearest" is measured from, and the picker (QA 17 Dec 2026) -->
+        <div v-if="feedLocation" class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm">
+            <Navigation class="size-4 shrink-0 text-orange-500" />
+            <span class="min-w-0 flex-1">
+                <template v-if="feedLocation.source === 'none'">{{ $t('jobs.feed.none') }}</template>
+                <template v-else>
+                    {{ $t('jobs.feed.near') }} <strong>{{ feedLocation.label || $t('jobs.feed.yourCity') }}</strong>
+                    <span class="text-muted-foreground"> · {{ $t(`jobs.feed.source.${feedLocation.source}`) }}</span>
+                </template>
+            </span>
+            <button v-if="feedLocation.source === 'chosen'" type="button" class="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition hover:text-foreground" @click="backToProfile">
+                <RotateCcw class="size-3.5" /> {{ $t('jobs.feed.backToProfile') }}
+            </button>
+            <button type="button" class="rounded-lg border px-3 py-1.5 text-xs font-semibold transition hover:bg-muted" @click="openPicker">{{ $t('jobs.feed.change') }}</button>
+        </div>
+
         <!-- The app's feed when nothing is typed; a link to every job -->
         <div v-if="forYou || (showingAll && !hasFilters)" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-3 text-sm">
             <span class="text-muted-foreground">{{ forYou ? $t('jobs.forYouTitle') : '' }}</span>
@@ -209,7 +319,7 @@ const fmtDate = (iso: string | null): string =>
                 </p>
                 <div class="mt-4 flex items-center justify-between border-t pt-3 text-sm">
                     <span class="font-bold text-rose-500 dark:text-rose-400">{{ wage(job) }}</span>
-                    <span class="text-xs text-muted-foreground">{{ job.employer.name }}</span>
+                    <span class="text-xs text-muted-foreground">{{ job.employer.company_name ?? job.employer.name }}</span>
                 </div>
             </Link>
         </div>
@@ -235,5 +345,64 @@ const fmtDate = (iso: string | null): string =>
             />
         </div>
         </template>
+
+        <!-- Feed location picker -->
+        <div v-if="pickerOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="pickerOpen = false">
+            <div class="flex max-h-[92vh] w-full max-w-lg flex-col overflow-y-auto rounded-2xl border bg-card p-6 shadow-xl">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-lg font-semibold">{{ $t('jobs.feed.pickTitle') }}</h3>
+                        <p class="mt-1 text-sm text-muted-foreground">{{ $t('jobs.feed.pickSub') }}</p>
+                    </div>
+                    <button type="button" class="rounded-lg p-1 text-muted-foreground hover:bg-muted" :aria-label="$t('common.cancel')" @click="pickerOpen = false"><X class="size-4" /></button>
+                </div>
+
+                <div class="relative mt-4">
+                    <Search class="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" :class="placesLoading && 'animate-pulse text-orange-500'" />
+                    <input ref="placeInput" v-model="placeQuery" :placeholder="$t('jobs.feed.searchPlaceholder')" class="w-full rounded-xl border bg-background py-2.5 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                    <ul v-if="places.length" class="absolute inset-x-0 top-full z-10 mt-1 max-h-56 overflow-y-auto rounded-xl border bg-popover py-1 shadow-lg">
+                        <li v-for="p in places" :key="p.label">
+                            <button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted" @click="choosePlace(p)">
+                                <MapPin class="size-3.5 shrink-0 text-orange-500" /> {{ p.label }}
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+
+                <button
+                    type="button"
+                    class="mt-3 inline-flex items-center justify-center gap-2 rounded-xl bg-orange-500/10 px-4 py-2.5 text-sm font-semibold text-orange-700 transition hover:bg-orange-500/15 disabled:opacity-60 dark:text-orange-300"
+                    :disabled="locatingMe"
+                    @click="useCurrentPlace"
+                >
+                    <LocateFixed class="size-4" /> {{ locatingMe ? $t('jobs.feed.locating') : $t('jobs.feed.useCurrent') }}
+                </button>
+
+                <div class="mt-4">
+                    <JobMap :lat="pick.lat" :lng="pick.lng" editable height="240px" @move="movePin" />
+                    <p class="mt-1.5 text-xs text-muted-foreground">{{ pick.label ?? (pick.lat !== null ? $t('jobs.feed.pinHint') : $t('jobs.feed.mapHint')) }}</p>
+                </div>
+
+                <div class="mt-5 flex flex-wrap items-center justify-end gap-2">
+                    <button
+                        v-if="feedLocation?.source === 'chosen'"
+                        type="button"
+                        class="mr-auto inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                        @click="backToProfile"
+                    >
+                        <RotateCcw class="size-3.5" /> {{ $t('jobs.feed.backToProfile') }}
+                    </button>
+                    <button type="button" class="rounded-xl border px-4 py-2 text-sm font-semibold transition hover:bg-muted" @click="pickerOpen = false">{{ $t('common.cancel') }}</button>
+                    <button
+                        type="button"
+                        :disabled="pick.lat === null || savingPlace"
+                        class="rounded-xl bg-orange-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-orange-700 disabled:opacity-50"
+                        @click="savePlace"
+                    >
+                        {{ $t('jobs.feed.showHere') }}
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 </template>

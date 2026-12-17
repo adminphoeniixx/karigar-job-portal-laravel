@@ -18,6 +18,11 @@ createInertiaApp({
             // Public, guest-accessible job pages render standalone (no app sidebar).
             case name === 'jobs/Browse':
             case name === 'jobs/Show':
+            // A company's public page, linked from its jobs.
+            case name === 'companies/Show':
+            // Sign-up's "Set up your profile": full screen, as in the app.
+            case name === 'employer/Setup':
+            case name === 'worker/Setup':
             // Legal pages carry their own nav and footer, and are read by people
             // who have not signed up yet.
             case name === 'Privacy':

@@ -24,7 +24,7 @@ it('sends an OTP and registers a new worker on verify', function () {
     expect($otp)->not->toBeNull();
 
     $this->post('/worker/otp/verify', ['phone' => '9876543210', 'otp' => $otp])
-        ->assertRedirect('/worker/profile');
+        ->assertRedirect('/worker/setup');
 
     $user = User::where('phone', '9876543210')->first();
     expect($user)->not->toBeNull()
