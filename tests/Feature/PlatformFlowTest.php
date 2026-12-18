@@ -6,6 +6,7 @@ use App\Enums\SubscriptionStatus;
 use App\Enums\UserRole;
 use App\Models\JobListing;
 use App\Models\Plan;
+use App\Models\Setting;
 use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -159,9 +160,33 @@ it('shows the subscription pricing page', function () {
     $this->actingAs($this->employer)->get('/subscription')->assertOk();
 });
 
-it('redirects job posting to pricing without an active subscription', function () {
-    $this->actingAs($this->employer)->get('/employer/jobs/create')
-        ->assertRedirect(route('subscription.pricing'));
+it('opens the job form without a plan and saves a draft, but going live needs a plan', function () {
+    // As in the app: the form and drafts are open to every employer.
+    Setting::set('first_post_free_enabled', false);
+
+    $this->actingAs($this->employer)->get('/employer/jobs/create')->assertOk();
+
+    $this->actingAs($this->employer)->post('/employer/jobs', [
+        'title' => 'Draft without a plan',
+        'status' => 'draft',
+    ])->assertRedirect();
+    expect($this->employer->jobListings()->where('title', 'Draft without a plan')->exists())->toBeTrue();
+
+    $this->actingAs($this->employer)->post('/employer/jobs', [
+        'title' => 'Live without a plan',
+        'description' => 'Build a wardrobe',
+        'category' => 'Carpenter',
+        'skills' => ['Woodwork'],
+        'wage_min' => 500,
+        'wage_max' => 900,
+        'wage_type' => 'daily',
+        'city' => 'Pune',
+        'state' => 'Maharashtra',
+        'vacancies' => 1,
+        'status' => 'active',
+        'contact_designation' => 'Owner',
+    ])->assertSessionHas('toast', fn ($toast) => $toast['type'] === 'error');
+    expect($this->employer->jobListings()->where('title', 'Live without a plan')->exists())->toBeFalse();
 });
 
 it('lets a subscribed employer post, edit and delete a job', function () {

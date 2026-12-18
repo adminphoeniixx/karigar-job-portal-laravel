@@ -159,7 +159,15 @@ interface RequirementDefaults {
     from_jobs: ReqField[];
 }
 
+// A job with no plan live period stays up 30 days unless changed, as in the app.
+const defaultExpiry = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 const props = defineProps<{
+    defaultExpiresAt?: string | null;
     job: Job | null;
     freePostAvailable?: boolean;
     // Set while the employer's business is not verified yet: the job can only be saved as a draft.
@@ -241,8 +249,9 @@ const form = useForm({
     experience_min: props.job?.experience_min ?? ('' as number | ''),
     experience_max: props.job?.experience_max ?? ('' as number | ''),
     status: props.job?.status ?? 'active',
-    expires_at: props.job?.expires_at?.slice(0, 10) ?? '',
-    contact_mode: props.job?.contact_mode ?? 'apply',
+    expires_at: props.job ? (props.job.expires_at?.slice(0, 10) ?? '') : (props.defaultExpiresAt ?? defaultExpiry()),
+    // "Both" by default, as in the app, so the contact person is asked for.
+    contact_mode: props.job?.contact_mode ?? 'both',
     // A new job's contact starts empty; the employer types it (QA 7 Dec 2026).
     contact_phone: props.job?.contact_phone ?? '',
     contact_name: props.job?.contact_name ?? '',
@@ -316,6 +325,12 @@ const reached = ref(isEdit ? STEPS.length - 1 : 0);
 const formTop = ref<HTMLElement | null>(null);
 
 const goTo = (target: Step) => {
+    // "From a city" is the default, so start it on the job's own city instead
+    // of an empty box that fails the step, as the app does.
+    if (target === 'requirements' && form.reach === 'city' && !form.reach_city && form.city) {
+        form.reach_city = form.city;
+        form.reach_state = form.state;
+    }
     step.value = target;
     reached.value = Math.max(reached.value, STEPS.indexOf(target));
     nextTick(() => formTop.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -661,7 +676,7 @@ const genderOptions = computed(() => [
     { value: 'female', label: t('jobForm.genderFemale') },
 ]);
 const reachOptions = computed(() => [
-    { value: 'nearby', label: t('jobForm.reachNearby'), desc: t('jobForm.reachNearbyDesc') },
+    { value: 'nearby', label: t('jobForm.reachNearby'), desc: form.area?.trim() ? t('jobForm.reachNearbyDescArea', { area: form.area.trim() }) : t('jobForm.reachNearbyDesc') },
     { value: 'city', label: t('jobForm.reachCity'), desc: t('jobForm.reachCityDesc') },
 ]);
 const relocationOptions = computed(() => [
@@ -685,7 +700,22 @@ const urgencyOptions = computed(() => [
 // suggest (the employer can add their own), as in the app.
 const FEE_RECEIVERS = ['employer', 'contractor', 'consultancy', 'other'] as const;
 const qualificationOptions = computed(() => props.detailOptions.qualifications ?? ['Not required', '5th pass', '8th pass', '10th pass', '12th pass', 'ITI', 'Diploma', 'Graduate']);
-const certificationOptions = computed(() => props.detailOptions.certifications ?? []);
+// The certificates that fit the craft, as in the app: a Tailor job was offered
+// a wireman licence, and a driving licence is under "Must have" already.
+// Bonus and overtime are said on step 1 ("Bonus / incentive on top");
+// offering them again as perks let the two disagree. As in the app.
+const perkChoices = computed(() =>
+    props.perkOptions.filter((p) => form.perks.includes(p) || !['bonus', 'overtime pay', 'overtime'].includes(p.toLowerCase())),
+);
+const certificationOptions = computed(() =>
+    (props.detailOptions.certifications ?? []).filter((c) => {
+        if (form.certifications.includes(c)) return true;
+        const name = c.toLowerCase();
+        if (name.includes('driving')) return false;
+        if (name.includes('wireman') || name.includes('electric')) return (form.category ?? '').toLowerCase().includes('electric');
+        return true;
+    }),
+);
 const yesNo = computed(() => [
     { value: true, label: t('jobForm.yes') },
     { value: false, label: t('jobForm.no') },
@@ -972,6 +1002,7 @@ const {
     locating,
     moveByHand,
     placeAtArea,
+    placeAtNamedArea,
     reset: resetPin,
 } = useMapPin({
     lat: form.latitude ? Number(form.latitude) : null,
@@ -988,7 +1019,8 @@ watch(
     () => form.area,
     (name) => {
         const area = areas.value.find((a) => a.name === name);
-        if (area?.latitude != null && area?.longitude != null) placeAtArea(Number(area.latitude), Number(area.longitude));
+        const postOffice = area?.latitude != null && area?.longitude != null ? { latitude: Number(area.latitude), longitude: Number(area.longitude) } : null;
+        if (name) placeAtNamedArea(name, postOffice);
     },
 );
 
@@ -1457,6 +1489,9 @@ const submit = () => {
         scheduleFields({
             ...data,
             category: data.category === OTHER ? '' : data.category,
+            // A draft without a phone yet is kept as "apply in the app", as the
+            // app does, instead of failing on the missing number.
+            contact_mode: data.status === 'draft' && !/^[6-9]\d{9}$/.test(String(data.contact_phone ?? '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '')) ? 'apply' : data.contact_mode,
             incentive_min: hasIncentive.value ? data.incentive_min : '',
             incentive_max: hasIncentive.value ? data.incentive_max : '',
             incentive_type: hasIncentive.value ? data.incentive_type : '',
@@ -1691,6 +1726,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                             :placeholder="!form.city ? $t('jobForm.areaPickCity') : areasLoading ? $t('jobForm.areaLoading') : $t('jobForm.areaSelect')"
                             :search-placeholder="$t('jobForm.areaSearch')"
                             no-match-key="jobForm.areaNoMatch"
+                            allow-custom
                         />
                         <InputError :message="form.errors.area" />
                     </div>
@@ -2095,7 +2131,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     </h2>
                     <div class="grid gap-5 sm:grid-cols-2">
                         <div class="grid content-start gap-2">
-                            <Label>{{ $t('jobForm.shift') }}</Label>
+                            <Label>{{ $t('jobForm.shiftsLabel') }}</Label>
                             <!-- Several may be picked; the hours follow the main one (QA 7 Dec 2026). -->
                             <div class="flex flex-wrap gap-2" role="group" :aria-label="$t('jobForm.shift')">
                                 <button
@@ -2264,7 +2300,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
                         <Gift class="size-4 text-orange-500" /> {{ $t('jobs.perks') }}
                     </h2>
-                    <TagPicker v-model="form.perks" small :options="perkOptions" :placeholder="$t('jobForm.addPerkPlaceholder')" :add-label="$t('jobForm.add')" :max="15" :max-length="40" />
+                    <TagPicker v-model="form.perks" small :options="perkChoices" :placeholder="$t('jobForm.addPerkPlaceholder')" :add-label="$t('jobForm.add')" :max="15" :max-length="40" />
                     <InputError :message="form.errors.perks" />
                 </section>
 
@@ -2641,7 +2677,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                 </label>
                                 <!-- AI calls are paid for with credits -->
                                 <div
-                                    v-if="aiOptions.call_available && credits?.enabled"
+                                    v-if="credits?.enabled"
                                     class="flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3 text-xs"
                                     :class="needsRecharge ? 'bg-amber-500/10 text-amber-800 dark:text-amber-200' : 'bg-muted/60 text-muted-foreground'"
                                 >
@@ -2654,6 +2690,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                     </a>
                                 </div>
                                 <InputError :message="form.errors.ai_call_enabled" />
+                                <p class="text-xs text-muted-foreground">{{ $t('jobForm.aiPrefsApplied') }}</p>
                             </div>
                         </section>
                     </div>

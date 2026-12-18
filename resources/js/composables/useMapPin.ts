@@ -143,6 +143,28 @@ export function useMapPin(options: {
             set(latitude, longitude, 'area');
         },
         /**
+         * The same for an area picked (or typed) by name, as the app does it:
+         * the place is looked up by name first, since a post office's point
+         * can be km off (Malviya Nagar, Jaipur landed in Panchyawala); the
+         * post office's point, if any, holds the pin meanwhile and stays when
+         * the name is not found.
+         */
+        placeAtNamedArea: async (name: string, fallback: { latitude: number; longitude: number } | null) => {
+            if (source.value === 'manual' || !name.trim()) return;
+            clearTimeout(timer);
+            const mine = ++seq;
+            if (fallback) set(fallback.latitude, fallback.longitude, 'area');
+            const { city, state } = options.place();
+            if (!city) return;
+            locating.value = true;
+            const pin = await findMapPin({ address: name, city, state });
+            if (mine !== seq) return;
+            locating.value = false;
+            // The pin may have been moved by hand while the lookup ran.
+            if ((source.value as PinSource) === 'manual') return;
+            if (pin?.precision === 'address') set(pin.latitude, pin.longitude, 'area');
+        },
+        /**
          * A pin that comes with the form's values (a restored draft): kept,
          * and the changes made with it are not looked up.
          */

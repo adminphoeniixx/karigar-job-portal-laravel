@@ -209,11 +209,11 @@ Route::middleware(['auth'])->group(function () {
     // the employer's plan shows it (ApplicantAccess).
     Route::middleware(['role:employer', 'applicant.visible'])->group(function () {
         Route::get('employer/jobs', [JobListingController::class, 'index'])->name('jobs.index');
-        // Posting a new job requires an active subscription.
-        Route::middleware('subscription')->group(function () {
-            Route::get('employer/jobs/create', [JobListingController::class, 'create'])->name('jobs.create');
-            Route::post('employer/jobs', [JobListingController::class, 'store'])->name('jobs.store');
-        });
+        // The form is open to every employer, as in the app: a draft is always
+        // saved, and store() asks JobPostingGate (plan, post limit, the free
+        // first post) only when the job goes live.
+        Route::get('employer/jobs/create', [JobListingController::class, 'create'])->name('jobs.create');
+        Route::post('employer/jobs', [JobListingController::class, 'store'])->name('jobs.store');
         // AI description drafts for the job form (create + edit). Throttled
         // because every call reaches the LLM the first time it is asked.
         Route::get('employer/jobs/suggest-description', [JobListingController::class, 'suggestDescription'])

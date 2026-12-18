@@ -97,6 +97,8 @@ class JobListingController extends Controller
             'companyName' => $account->employerProfile?->company_name ?: $account->name,
             // "Fill from my business profile" under the contact box, as in the app.
             'savedCompany' => self::savedCompany($account),
+            // A new job starts with its plan's live period, as in the app.
+            'defaultExpiresAt' => $options['default_expires_at'] ?? null,
         ];
     }
 

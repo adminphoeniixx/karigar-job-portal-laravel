@@ -18,8 +18,11 @@ const props = withDefaults(
         // The same picker for a city's areas: its own search hint and no-match line.
         searchPlaceholder?: string;
         noMatchKey?: string;
+        // Areas only: a place not in the list can be used as typed, as in the
+        // app ("Use …"), since the list holds post-office names only.
+        allowCustom?: boolean;
     }>(),
-    { placeholder: '', disabled: false, searchPlaceholder: '', noMatchKey: 'jobForm.cityNoMatch' },
+    { placeholder: '', disabled: false, searchPlaceholder: '', noMatchKey: 'jobForm.cityNoMatch', allowCustom: false },
 );
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
@@ -73,6 +76,11 @@ const matches = computed(() => {
         .map((m) => m.city);
 });
 
+// The typed text, offered as it is when custom names are allowed and it is
+// not already a name in the list. It sits after the matches (index = count).
+const custom = computed(() => (props.allowCustom && typing.value && text.value.trim() && !exact.value ? text.value.trim() : null));
+const optionCount = computed(() => matches.value.length + (custom.value ? 1 : 0));
+
 // A name split around the typed text, so the matched part can be bold.
 const parts = (city: string) => {
     const typed = text.value.trim().toLowerCase();
@@ -117,7 +125,7 @@ const onInput = (event: Event) => {
     typing.value = true;
     open.value = true;
     // The best match is ready for Enter.
-    active.value = matches.value.length ? 0 : -1;
+    active.value = optionCount.value ? 0 : -1;
     nextTick(() => list.value?.scrollTo({ top: 0 }));
 };
 
@@ -126,7 +134,7 @@ const move = (step: number) => {
         openList();
         return;
     }
-    const count = matches.value.length;
+    const count = optionCount.value;
     if (!count) return;
     active.value = active.value < 0 ? (step > 0 ? 0 : count - 1) : (active.value + step + count) % count;
     nextTick(scrollToActive);
@@ -138,7 +146,7 @@ const onEnter = () => {
         openList();
         return;
     }
-    const city = matches.value[active.value] ?? exact.value;
+    const city = matches.value[active.value] ?? exact.value ?? (active.value === matches.value.length ? custom.value : null);
     if (city) choose(city);
 };
 
@@ -206,7 +214,20 @@ const onBlur = () => {
             >
                 {{ parts(city)[0] }}<strong class="font-semibold">{{ parts(city)[1] }}</strong>{{ parts(city)[2] }}
             </li>
-            <li v-if="!matches.length" class="px-2.5 py-2 text-muted-foreground">{{ t(noMatchKey, { text: text.trim() }) }}</li>
+            <li
+                v-if="custom"
+                :id="`${listId}-${matches.length}`"
+                :data-index="matches.length"
+                role="option"
+                :aria-selected="false"
+                class="cursor-pointer truncate rounded px-2.5 py-1.5 font-semibold text-orange-700 dark:text-orange-300"
+                :class="active === matches.length ? 'bg-muted' : 'hover:bg-muted/60'"
+                @mouseenter="active = matches.length"
+                @click="choose(custom)"
+            >
+                {{ t('jobForm.areaUseTyped', { text: custom }) }}
+            </li>
+            <li v-else-if="!matches.length" class="px-2.5 py-2 text-muted-foreground">{{ t(noMatchKey, { text: text.trim() }) }}</li>
         </ul>
     </div>
 </template>

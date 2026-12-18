@@ -14,7 +14,7 @@
  * Nothing is saved until the end, like the app.
  */
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { ArrowLeft, ArrowRight, BadgeCheck, Check, House, IdCard, LocateFixed, LogOut, Plus, Upload } from '@lucide/vue';
+import { ArrowLeft, ArrowRight, BadgeCheck, Check, House, IdCard, LocateFixed, LogOut, Plus, ShieldCheck, Upload } from '@lucide/vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import BrandWordmark from '@/components/BrandWordmark.vue';
@@ -176,7 +176,7 @@ const areaChoices = computed(() => {
     return form.area && !names.includes(form.area) ? [form.area, ...names] : names;
 });
 
-const { lat: mapLat, lng: mapLng, locating, moveByHand, placeAtArea } = useMapPin({
+const { lat: mapLat, lng: mapLng, locating, moveByHand, placeAtArea, placeAtNamedArea } = useMapPin({
     lat: form.latitude ? Number(form.latitude) : null,
     lng: form.longitude ? Number(form.longitude) : null,
     place: () => ({ city: form.city, state: form.state }),
@@ -190,7 +190,8 @@ watch(
     () => form.area,
     (name) => {
         const area = areas.value.find((a) => a.name === name);
-        if (area?.latitude != null && area?.longitude != null) placeAtArea(Number(area.latitude), Number(area.longitude));
+        const postOffice = area?.latitude != null && area?.longitude != null ? { latitude: Number(area.latitude), longitude: Number(area.longitude) } : null;
+        if (name) placeAtNamedArea(name, postOffice);
     },
 );
 const findingMe = ref(false);
@@ -464,6 +465,7 @@ const selectClass =
                             :placeholder="!form.city ? t('jobForm.areaPickCity') : areasLoading ? t('jobForm.areaLoading') : t('jobForm.areaSelect')"
                             :search-placeholder="t('jobForm.areaSearch')"
                             no-match-key="jobForm.areaNoMatch"
+                            allow-custom
                         />
                         <InputError :message="form.errors.area" />
                     </div>
@@ -536,6 +538,7 @@ const selectClass =
                             <InputError :message="form.errors.pan_number" />
                         </div>
                     </div>
+                    <p class="mt-2 text-xs text-muted-foreground">{{ t('setup.gstOrPan') }}</p>
                     <div class="mt-4 flex items-start gap-3 rounded-xl border border-dashed p-4">
                         <Upload class="mt-0.5 size-5 shrink-0 text-orange-600" />
                         <div>
@@ -543,6 +546,7 @@ const selectClass =
                             <div class="text-xs text-muted-foreground">{{ t('setup.docPhotoSub') }}</div>
                         </div>
                     </div>
+                    <p class="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck class="size-4 shrink-0 text-emerald-600" /> {{ t('setup.docsEncrypted') }}</p>
                 </template>
 
                 <p v-if="stepError" class="mt-5 rounded-xl bg-rose-500/10 px-4 py-2.5 text-sm font-medium text-rose-700 dark:text-rose-300" role="alert">{{ stepError }}</p>

@@ -101,8 +101,8 @@ it('saves the profile on Skip for now and opens the panel', function () {
         ->and($profile->gstin)->toBeNull();
 
     $this->get('/employer/setup')->assertRedirect('/dashboard');
-    // Past setup: whatever the plan rules say, not the setup page.
-    expect($this->get('/employer/jobs/create')->headers->get('Location'))->not->toContain('/employer/setup');
+    // Past setup: the job form opens (a plan is only needed to go live).
+    $this->get('/employer/jobs/create')->assertOk();
 });
 
 it('asks a business for GST or PAN on Verify & Finish', function () {
@@ -149,7 +149,7 @@ it('does not stop an employer who finished sign-up in the app', function () {
     $owner = newWebEmployer();
     $owner->employerProfile()->create(['company_name' => 'Rare Threads', 'hiring_as' => 'business']);
 
-    expect($this->actingAs($owner)->get('/employer/jobs/create')->headers->get('Location'))->not->toContain('/employer/setup');
+    $this->actingAs($owner)->get('/employer/jobs/create')->assertOk();
     $this->actingAs($owner)->get('/employer/profile')->assertOk();
 });
 
