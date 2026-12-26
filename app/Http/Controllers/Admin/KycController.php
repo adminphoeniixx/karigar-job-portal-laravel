@@ -30,7 +30,7 @@ class KycController extends Controller
                 fn ($q) => $q->whereHas('user', fn ($u) => $u->where('role', $role)))
             ->when($missingOnly, fn ($q) => $q->where('has_missing_documents', true))
             ->latest('updated_at')
-            ->paginate(20)
+            ->paginate(50)
             ->withQueryString()
             ->through(fn (KycDocument $kyc) => $this->row($kyc));
 

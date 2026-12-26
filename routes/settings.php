@@ -25,6 +25,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('throttle:6,1')
         ->name('user-password.update');
 
+    // Signed-in users who do not know their current password email themselves a reset link.
+    Route::post('settings/security/reset-link', [SecurityController::class, 'sendResetLink'])
+        ->name('security.reset-link');
+
     // The apps' alert switches (17 Dec 2026).
     Route::get('settings/notifications', [NotificationPreferenceController::class, 'edit'])->name('notification-preferences.edit');
     Route::patch('settings/notifications', [NotificationPreferenceController::class, 'update'])->name('notification-preferences.update');

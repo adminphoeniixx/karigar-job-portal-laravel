@@ -35,7 +35,7 @@ class JobModerationController extends Controller
                 default => $q->where('status', $status),
             })
             ->latest()
-            ->paginate(20)
+            ->paginate(50)
             ->withQueryString()
             ->through(fn (JobListing $j) => [
                 'id' => $j->id,
@@ -45,6 +45,7 @@ class JobModerationController extends Controller
                 'state' => $j->state,
                 'status' => $j->status->value,
                 'created_at' => $j->created_at?->diffForHumans(),
+                'joined' => $j->created_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
                 'description' => str($j->description)->limit(300)->value(),
                 'moderation_status' => $j->moderation_status,
                 'moderation_reasons' => $j->moderation_reasons ?? [],

@@ -92,8 +92,20 @@ function giveCredits(User $employer, int $credits = 1000): void
  */
 function superAdmin(array $attributes = []): User
 {
-    return User::factory()->create(array_merge([
+    return User::factory()->withTwoFactor()->create(array_merge([
         'role' => UserRole::Admin,
         'admin_role_id' => AdminRole::superRole()->id,
     ], $attributes));
+}
+
+/** An admin whose role gives exactly these sections (section => view|manage). */
+function roleAdmin(array $permissions, ?string $name = null): User
+{
+    $role = AdminRole::query()->create([
+        'name' => $name ?? 'Role '.bin2hex(random_bytes(4)),
+        'permissions' => $permissions,
+        'is_super' => false,
+    ]);
+
+    return User::factory()->withTwoFactor()->create(['role' => UserRole::Admin, 'admin_role_id' => $role->id]);
 }

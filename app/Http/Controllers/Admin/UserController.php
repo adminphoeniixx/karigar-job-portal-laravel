@@ -36,7 +36,7 @@ class UserController extends Controller
             ->when(($filters['status'] ?? null) === 'suspended', fn ($q) => $q->whereNotNull('suspended_at'))
             ->when(($filters['status'] ?? null) === 'active', fn ($q) => $q->whereNull('suspended_at'))
             ->latest()
-            ->paginate(20)
+            ->paginate(50)
             ->withQueryString()
             ->through(function (User $u) {
                 $isEmployer = $u->role === UserRole::Employer;
@@ -50,6 +50,7 @@ class UserController extends Controller
                     'role' => $u->role->value,
                     'suspended' => $u->suspended_at !== null,
                     'created_at' => $u->created_at?->diffForHumans(),
+                    'joined' => $u->created_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
                     'is_employer' => $isEmployer,
                     'quota_bonus' => $isEmployer ? (int) ($u->employerProfile?->contact_quota_bonus ?? 0) : null,
                     'quota_total' => $isEmployer ? $u->contactDatabaseQuota() : null,

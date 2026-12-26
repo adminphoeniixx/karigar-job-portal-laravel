@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AdminPager from '@/components/AdminPager.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Building2, Check, ImagePlus, MapPin, Pencil, Search, Trash2, X } from '@lucide/vue';
 import { computed, reactive, ref, watch } from 'vue';
@@ -251,17 +252,7 @@ const go = (url: string | null) => url && router.get(url, {}, { preserveState: t
             </div>
         </div>
 
-        <div v-if="employers.links.length > 3" class="flex flex-wrap justify-center gap-1">
-            <button
-                v-for="(link, i) in employers.links"
-                :key="i"
-                :disabled="!link.url"
-                class="min-w-9 rounded-lg border px-3 py-1.5 text-sm transition disabled:opacity-40"
-                :class="link.active ? 'border-orange-500 bg-orange-500/10 font-semibold text-orange-600 dark:text-orange-300' : 'hover:bg-muted'"
-                @click="go(link.url)"
-                v-html="link.label"
-            />
-        </div>
+        <AdminPager :paginator="employers" noun="employers" />
 
         <!-- Edit employer profile -->
         <Dialog v-model:open="editOpen">

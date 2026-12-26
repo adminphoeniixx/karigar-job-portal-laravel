@@ -20,18 +20,6 @@ beforeEach(function () {
     Notification::fake();
 });
 
-/** An admin whose role gives exactly these sections (section => view|manage). */
-function roleAdmin(array $permissions, ?string $name = null): User
-{
-    $role = AdminRole::query()->create([
-        'name' => $name ?? 'Role '.bin2hex(random_bytes(4)),
-        'permissions' => $permissions,
-        'is_super' => false,
-    ]);
-
-    return User::factory()->create(['role' => UserRole::Admin, 'admin_role_id' => $role->id]);
-}
-
 function karigarWithProfile(): User
 {
     $karigar = User::factory()->create(['role' => UserRole::Worker, 'name' => 'Ramesh Kumar', 'phone' => '9876500011']);
@@ -61,7 +49,7 @@ it('lets a view-only role look at a page but not change anything on it', functio
 });
 
 it('refuses every admin page to an admin with no role', function () {
-    $noRole = User::factory()->create(['role' => UserRole::Admin, 'admin_role_id' => null]);
+    $noRole = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin, 'admin_role_id' => null]);
 
     $this->actingAs($noRole)->get('/admin/users')->assertForbidden();
     $this->actingAs($noRole)->get('/admin/settings')->assertForbidden();
@@ -102,7 +90,7 @@ it('refuses to hand out a role with more access than the admin holds', function 
         'name' => 'Sneaky',
         'email' => 'sneaky@example.com',
         'admin_role_id' => $super->id,
-    ])->assertSessionHas('error');
+    ])->assertSessionHasErrors('admin_role_id');
 
     expect(User::where('email', 'sneaky@example.com')->exists())->toBeFalse();
 });

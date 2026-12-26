@@ -72,6 +72,7 @@ class DashboardController extends Controller
                 'withdrawn' => JobApplication::where('status', ApplicationStatus::Withdrawn->value)->count(),
             ],
             'signups' => $this->signupTrend(),
+            'signupsByLocation' => $this->signupsByLocation(),
             'recentUsers' => User::latest()->limit(8)->get(['id', 'name', 'email', 'phone', 'role', 'created_at', 'suspended_at'])
                 ->map(fn (User $u) => [
                     'id' => $u->id,
@@ -109,5 +110,63 @@ class DashboardController extends Controller
         }
 
         return $series;
+    }
+
+    /**
+     * Sign-ups by state, with the cities inside each state, for karigars and employers.
+     * Each account is counted once, from its profile location; an account with no
+     * location is shown as "Not given" so the totals add up to every account.
+     *
+     * @return array<int, array{state: string, karigars: int, employers: int, total: int, cities: array<int, array{city: string, karigars: int, employers: int, total: int}>}>
+     */
+    private function signupsByLocation(): array
+    {
+        $rows = collect();
+
+        foreach ([
+            ['role' => UserRole::Worker->value, 'group' => 'karigars', 'table' => 'worker_profiles'],
+            ['role' => UserRole::Employer->value, 'group' => 'employers', 'table' => 'employer_profiles'],
+        ] as $source) {
+            // The full expressions are repeated in GROUP BY on purpose: a bare alias
+            // named "state" would clash with the joined profile's own state column.
+            $state = "COALESCE(NULLIF({$source['table']}.state, ''), 'Not given')";
+            $city = "COALESCE(NULLIF({$source['table']}.city, ''), 'Not given')";
+
+            $rows = $rows->merge(
+                User::query()->toBase()
+                    ->leftJoin($source['table'], $source['table'].'.user_id', '=', 'users.id')
+                    ->where('users.role', $source['role'])
+                    ->selectRaw("$state as state, $city as city, count(*) as total")
+                    ->groupByRaw("$state, $city")
+                    ->get()
+                    ->map(fn ($row) => ['state' => (string) $row->state, 'city' => (string) $row->city, 'group' => $source['group'], 'total' => (int) $row->total])
+            );
+        }
+
+        return $rows
+            ->groupBy('state')
+            ->map(function ($stateRows, $state) {
+                $cities = $stateRows
+                    ->groupBy('city')
+                    ->map(fn ($cityRows, $city) => [
+                        'city' => (string) $city,
+                        'karigars' => (int) $cityRows->where('group', 'karigars')->sum('total'),
+                        'employers' => (int) $cityRows->where('group', 'employers')->sum('total'),
+                        'total' => (int) $cityRows->sum('total'),
+                    ])
+                    ->sortByDesc('total')
+                    ->values();
+
+                return [
+                    'state' => (string) $state,
+                    'karigars' => (int) $cities->sum('karigars'),
+                    'employers' => (int) $cities->sum('employers'),
+                    'total' => (int) $cities->sum('total'),
+                    'cities' => $cities->all(),
+                ];
+            })
+            ->sortByDesc('total')
+            ->values()
+            ->all();
     }
 }

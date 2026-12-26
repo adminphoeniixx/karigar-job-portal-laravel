@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AdminPager from '@/components/AdminPager.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Briefcase, Check, Eye, EyeOff, LoaderCircle, Search, ShieldAlert, ShieldCheck, X } from '@lucide/vue';
 import { ref, watch } from 'vue';
@@ -13,6 +14,7 @@ interface Row {
     state: string | null;
     status: string;
     created_at: string;
+    joined: string;
     description: string | null;
     // Held by the AI safety check: pending (waiting for you), approved, rejected.
     moderation_status: 'checking' | 'pending' | 'approved' | 'rejected' | null;
@@ -118,7 +120,7 @@ const statusBadge: Record<string, string> = {
                     </ul>
                     <p v-if="j.moderation_status === 'pending' && j.description" class="mt-1 line-clamp-2 max-w-2xl text-xs text-muted-foreground">{{ plainText(j.description) }}</p>
                     <div class="truncate text-xs text-muted-foreground">
-                        {{ j.employer ?? 'Unknown' }} · {{ [j.city, j.state].filter(Boolean).join(', ') || 'No location' }} · {{ j.created_at }}
+                        {{ j.employer ?? 'Unknown' }} · {{ [j.city, j.state].filter(Boolean).join(', ') || 'No location' }} · {{ j.joined }}
                     </div>
                 </div>
                 <div class="flex shrink-0 gap-1">
@@ -150,16 +152,6 @@ const statusBadge: Record<string, string> = {
         </div>
 
         <!-- Pagination -->
-        <div v-if="jobs.links.length > 3" class="flex flex-wrap justify-center gap-1">
-            <Link
-                v-for="(l, i) in jobs.links"
-                :key="i"
-                :href="l.url ?? ''"
-                preserve-scroll
-                class="rounded-lg px-3 py-1.5 text-sm transition"
-                :class="[l.active ? 'bg-orange-500 text-white' : l.url ? 'border hover:bg-muted' : 'cursor-default text-muted-foreground opacity-50']"
-                v-html="l.label"
-            />
-        </div>
+        <AdminPager :paginator="jobs" noun="job posts" />
     </div>
 </template>

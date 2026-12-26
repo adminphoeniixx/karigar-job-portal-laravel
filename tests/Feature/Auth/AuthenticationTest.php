@@ -12,7 +12,8 @@ test('login screen can be rendered', function () {
 });
 
 test('admins can authenticate using the login screen', function () {
-    $user = superAdmin();
+    // Before two-factor is set up; AdminTwoFactorTest covers what happens after.
+    $user = User::factory()->create(['role' => 'admin', 'admin_role_id' => AdminRole::superRole()->id]);
 
     $response = $this->post(route('login.store'), [
         'email' => $user->email,

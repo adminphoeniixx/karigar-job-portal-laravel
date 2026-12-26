@@ -116,6 +116,11 @@ class PhoneOtpController extends Controller
 
         $user = User::where('phone', $data['phone'])->first();
 
+        // A phone code alone would skip an admin's password and two-factor code.
+        if ($user?->isAdmin()) {
+            return back()->withErrors(['otp' => __('This number belongs to an admin account. Admins sign in with their email and password.')]);
+        }
+
         if ($user) {
             Auth::login($user, remember: true);
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AdminPager from '@/components/AdminPager.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { CheckCircle2, FileWarning, Gauge, KeyRound, Lock, MessageSquareWarning, RefreshCw, Search, ShieldAlert, ShieldCheck, ShieldOff } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
@@ -236,18 +237,7 @@ const total = computed(() => Object.values(props.counts).reduce((a, b) => a + b,
                 </table>
             </div>
 
-            <div v-if="events.links.length > 3" class="flex flex-wrap justify-center gap-1 border-t px-5 py-3">
-                <Link
-                    v-for="(l, i) in events.links"
-                    :key="i"
-                    :href="l.url ?? ''"
-                    preserve-scroll
-                    class="rounded-lg px-3 py-1.5 text-sm transition"
-                    :class="[l.active ? 'bg-orange-500 text-white' : l.url ? 'border hover:bg-muted' : 'cursor-default text-muted-foreground opacity-50']"
-                >
-                    <span v-html="l.label" />
-                </Link>
-            </div>
+            <AdminPager :paginator="events" noun="security events" />
         </section>
 
         <div class="grid gap-6 lg:grid-cols-2">

@@ -10,7 +10,15 @@ class LoginResponse implements LoginResponseContract
 {
     public function toResponse($request): RedirectResponse
     {
-        return redirect()->intended($this->homeFor($request->user()?->role));
+        $user = $request->user();
+
+        // This admin goes on to set up two-factor sign-in (EnsureAdminTwoFactor). Those settings
+        // ask for the password first, and it was typed a second ago.
+        if ($user?->isAdmin() && ! $user->hasEnabledTwoFactorAuthentication()) {
+            $request->session()->passwordConfirmed();
+        }
+
+        return redirect()->intended($this->homeFor($user?->role));
     }
 
     public static function homeFor(?UserRole $role): string

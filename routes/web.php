@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AdminRoleController;
 use App\Http\Controllers\Admin\AdminTeamController;
 use App\Http\Controllers\Admin\AiCreditController as AdminAiCreditController;
 use App\Http\Controllers\Admin\ApiHitController as AdminApiHitController;
+use App\Http\Controllers\Admin\BillingController as AdminBillingController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\CouponController as AdminCouponController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
@@ -124,7 +125,7 @@ Route::middleware('guest')->group(function () {
         ->name('otp.verify');
 });
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'verified', 'admin.two_factor'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 });
 
@@ -314,7 +315,7 @@ Route::middleware(['auth'])->group(function () {
 Route::post('razorpay/webhook', [RazorpayWebhookController::class, 'handle'])->name('razorpay.webhook');
 
 // Admin area
-Route::middleware(['auth', 'role:admin', 'admin.access'])->prefix('admin')->name('admin.')->group(function () {
+Route::middleware(['auth', 'role:admin', 'admin.two_factor', 'admin.access'])->prefix('admin')->name('admin.')->group(function () {
     // Overview / analytics
     Route::get('overview', [AdminDashboardController::class, 'index'])->name('overview');
 
@@ -364,6 +365,13 @@ Route::middleware(['auth', 'role:admin', 'admin.access'])->prefix('admin')->name
     Route::put('plans/page', [AdminPlanController::class, 'updatePage'])->name('plans.page');
     Route::patch('plans/{plan}', [AdminPlanController::class, 'update'])->name('plans.update');
     Route::delete('plans/{plan}', [AdminPlanController::class, 'destroy'])->name('plans.destroy');
+
+    // Billing (26 Dec 2026): every subscription, every payment and its invoice, and the GST list.
+    Route::get('subscriptions', [AdminBillingController::class, 'subscriptions'])->name('subscriptions.index');
+    Route::get('transactions', [AdminBillingController::class, 'transactions'])->name('transactions.index');
+    Route::get('transactions/{invoice}/pdf', [AdminBillingController::class, 'invoicePdf'])->name('transactions.pdf');
+    Route::get('tax', [AdminBillingController::class, 'tax'])->name('tax.index');
+    Route::get('tax/export', [AdminBillingController::class, 'exportTax'])->name('tax.export');
 
     // Job moderation
     Route::get('jobs', [AdminJobModerationController::class, 'index'])->name('jobs.index');
@@ -419,6 +427,7 @@ Route::middleware(['auth', 'role:admin', 'admin.access'])->prefix('admin')->name
     Route::post('team', [AdminTeamController::class, 'store'])->name('team.store');
     Route::patch('team/{user}/role', [AdminTeamController::class, 'updateRole'])->name('team.role');
     Route::post('team/{user}/reset-link', [AdminTeamController::class, 'resetLink'])->name('team.reset-link');
+    Route::post('team/{user}/reset-two-factor', [AdminTeamController::class, 'resetTwoFactor'])->name('team.reset-two-factor');
     Route::post('team/{user}/suspend', [AdminTeamController::class, 'suspend'])->name('team.suspend');
     Route::post('team/{user}/unsuspend', [AdminTeamController::class, 'unsuspend'])->name('team.unsuspend');
 

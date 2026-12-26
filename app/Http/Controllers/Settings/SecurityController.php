@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -44,6 +46,8 @@ class SecurityController extends Controller
             $request->ensureStateIsValid();
 
             $props['twoFactorEnabled'] = $request->user()->hasEnabledTwoFactorAuthentication();
+            // The admin panel stays closed without it, so the page says so.
+            $props['requiredForAdmin'] = $request->user()->isAdmin();
             $props['requiresConfirmation'] = Features::optionEnabled(Features::twoFactorAuthentication(), 'confirm');
         }
 
@@ -60,6 +64,27 @@ class SecurityController extends Controller
         ]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);
+
+        return back();
+    }
+
+    /**
+     * Email the signed-in user a link to choose a new password, for someone who does
+     * not know their current password. The link is opened after they log out.
+     */
+    public function sendResetLink(Request $request): RedirectResponse
+    {
+        try {
+            $status = PasswordBroker::sendResetLink(['email' => $request->user()->email]);
+        } catch (\Throwable) {
+            $status = null;
+        }
+
+        if ($status === PasswordBroker::RESET_LINK_SENT) {
+            Inertia::flash('toast', ['type' => 'success', 'message' => __('We emailed a reset link. Log out, then open the link to choose a new password.')]);
+        } else {
+            Inertia::flash('toast', ['type' => 'error', 'message' => __('The reset link could not be sent. Wait a minute, then try again.')]);
+        }
 
         return back();
     }

@@ -58,6 +58,12 @@ class EmailTemplateController extends Controller
             'action_url' => url('/dashboard'),
         ];
 
+        // A placeholder with no sample value shows as [name] rather than a blank gap.
+        $sample = array_merge(
+            collect($emailTemplate->placeholders ?? [])->mapWithKeys(fn (string $key) => [$key => "[{$key}]"])->all(),
+            $sample,
+        );
+
         $rendered = $emailTemplate->render($sample);
 
         try {

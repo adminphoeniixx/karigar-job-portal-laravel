@@ -36,6 +36,15 @@ defineOptions({
 
     <h1 class="sr-only">Security settings</h1>
 
+    <!-- Admins must have this on, so it comes first for them. -->
+    <ManageTwoFactor
+        v-if="requiredForAdmin"
+        :canManageTwoFactor="canManageTwoFactor"
+        :requiresConfirmation="requiresConfirmation"
+        :twoFactorEnabled="twoFactorEnabled"
+        requiredForAdmin
+    />
+
     <div class="space-y-6">
         <Heading
             variant="small"
@@ -104,9 +113,33 @@ defineOptions({
                 </Button>
             </div>
         </Form>
+
+        <div class="space-y-4 border-t pt-6">
+            <Heading
+                variant="small"
+                title="Forgot your current password?"
+                description="We email a reset link to your address. Log out first, then open the link to choose a new password."
+            />
+            <Form
+                action="/settings/security/reset-link"
+                method="post"
+                :options="{
+                    preserveScroll: true,
+                }"
+                v-slot="{ processing }"
+            >
+                <Button
+                    :disabled="processing"
+                    data-test="send-reset-link-button"
+                >
+                    Email me a reset link
+                </Button>
+            </Form>
+        </div>
     </div>
 
     <ManageTwoFactor
+        v-if="!requiredForAdmin"
         :canManageTwoFactor="canManageTwoFactor"
         :requiresConfirmation="requiresConfirmation"
         :twoFactorEnabled="twoFactorEnabled"

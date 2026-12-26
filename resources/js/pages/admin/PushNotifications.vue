@@ -152,6 +152,35 @@ const useDraft = (draft: Variation, index: number) => {
     usedDraft.value = index;
 };
 
+// Ready-made messages for the KYC steps. KYC is optional for karigars, so the wording never says it is required.
+const presets = [
+    {
+        label: 'KYC pending',
+        title: 'KYC poora karein',
+        body: 'KYC karne se employers ka bharosa badhta hai aur kaam jaldi milta hai. App me KYC kholkar documents bhejein.',
+    },
+    {
+        label: 'KYC approved',
+        title: 'KYC verify ho gaya',
+        body: 'Badhai ho! Aapka KYC verify ho gaya hai.',
+    },
+    {
+        label: 'KYC rejected',
+        title: 'KYC me sudhar karein',
+        body: 'Aapka KYC abhi verify nahi hua. App me reason dekhein aur sahi document dobara bhejein.',
+    },
+    {
+        label: 'Document missing',
+        title: 'Document ki photo bhejein',
+        body: 'KYC ke liye ek document ki photo abhi nahi aayi. App me KYC kholkar photo upload karein.',
+    },
+];
+
+const usePreset = (preset: { title: string; body: string }) => {
+    form.title = preset.title;
+    form.body = preset.body;
+};
+
 const canSubmit = computed(() => {
     if (!form.title.trim() || !form.body.trim()) return false;
     if (form.audience === 'worker') return !!form.worker_id;
@@ -275,6 +304,22 @@ const formatDate = (iso: string | null) =>
 
         <!-- Compose -->
         <form class="flex flex-col gap-4 rounded-2xl border bg-card p-5 shadow-sm" @submit.prevent="submit">
+            <!-- Ready-made KYC messages: one tap fills the title and message below. -->
+            <div>
+                <p class="mb-1.5 text-sm font-medium">Ready-made KYC messages</p>
+                <div class="flex flex-wrap gap-2">
+                    <button
+                        v-for="p in presets"
+                        :key="p.label"
+                        type="button"
+                        class="rounded-full border bg-background px-3 py-1.5 text-xs font-medium transition hover:bg-muted"
+                        @click="usePreset(p)"
+                    >
+                        {{ p.label }}
+                    </button>
+                </div>
+            </div>
+
             <div>
                 <label class="mb-1 block text-sm font-medium">Title</label>
                 <input

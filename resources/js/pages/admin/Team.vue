@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { KeyRound, UserCog } from '@lucide/vue';
+import { KeyRound, Plus, UserCog } from '@lucide/vue';
 import { ref } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 interface AdminRow {
     id: number;
@@ -14,6 +15,7 @@ interface AdminRow {
     is_self: boolean;
     can_change: boolean;
     created_at: string | null;
+    two_factor: boolean;
 }
 
 interface RoleOption {
@@ -40,10 +42,16 @@ const add = useForm<{ name: string; email: string; phone: string; admin_role_id:
     admin_role_id: null,
 });
 
+// The add form opens from the header button, in a dialog, so the list comes first.
+const addOpen = ref(false);
+
 const addAdmin = () => {
     add.post('/admin/team', {
         preserveScroll: true,
-        onSuccess: () => add.reset(),
+        onSuccess: () => {
+            add.reset();
+            addOpen.value = false;
+        },
     });
 };
 
@@ -67,6 +75,13 @@ const act = (admin: AdminRow, action: 'reset-link' | 'suspend' | 'unsuspend') =>
     router.post(`/admin/team/${admin.id}/${action}`, {}, { preserveScroll: true });
 };
 
+// For an admin who lost their phone: they set two-factor sign-in up again at their next sign-in.
+const resetTwoFactor = (admin: AdminRow) => {
+    if (window.confirm(`Reset two-factor sign-in for ${admin.name}? They set it up again the next time they sign in.`)) {
+        router.post(`/admin/team/${admin.id}/reset-two-factor`, {}, { preserveScroll: true });
+    }
+};
+
 const inputClass =
     'mt-1.5 w-full rounded-xl border bg-background px-3 py-2 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20';
 </script>
@@ -81,20 +96,29 @@ const inputClass =
             description="Who can sign in to this panel, and which parts of it each one may use. Roles are set under Roles & permissions."
         >
             <template #action>
-                <a href="/admin/roles" class="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-sm font-medium transition hover:bg-muted">
-                    <KeyRound class="size-4" /> Roles & permissions
-                </a>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        class="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-primary/90"
+                        @click="addOpen = true"
+                    >
+                        <Plus class="size-4" /> Add an admin
+                    </button>
+                    <a href="/admin/roles" class="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-sm font-medium transition hover:bg-muted">
+                        <KeyRound class="size-4" /> Roles & permissions
+                    </a>
+                </div>
             </template>
         </PageHeader>
 
         <!-- Add an admin: they get an email with a link to choose their own password. -->
-        <form class="grid gap-4 rounded-2xl border bg-card p-5 md:grid-cols-2 xl:grid-cols-5" @submit.prevent="addAdmin">
-            <div class="xl:col-span-5">
-                <h2 class="font-semibold">Add an admin</h2>
-                <p class="text-sm text-muted-foreground">
-                    They are emailed a link to choose their password. Until they do, they cannot sign in.
-                </p>
-            </div>
+        <Dialog :open="addOpen" @update:open="(open: boolean) => { if (!open) addOpen = false; }">
+            <DialogContent class="sm:max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>Add an admin</DialogTitle>
+                    <DialogDescription>They are emailed a link to choose their password. Until they do, they cannot sign in.</DialogDescription>
+                </DialogHeader>
+        <form class="grid gap-4 md:grid-cols-2" @submit.prevent="addAdmin">
             <label class="text-sm font-medium">
                 Name
                 <input v-model="add.name" required maxlength="120" :class="inputClass" />
@@ -130,6 +154,8 @@ const inputClass =
                 </button>
             </div>
         </form>
+            </DialogContent>
+        </Dialog>
 
         <div class="overflow-x-auto rounded-2xl border bg-card">
             <table class="w-full min-w-[860px] text-sm">
@@ -180,11 +206,17 @@ const inputClass =
                             >
                                 {{ admin.suspended ? 'Suspended' : 'Active' }}
                             </span>
+                            <span
+                                class="mt-1.5 block w-fit rounded-full px-2 py-0.5 text-xs ring-1"
+                                :class="admin.two_factor ? 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/20' : 'bg-amber-500/10 text-amber-700 ring-amber-500/20'"
+                            >
+                                {{ admin.two_factor ? '2FA on' : '2FA not set up' }}
+                            </span>
                         </td>
                         <td class="px-4 py-3">
                             <div class="flex flex-wrap justify-end gap-2">
                                 <button
-                                    v-if="admin.can_change"
+                                    v-if="admin.can_change || admin.is_self"
                                     class="rounded-lg border px-3 py-1.5 text-xs font-medium transition hover:bg-muted"
                                     @click="act(admin, 'reset-link')"
                                 >
@@ -203,6 +235,13 @@ const inputClass =
                                     @click="act(admin, 'unsuspend')"
                                 >
                                     Reinstate
+                                </button>
+                                <button
+                                    v-if="admin.can_change && admin.two_factor"
+                                    class="rounded-lg border px-3 py-1.5 text-xs font-medium transition hover:bg-muted"
+                                    @click="resetTwoFactor(admin)"
+                                >
+                                    Reset 2FA
                                 </button>
                                 <span v-if="!admin.can_change && !admin.is_self" class="text-xs text-muted-foreground">Needs a super admin</span>
                             </div>

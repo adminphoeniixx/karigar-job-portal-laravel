@@ -197,7 +197,7 @@ class VerificationCallController extends Controller
             ])
             ->withCount('verificationCalls')
             ->latest()
-            ->paginate(25)
+            ->paginate(50)
             ->withQueryString()
             ->through(function (User $user) {
                 $last = $user->verificationCalls->first();
@@ -248,7 +248,7 @@ class VerificationCallController extends Controller
             ->when($search !== '', fn (Builder $q) => $q->whereHas('user', fn (Builder $u) => $this->matching($u, $search)))
             ->when($bucket, fn (Builder $q) => $q->whereIn('status', self::BUCKETS[$bucket]))
             ->latest()
-            ->paginate(25)
+            ->paginate(50)
             ->withQueryString()
             ->through(fn (VerificationCall $call) => $this->callRow($call));
     }

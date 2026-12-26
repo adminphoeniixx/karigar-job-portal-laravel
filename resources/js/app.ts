@@ -1,5 +1,6 @@
 import { createInertiaApp } from '@inertiajs/vue3';
 import { createApp, h } from 'vue';
+import { Toaster } from '@/components/ui/sonner';
 import { initializeTheme } from '@/composables/useAppearance';
 import { i18n } from '@/i18n';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -41,7 +42,9 @@ createInertiaApp({
         }
     },
     setup({ el, App, props, plugin }) {
-        const app = createApp({ render: () => h(App, props) })
+        // Beside the page rather than in a layout, so messages also show on pages without
+        // the sidebar: sign-in, the home page, a public job.
+        const app = createApp({ render: () => [h(App, props), h(Toaster)] })
             .use(plugin)
             .use(i18n);
 

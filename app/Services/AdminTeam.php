@@ -8,6 +8,7 @@ use App\Models\AdminRole;
 use App\Models\User;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
 use Throwable;
 
 /**
@@ -91,11 +92,13 @@ class AdminTeam
 
     /**
      * Email the admin a link to choose a new password. Used for "I forgot it" when
-     * another admin is the one who can help.
+     * another admin is the one who can help, or when the admin asks for their own link.
      */
     public function sendResetLink(User $admin, User $actor): void
     {
-        $this->assertCanChange($actor, $admin);
+        if (! $actor->is($admin)) {
+            $this->assertCanChange($actor, $admin);
+        }
 
         try {
             $status = $this->sendSetupLink($admin);
@@ -106,6 +109,18 @@ class AdminTeam
         if ($status !== Password::RESET_LINK_SENT) {
             throw new AdminTeamRefused(__('A reset link was sent a moment ago. Wait a minute, then try again.'));
         }
+    }
+
+    /**
+     * Switch an admin's two-factor sign-in off, for a lost phone. They set it up again
+     * before the admin panel opens for them.
+     */
+    public function resetTwoFactor(User $admin, User $actor): void
+    {
+        $this->assertNotSelf($actor, $admin);
+        $this->assertCanChange($actor, $admin);
+
+        app(DisableTwoFactorAuthentication::class)($admin);
     }
 
     /**
@@ -176,10 +191,24 @@ class AdminTeam
         }
     }
 
+    /**
+     * The reason this admin may not hand out a role, or null when they may.
+     */
+    public function roleRefusal(User $actor, AdminRole $role): ?string
+    {
+        if ($this->canGive($actor, $role)) {
+            return null;
+        }
+
+        return __('The role ":role" gives access you do not have, so you cannot give it out.', ['role' => $role->name]);
+    }
+
     private function assertCanGive(User $actor, AdminRole $role): void
     {
-        if (! $this->canGive($actor, $role)) {
-            throw new AdminTeamRefused(__('The role ":role" gives access you do not have, so you cannot give it out.', ['role' => $role->name]));
+        $refusal = $this->roleRefusal($actor, $role);
+
+        if ($refusal !== null) {
+            throw new AdminTeamRefused($refusal);
         }
     }
 

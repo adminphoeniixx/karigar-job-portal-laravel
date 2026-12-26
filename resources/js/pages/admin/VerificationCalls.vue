@@ -2,6 +2,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { AlertTriangle, CalendarClock, ChevronDown, PhoneCall, Search, X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import AdminPager from '@/components/AdminPager.vue';
 import PageHeader from '@/components/PageHeader.vue';
 
 type Paginated<T> = { data: T[]; links: { url: string | null; label: string; active: boolean }[] };
@@ -145,19 +146,27 @@ const unitMinutes = { minutes: 1, hours: 60, days: 1440 } as const;
 // The server checks the stored minutes, so its message is keyed by that name, not by the typed value.
 const delayError = computed(() => (form.errors as Record<string, string | undefined>).delay_minutes);
 
+// The longest first-call delay the server takes: 7 days, whichever unit is typed.
+const delayMax = computed(() => ({ minutes: 10080, hours: 168, days: 7 })[form.delay_unit]);
+
+// Any other refused field is listed under the form, so a refused save never fails silently.
+const otherErrors = computed(() =>
+    Object.entries(form.errors as Record<string, string | undefined>)
+        .filter(([field]) => field !== 'delay_minutes')
+        .map(([, message]) => message),
+);
+
 const saveSettings = () => {
-    router.patch(
-        '/admin/verification-calls/settings',
-        {
-            enabled: form.enabled,
-            timing: form.timing,
-            delay_minutes: Math.round(Number(form.delay_value) * unitMinutes[form.delay_unit]),
-            next_day_at: form.next_day_at,
-            attempts: form.attempts,
-            retry_minutes: form.retry_minutes,
-        },
-        { preserveScroll: true },
-    );
+    form
+        .transform((data) => ({
+            enabled: data.enabled,
+            timing: data.timing,
+            delay_minutes: Math.round(Number(data.delay_value) * unitMinutes[data.delay_unit]),
+            next_day_at: data.next_day_at,
+            attempts: data.attempts,
+            retry_minutes: data.retry_minutes,
+        }))
+        .patch('/admin/verification-calls/settings', { preserveScroll: true });
 };
 
 const date = (iso: string | null) =>
@@ -344,7 +353,7 @@ const sourceText = (c: CallRow) => {
                     <label class="flex flex-wrap items-center gap-2">
                         <input v-model="form.timing" type="radio" value="delay" class="accent-primary" />
                         After
-                        <input v-model.number="form.delay_value" type="number" min="0" max="999" class="w-20 rounded-lg border bg-background px-2 py-1" :disabled="form.timing !== 'delay'" />
+                        <input v-model.number="form.delay_value" type="number" min="0" :max="delayMax" class="w-20 rounded-lg border bg-background px-2 py-1" :disabled="form.timing !== 'delay'" />
                         <select v-model="form.delay_unit" class="rounded-lg border bg-background px-2 py-1" :disabled="form.timing !== 'delay'">
                             <option value="minutes">minutes</option>
                             <option value="hours">hours</option>
@@ -383,6 +392,9 @@ const sourceText = (c: CallRow) => {
                     >
                         Save timing
                     </button>
+                    <ul v-if="otherErrors.length" class="mt-2 space-y-1 text-xs text-rose-600">
+                        <li v-for="(message, i) in otherErrors" :key="i">{{ message }}</li>
+                    </ul>
                 </div>
             </div>
         </form>
@@ -550,16 +562,6 @@ const sourceText = (c: CallRow) => {
             </div>
         </template>
 
-        <nav v-if="(accounts ?? calls)?.links && (accounts ?? calls)!.links.length > 3" class="flex flex-wrap gap-1">
-            <Link
-                v-for="link in (accounts ?? calls)!.links"
-                :key="link.label"
-                :href="link.url ?? ''"
-                preserve-scroll
-                class="rounded-lg border px-3 py-1.5 text-sm"
-                :class="[link.active ? 'bg-primary text-white' : 'bg-card', !link.url && 'pointer-events-none opacity-40']"
-                v-html="link.label"
-            />
-        </nav>
+        <AdminPager v-if="accounts ?? calls" :paginator="(accounts ?? calls)!" :noun="accounts ? 'accounts' : 'calls'" />
     </div>
 </template>

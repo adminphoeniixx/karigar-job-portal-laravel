@@ -19,15 +19,22 @@ use App\Support\Verification;
 use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
         $user = $request->user();
+
+        // The Overview is the one admin home (26 Dec 2026). An admin whose role can
+        // open it goes there; anyone else keeps this page, which shows only their numbers.
+        if ($user->role === UserRole::Admin && $user->adminCan('overview')) {
+            return redirect()->route('admin.overview');
+        }
 
         $payload = match ($user->role) {
             UserRole::Employer => $this->employer($user),

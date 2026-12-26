@@ -8,6 +8,7 @@ use App\Models\Coupon;
 use App\Models\Plan;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 use Inertia\Inertia;
@@ -81,6 +82,18 @@ class CouponController extends Controller
         $data['code'] = strtoupper(trim($data['code']));
         $data['plan_ids'] = ! empty($data['plan_ids']) ? array_values($data['plan_ids']) : null;
 
+        // The admin types Indian time (the date pickers are IST); the database keeps UTC.
+        foreach (['starts_at', 'expires_at'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $data[$field] = $this->fromIndianTime($data[$field]);
+            }
+        }
+
         return $data;
+    }
+
+    private function fromIndianTime(?string $value): ?Carbon
+    {
+        return $value === null || $value === '' ? null : Carbon::parse($value, config('app.display_timezone'))->utc();
     }
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AdminPager from '@/components/AdminPager.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { HardHat, MapPin, Search, X } from '@lucide/vue';
 import { computed, reactive, watch } from 'vue';
@@ -19,6 +20,7 @@ interface Worker {
     kyc: string | null;
     suspended: boolean;
     joined: string;
+    ai_call: { label: string; tone: string; at: string | null };
 }
 
 const props = defineProps<{
@@ -111,6 +113,7 @@ const go = (url: string | null) => url && router.get(url, {}, { preserveState: t
                             <th class="px-5 py-3 font-medium">Exp</th>
                             <th class="px-5 py-3 font-medium">KYC</th>
                             <th class="px-5 py-3 font-medium">Available</th>
+                            <th class="px-5 py-3 font-medium">AI call</th>
                             <th class="px-5 py-3 font-medium">Joined</th>
                         </tr>
                     </thead>
@@ -141,26 +144,31 @@ const go = (url: string | null) => url && router.get(url, {}, { preserveState: t
                             <td class="px-5 py-3.5">
                                 <span class="size-2.5 rounded-full" :class="w.available ? 'inline-block bg-emerald-500' : 'inline-block bg-muted-foreground/30'"></span>
                             </td>
+                            <td class="px-5 py-3.5 whitespace-nowrap">
+                                <span
+                                    class="rounded-full px-2 py-0.5 text-xs font-semibold"
+                                    :class="{
+                                        'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300': w.ai_call.tone === 'emerald',
+                                        'bg-sky-500/10 text-sky-700 dark:text-sky-300': w.ai_call.tone === 'sky',
+                                        'bg-amber-500/10 text-amber-700 dark:text-amber-300': w.ai_call.tone === 'amber',
+                                        'bg-rose-500/10 text-rose-700 dark:text-rose-300': w.ai_call.tone === 'rose',
+                                        'bg-muted text-muted-foreground': w.ai_call.tone === 'muted',
+                                    }"
+                                >
+                                    {{ w.ai_call.label }}
+                                </span>
+                                <div v-if="w.ai_call.at" class="mt-0.5 text-xs text-muted-foreground">{{ w.ai_call.at }}</div>
+                            </td>
                             <td class="px-5 py-3.5 whitespace-nowrap text-muted-foreground">{{ w.joined }}</td>
                         </tr>
                         <tr v-if="workers.data.length === 0">
-                            <td colspan="7" class="px-5 py-16 text-center text-muted-foreground">No karigars match these filters.</td>
+                            <td colspan="8" class="px-5 py-16 text-center text-muted-foreground">No karigars match these filters.</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
         </div>
 
-        <div v-if="workers.links.length > 3" class="flex flex-wrap justify-center gap-1">
-            <button
-                v-for="(link, i) in workers.links"
-                :key="i"
-                :disabled="!link.url"
-                class="min-w-9 rounded-lg border px-3 py-1.5 text-sm transition disabled:opacity-40"
-                :class="link.active ? 'border-orange-500 bg-orange-500/10 font-semibold text-orange-600 dark:text-orange-300' : 'hover:bg-muted'"
-                @click="go(link.url)"
-                v-html="link.label"
-            />
-        </div>
+        <AdminPager :paginator="workers" noun="karigars" />
     </div>
 </template>

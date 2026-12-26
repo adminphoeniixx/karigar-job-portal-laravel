@@ -32,7 +32,7 @@ class AiCreditController extends Controller
             ->when($type !== null, fn (Builder $b) => $b->where('type', $type))
             ->when($q !== '', fn (Builder $b) => $b->whereHas('employer', fn (Builder $u) => $this->matchEmployer($u, $q)))
             ->latest('id')
-            ->paginate(25)
+            ->paginate(50)
             ->withQueryString()
             ->through(fn (AiCreditEntry $entry) => [
                 ...$entry->toRow(),

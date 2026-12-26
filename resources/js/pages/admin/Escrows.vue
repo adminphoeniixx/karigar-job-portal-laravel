@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AdminPager from '@/components/AdminPager.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ShieldCheck, Send, Undo2, AlertTriangle } from '@lucide/vue';
 import { ref, watch } from 'vue';
@@ -15,6 +16,7 @@ interface Row {
     status: string;
     status_label: string;
     created_at: string;
+    joined: string;
 }
 
 const props = defineProps<{
@@ -97,7 +99,7 @@ const canRelease = (s: string) => s === 'funded' || s === 'release_requested' ||
                         <span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="statusBadge[e.status]">{{ e.status_label }}</span>
                     </div>
                     <div class="truncate text-xs text-muted-foreground">
-                        {{ e.employer }} → {{ e.worker }} · {{ e.created_at }}
+                        {{ e.employer }} → {{ e.worker }} · {{ e.joined }}
                     </div>
                 </div>
                 <div class="flex items-center gap-4">
@@ -125,16 +127,6 @@ const canRelease = (s: string) => s === 'funded' || s === 'release_requested' ||
         </div>
 
         <!-- Pagination -->
-        <div v-if="escrows.links.length > 3" class="flex flex-wrap justify-center gap-1">
-            <Link
-                v-for="(l, i) in escrows.links"
-                :key="i"
-                :href="l.url ?? ''"
-                preserve-scroll
-                class="rounded-lg px-3 py-1.5 text-sm transition"
-                :class="[l.active ? 'bg-orange-500 text-white' : l.url ? 'border hover:bg-muted' : 'cursor-default text-muted-foreground opacity-50']"
-                v-html="l.label"
-            />
-        </div>
+        <AdminPager :paginator="escrows" noun="escrows" />
     </div>
 </template>

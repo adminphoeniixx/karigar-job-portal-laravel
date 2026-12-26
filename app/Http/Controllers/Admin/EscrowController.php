@@ -26,7 +26,7 @@ class EscrowController extends Controller
             ->with(['employer:id,name', 'worker:id,name', 'application:id,job_listing_id', 'application.job:id,title'])
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
             ->latest()
-            ->paginate(20)
+            ->paginate(50)
             ->withQueryString()
             ->through(fn (Escrow $e) => [
                 'id' => $e->id,
@@ -39,6 +39,7 @@ class EscrowController extends Controller
                 'status' => $e->status->value,
                 'status_label' => $e->status->label(),
                 'created_at' => $e->created_at?->diffForHumans(),
+                'joined' => $e->created_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
             ]);
 
         return Inertia::render('admin/Escrows', [

@@ -117,6 +117,11 @@ class OtpAuthController extends Controller
         $user = User::where('phone', $data['phone'])->first();
         $isNew = false;
 
+        // A phone code alone would skip an admin's password and two-factor code.
+        if ($user?->isAdmin()) {
+            throw ValidationException::withMessages(['otp' => __('This number belongs to an admin account. Admins sign in with their email and password.')]);
+        }
+
         if (! $user) {
             $isNew = true;
             $user = User::create([

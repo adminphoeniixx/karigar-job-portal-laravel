@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { Activity, Bookmark, BriefcaseBusiness, Building2, ChartColumn, ClipboardCheck, Coins, CreditCard, Crown, FileText, Gauge, HardHat, KeyRound, Layers, LayoutGrid, LifeBuoy, Mail, MessageSquare, PhoneCall, Plus, Search, Send, Settings, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Star, Tags, TicketPercent, UserCog, UserRound, Users, UsersRound } from '@lucide/vue';
+import { Activity, Bookmark, BriefcaseBusiness, Building2, Calculator, ChartColumn, ClipboardCheck, Coins, CreditCard, Crown, FileText, Gauge, HardHat, KeyRound, Layers, LayoutGrid, LifeBuoy, Mail, MessageSquare, PhoneCall, Plus, Receipt, Search, Send, Settings, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Star, Tags, TicketPercent, UserCog, UserRound, Users, UsersRound } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppLogo from '@/components/AppLogo.vue';
@@ -68,7 +68,6 @@ const navByRole = computed((): Record<string, AdminNavItem[]> => ({
         { title: t('help.menu'), href: '/help', icon: LifeBuoy },
     ],
     admin: [
-        { title: 'Dashboard', href: dashboard().url, icon: LayoutGrid },
         { title: 'Overview', href: '/admin/overview', icon: Gauge, section: 'overview' },
         { title: 'Reports', href: '/admin/reports', icon: ChartColumn, section: 'reports' },
         { title: 'Employers', href: '/admin/employers', icon: Building2, section: 'directory' },
@@ -80,6 +79,9 @@ const navByRole = computed((): Record<string, AdminNavItem[]> => ({
         { title: 'AI Verification Calls', href: '/admin/verification-calls', icon: PhoneCall, section: 'verification_calls' },
         { title: 'Categories', href: '/admin/categories', icon: Tags, section: 'categories' },
         { title: 'Plans & Limits', href: '/admin/plans', icon: Layers, section: 'plans' },
+        { title: 'Subscriptions', href: '/admin/subscriptions', icon: CreditCard, section: 'billing' },
+        { title: 'Transactions', href: '/admin/transactions', icon: Receipt, section: 'billing' },
+        { title: 'GST & tax', href: '/admin/tax', icon: Calculator, section: 'billing' },
         { title: 'AI Credits', href: '/admin/ai-credits', icon: Coins, section: 'ai_credits' },
         { title: 'Coupons', href: '/admin/coupons', icon: TicketPercent, section: 'coupons' },
         { title: 'Email Templates', href: '/admin/email-templates', icon: Mail, section: 'email_templates' },

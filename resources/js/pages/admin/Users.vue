@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AdminPager from '@/components/AdminPager.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Users as UsersIcon, Search, Ban, Database, RotateCcw, Trash2 } from '@lucide/vue';
 import { reactive, ref, watch } from 'vue';
@@ -12,6 +13,7 @@ interface Row {
     role: string;
     suspended: boolean;
     created_at: string;
+    joined: string;
     is_employer: boolean;
     quota_bonus: number | null;
     quota_total: number | null;
@@ -101,7 +103,7 @@ const roleBadge: Record<string, string> = {
                         <span class="rounded-full px-2 py-0.5 text-xs font-semibold capitalize" :class="roleBadge[u.role]">{{ u.role === 'worker' ? 'karigar' : u.role }}</span>
                         <span v-if="u.suspended" class="rounded-full bg-rose-500/10 px-2 py-0.5 text-xs font-semibold text-rose-600 dark:text-rose-400">Suspended</span>
                     </div>
-                    <div class="truncate text-xs text-muted-foreground">{{ [u.phone, u.email].filter(Boolean).join(' · ') }} · joined {{ u.created_at }}</div>
+                    <div class="truncate text-xs text-muted-foreground">{{ [u.phone, u.email].filter(Boolean).join(' · ') }} · joined {{ u.joined }}</div>
                     <!-- Employer worker-database quota -->
                     <div v-if="u.is_employer" class="mt-2 flex flex-wrap items-center gap-2 text-xs">
                         <span class="inline-flex items-center gap-1 text-muted-foreground"><Database class="size-3.5" /> Karigar Database contacts: <strong class="text-foreground">{{ (u.quota_total ?? 0).toLocaleString('en-IN') }}</strong> (plan + extra)</span>
@@ -146,16 +148,6 @@ const roleBadge: Record<string, string> = {
         </div>
 
         <!-- Pagination -->
-        <div v-if="users.links.length > 3" class="flex flex-wrap justify-center gap-1">
-            <Link
-                v-for="(l, i) in users.links"
-                :key="i"
-                :href="l.url ?? ''"
-                preserve-scroll
-                class="rounded-lg px-3 py-1.5 text-sm transition"
-                :class="[l.active ? 'bg-orange-500 text-white' : l.url ? 'border hover:bg-muted' : 'cursor-default text-muted-foreground opacity-50']"
-                v-html="l.label"
-            />
-        </div>
+        <AdminPager :paginator="users" noun="users" />
     </div>
 </template>

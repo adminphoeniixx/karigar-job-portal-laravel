@@ -40,6 +40,7 @@ class AdminTeamController extends Controller
                     'is_super' => $admin->adminRole->is_super,
                 ],
                 'suspended' => $admin->isSuspended(),
+                'two_factor' => $admin->hasEnabledTwoFactorAuthentication(),
                 'is_self' => $actor->is($admin),
                 'can_change' => $team->canChange($actor, $admin),
                 'created_at' => $admin->created_at?->diffForHumans(),
@@ -75,9 +76,19 @@ class AdminTeamController extends Controller
             'admin_role_id' => ['required', 'integer', Rule::exists('admin_roles', 'id')],
         ]);
 
+        // A role the admin does not hold is refused before anything is saved. The reason goes on
+        // the role field, so the form keeps what was typed and the dialog stays open.
+        $role = AdminRole::query()->find($data['admin_role_id']);
+        $refusal = $role === null ? null : $team->roleRefusal($request->user(), $role);
+
+        if ($refusal !== null) {
+            return back()->withErrors(['admin_role_id' => $refusal]);
+        }
+
         try {
             $admin = $team->create($data, $request->user());
         } catch (AdminTeamRefused $e) {
+            // Only the setup email can fail now: the admin exists, so the form closes and the note says what to do.
             return back()->with('error', $e->getMessage());
         }
 
@@ -132,5 +143,19 @@ class AdminTeamController extends Controller
         }
 
         return back()->with('success', __(':name can sign in again.', ['name' => $user->name]));
+    }
+
+    /**
+     * Switch an admin's two-factor sign-in off, for a lost phone. They set it up again at their next sign-in.
+     */
+    public function resetTwoFactor(Request $request, User $user, AdminTeam $team): RedirectResponse
+    {
+        try {
+            $team->resetTwoFactor($user, $request->user());
+        } catch (AdminTeamRefused $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', __(':name will set up two-factor sign-in again at their next sign-in.', ['name' => $user->name]));
     }
 }

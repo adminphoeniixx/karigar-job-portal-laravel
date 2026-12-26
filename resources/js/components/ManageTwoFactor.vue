@@ -13,12 +13,14 @@ export type Props = {
     canManageTwoFactor?: boolean;
     requiresConfirmation?: boolean;
     twoFactorEnabled?: boolean;
+    requiredForAdmin?: boolean;
 };
 
 withDefaults(defineProps<Props>(), {
     canManageTwoFactor: false,
     requiresConfirmation: false,
     twoFactorEnabled: false,
+    requiredForAdmin: false,
 });
 
 const { hasSetupData, clearTwoFactorAuthData } = useTwoFactorAuth();
@@ -39,6 +41,10 @@ onUnmounted(() => clearTwoFactorAuthData());
             v-if="!twoFactorEnabled"
             class="flex flex-col items-start justify-start space-y-4"
         >
+            <p v-if="requiredForAdmin" class="text-sm font-medium text-amber-700 dark:text-amber-300">
+                Required for admin accounts. The admin panel stays closed until this is on. You need an
+                authenticator app on your phone, such as Google Authenticator.
+            </p>
             <p class="text-sm text-muted-foreground">
                 When you enable two-factor authentication, you will be prompted
                 for a secure pin during login. This pin can be retrieved from a
@@ -72,14 +78,17 @@ onUnmounted(() => clearTwoFactorAuthData());
             <div class="relative inline">
                 <Form v-bind="disable.form()" #default="{ processing }">
                     <Button
-                        variant="destructive"
+                        :variant="requiredForAdmin ? 'outline' : 'destructive'"
                         type="submit"
                         :disabled="processing"
                     >
-                        Disable 2FA
+                        {{ requiredForAdmin ? 'Move to a new phone' : 'Disable 2FA' }}
                     </Button>
                 </Form>
             </div>
+            <p v-if="requiredForAdmin" class="text-sm text-muted-foreground">
+                This removes the old phone, so you can scan a new code. The admin panel stays closed until the new phone is set up.
+            </p>
 
             <TwoFactorRecoveryCodes />
         </div>

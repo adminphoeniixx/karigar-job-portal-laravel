@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Check, Pencil, Plus, TicketPercent, Trash2 } from '@lucide/vue';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 interface Coupon {
     id: number;
@@ -33,6 +34,8 @@ defineProps<{ coupons: Coupon[]; plans: PlanOption[] }>();
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Coupons', href: '/admin/coupons' }] } });
 
+// The list comes first. "New coupon" and "Edit" open the same form in a dialog.
+const dialogOpen = ref(false);
 const editingId = ref<number | null>(null);
 
 const blank = () => ({
@@ -53,12 +56,45 @@ const blank = () => ({
 
 const form = useForm(blank());
 
-const dt = (v: string | null) => (v ? v.slice(0, 16) : '');
+// Dates are typed and shown in Indian time (IST), as the admin thinks of them. The server keeps UTC.
+const istInput = (v: string | null) => {
+    if (!v) return '';
+
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    }).formatToParts(new Date(v));
+    const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+
+    return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`;
+};
+
+// Errors that are not shown beside their field are listed at the top of the form.
+const inlineErrorFields = ['code', 'discount_value', 'expires_at', 'razorpay_offer_id'];
+const otherErrors = computed(() =>
+    Object.entries(form.errors as Record<string, string | undefined>)
+        .filter(([field]) => !inlineErrorFields.includes(field))
+        .map(([, message]) => message),
+);
+
+const openNew = () => {
+    editingId.value = null;
+    form.defaults(blank());
+    form.reset();
+    form.clearErrors();
+    dialogOpen.value = true;
+};
 
 const startEdit = (c: Coupon) => {
     editingId.value = c.id;
     form.defaults(blank());
     form.reset();
+    form.clearErrors();
     form.code = c.code;
     form.description = c.description ?? '';
     form.discount_type = c.discount_type;
@@ -69,13 +105,14 @@ const startEdit = (c: Coupon) => {
     form.plan_ids = c.plan_ids ?? [];
     form.max_redemptions = c.max_redemptions;
     form.per_user_limit = c.per_user_limit;
-    form.starts_at = dt(c.starts_at);
-    form.expires_at = dt(c.expires_at);
+    form.starts_at = istInput(c.starts_at);
+    form.expires_at = istInput(c.expires_at);
     form.is_active = c.is_active;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    dialogOpen.value = true;
 };
 
 const cancelEdit = () => {
+    dialogOpen.value = false;
     editingId.value = null;
     form.reset();
     form.clearErrors();
@@ -108,106 +145,16 @@ const discountLabel = (c: Coupon) =>
     <Head title="Coupons" />
 
     <div class="flex w-full flex-col gap-6 p-4 md:p-6 lg:p-8">
-        <PageHeader :icon="TicketPercent" title="Discount Coupons" description="Create discount codes employers can apply at subscription checkout." />
-
-        <!-- Create / edit form -->
-        <form class="flex flex-col gap-4 rounded-2xl border bg-card p-5 shadow-sm" @submit.prevent="submit">
-            <div class="flex items-center justify-between">
-                <h3 class="font-semibold">{{ editingId ? 'Edit coupon' : 'New coupon' }}</h3>
-                <button v-if="editingId" type="button" class="text-xs text-muted-foreground hover:text-foreground" @click="cancelEdit">Cancel edit</button>
-            </div>
-
-            <div class="grid gap-4 sm:grid-cols-2">
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-muted-foreground">Code</label>
-                    <input v-model="form.code" placeholder="WELCOME20" class="w-full rounded-xl border bg-background px-3 py-2 text-sm uppercase focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
-                    <p v-if="form.errors.code" class="mt-1 text-xs text-rose-500">{{ form.errors.code }}</p>
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-muted-foreground">Description (optional)</label>
-                    <input v-model="form.description" placeholder="First month launch offer" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-muted-foreground">Discount type</label>
-                    <select v-model="form.discount_type" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40">
-                        <option value="percent">Percentage (%)</option>
-                        <option value="flat">Flat amount (₹)</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ form.discount_type === 'percent' ? 'Percent off' : 'Amount off (₹)' }}</label>
-                    <input v-model.number="form.discount_value" type="number" min="0" step="0.01" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
-                    <p v-if="form.errors.discount_value" class="mt-1 text-xs text-rose-500">{{ form.errors.discount_value }}</p>
-                </div>
-                <div v-if="form.discount_type === 'percent'">
-                    <label class="mb-1 block text-xs font-medium text-muted-foreground">Max discount cap ₹ (optional)</label>
-                    <input v-model.number="form.max_discount_amount" type="number" min="0" step="0.01" placeholder="e.g. 500" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-muted-foreground">Minimum plan price ₹ (optional)</label>
-                    <input v-model.number="form.min_amount" type="number" min="0" step="0.01" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-muted-foreground">Total redemption limit (blank = unlimited)</label>
-                    <input v-model.number="form.max_redemptions" type="number" min="1" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-muted-foreground">Per-user limit (0 = unlimited)</label>
-                    <input v-model.number="form.per_user_limit" type="number" min="0" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-muted-foreground">Starts at (optional)</label>
-                    <input v-model="form.starts_at" type="datetime-local" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-medium text-muted-foreground">Expires at (optional)</label>
-                    <input v-model="form.expires_at" type="datetime-local" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
-                    <p v-if="form.errors.expires_at" class="mt-1 text-xs text-rose-500">{{ form.errors.expires_at }}</p>
-                </div>
-            </div>
-
-            <!-- Razorpay offer -->
-            <div>
-                <label class="mb-1 block text-xs font-medium text-muted-foreground">Razorpay Offer ID</label>
-                <input v-model="form.razorpay_offer_id" required placeholder="offer_XXXXXXXXXXXX" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
-                <p v-if="form.errors.razorpay_offer_id" class="mt-1 text-xs text-rose-600">{{ form.errors.razorpay_offer_id }}</p>
-                <p v-else class="mt-1 text-xs text-muted-foreground">
-                    Create the offer in Razorpay Dashboard → Offers first, with the same discount, and paste its ID here. Razorpay charges what the offer says, and the invoice shows this coupon's discount, so the two must match.
-                </p>
-            </div>
-
-            <!-- Plans -->
-            <div>
-                <label class="mb-1.5 block text-xs font-medium text-muted-foreground">Applies to plans (none selected = all plans)</label>
-                <div class="flex flex-wrap gap-2">
-                    <button
-                        v-for="p in plans"
-                        :key="p.id"
-                        type="button"
-                        class="rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-inset transition"
-                        :class="form.plan_ids.includes(p.id) ? 'bg-orange-500/10 text-orange-600 ring-orange-500/30 dark:text-orange-300' : 'bg-muted text-muted-foreground ring-border hover:bg-muted/70'"
-                        @click="togglePlan(p.id)"
-                    >
-                        {{ p.name }} · ₹{{ p.price }}
-                    </button>
-                </div>
-            </div>
-
-            <label class="flex items-center gap-2 text-sm">
-                <input v-model="form.is_active" type="checkbox" class="size-4 rounded border-input text-orange-600 focus:ring-orange-500/40" />
-                Active
-            </label>
-
-            <div>
-                <button
-                    type="submit"
-                    :disabled="form.processing"
-                    class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 active:scale-95 disabled:opacity-60"
-                >
-                    <component :is="editingId ? Check : Plus" class="size-4" /> {{ editingId ? 'Save changes' : 'Create coupon' }}
-                </button>
-            </div>
-        </form>
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <PageHeader :icon="TicketPercent" title="Discount Coupons" description="Create discount codes employers can apply at subscription checkout." />
+            <button
+                type="button"
+                class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 active:scale-95"
+                @click="openNew"
+            >
+                <Plus class="size-4" /> New coupon
+            </button>
+        </div>
 
         <!-- List -->
         <div class="overflow-hidden rounded-2xl border bg-card shadow-sm">
@@ -241,5 +188,111 @@ const discountLabel = (c: Coupon) =>
                 </div>
             </div>
         </div>
+
+        <!-- Create / edit form, opened from "New coupon" or a row's Edit -->
+        <Dialog :open="dialogOpen" @update:open="(open: boolean) => { if (!open) cancelEdit(); }">
+            <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>{{ editingId ? 'Edit coupon' : 'New coupon' }}</DialogTitle>
+                </DialogHeader>
+
+                <form class="flex flex-col gap-4" @submit.prevent="submit">
+                    <ul v-if="otherErrors.length" class="rounded-xl bg-rose-500/10 px-4 py-3 text-xs text-rose-600 dark:text-rose-300">
+                        <li v-for="(message, i) in otherErrors" :key="i">{{ message }}</li>
+                    </ul>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-muted-foreground">Code</label>
+                            <input v-model="form.code" placeholder="WELCOME20" class="w-full rounded-xl border bg-background px-3 py-2 text-sm uppercase focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                            <p v-if="form.errors.code" class="mt-1 text-xs text-rose-500">{{ form.errors.code }}</p>
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-muted-foreground">Description (optional)</label>
+                            <input v-model="form.description" placeholder="First month launch offer" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-muted-foreground">Discount type</label>
+                            <select v-model="form.discount_type" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40">
+                                <option value="percent">Percentage (%)</option>
+                                <option value="flat">Flat amount (₹)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-muted-foreground">{{ form.discount_type === 'percent' ? 'Percent off' : 'Amount off (₹)' }}</label>
+                            <input v-model.number="form.discount_value" type="number" min="0" step="0.01" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                            <p v-if="form.errors.discount_value" class="mt-1 text-xs text-rose-500">{{ form.errors.discount_value }}</p>
+                        </div>
+                        <div v-if="form.discount_type === 'percent'">
+                            <label class="mb-1 block text-xs font-medium text-muted-foreground">Max discount cap ₹ (optional)</label>
+                            <input v-model.number="form.max_discount_amount" type="number" min="0" step="0.01" placeholder="e.g. 500" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-muted-foreground">Minimum plan price ₹ (optional)</label>
+                            <input v-model.number="form.min_amount" type="number" min="0" step="0.01" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-muted-foreground">Total redemption limit (blank = unlimited)</label>
+                            <input v-model.number="form.max_redemptions" type="number" min="1" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-muted-foreground">Per-user limit (0 = unlimited)</label>
+                            <input v-model.number="form.per_user_limit" type="number" min="0" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-muted-foreground">Starts at (optional)</label>
+                            <input v-model="form.starts_at" type="datetime-local" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-muted-foreground">Expires at (optional)</label>
+                            <input v-model="form.expires_at" type="datetime-local" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                            <p v-if="form.errors.expires_at" class="mt-1 text-xs text-rose-500">{{ form.errors.expires_at }}</p>
+                        </div>
+                    </div>
+
+                    <!-- Razorpay offer -->
+                    <div>
+                        <label class="mb-1 block text-xs font-medium text-muted-foreground">Razorpay Offer ID</label>
+                        <input v-model="form.razorpay_offer_id" required placeholder="offer_XXXXXXXXXXXX" class="w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                        <p v-if="form.errors.razorpay_offer_id" class="mt-1 text-xs text-rose-600">{{ form.errors.razorpay_offer_id }}</p>
+                        <p v-else class="mt-1 text-xs text-muted-foreground">
+                            Create the offer in Razorpay Dashboard → Offers first, with the same discount, and paste its ID here. Razorpay charges what the offer says, and the invoice shows this coupon's discount, so the two must match.
+                        </p>
+                    </div>
+
+                    <!-- Plans -->
+                    <div>
+                        <label class="mb-1.5 block text-xs font-medium text-muted-foreground">Applies to plans (none selected = all plans)</label>
+                        <div class="flex flex-wrap gap-2">
+                            <button
+                                v-for="p in plans"
+                                :key="p.id"
+                                type="button"
+                                class="rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-inset transition"
+                                :class="form.plan_ids.includes(p.id) ? 'bg-orange-500/10 text-orange-600 ring-orange-500/30 dark:text-orange-300' : 'bg-muted text-muted-foreground ring-border hover:bg-muted/70'"
+                                @click="togglePlan(p.id)"
+                            >
+                                {{ p.name }} · ₹{{ p.price }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <label class="flex items-center gap-2 text-sm">
+                        <input v-model="form.is_active" type="checkbox" class="size-4 rounded border-input text-orange-600 focus:ring-orange-500/40" />
+                        Active
+                    </label>
+
+                    <div class="flex items-center justify-end gap-2 border-t pt-4">
+                        <button type="button" class="rounded-xl px-4 py-2.5 text-sm font-medium text-muted-foreground transition hover:bg-muted" @click="cancelEdit">Cancel</button>
+                        <button
+                            type="submit"
+                            :disabled="form.processing"
+                            class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 active:scale-95 disabled:opacity-60"
+                        >
+                            <component :is="editingId ? Check : Plus" class="size-4" /> {{ editingId ? 'Save changes' : 'Create coupon' }}
+                        </button>
+                    </div>
+                </form>
+            </DialogContent>
+        </Dialog>
     </div>
 </template>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\ScreeningCallStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\User;
@@ -39,7 +40,7 @@ class DirectoryController extends Controller
             ->when(($filters['status'] ?? null) === 'suspended', fn ($q) => $q->whereNotNull('suspended_at'))
             ->when(($filters['status'] ?? null) === 'active', fn ($q) => $q->whereNull('suspended_at'))
             ->latest()
-            ->paginate(20)
+            ->paginate(50)
             ->withQueryString()
             ->through(fn (User $u) => [
                 'id' => $u->id,
@@ -53,7 +54,7 @@ class DirectoryController extends Controller
                 'plan' => $u->activeSubscription()?->plan->name,
                 'kyc' => $u->kyc?->status->value,
                 'suspended' => $u->suspended_at !== null,
-                'joined' => $u->created_at?->timezone(config('app.display_timezone'))->format('d M Y'),
+                'joined' => $u->created_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
                 // For the Edit popup (QA 17 Dec 2026).
                 'profile' => [
                     'name' => $u->name,
@@ -89,6 +90,34 @@ class DirectoryController extends Controller
         ]);
     }
 
+    /**
+     * The "AI call" cell on the karigar list: "Not called", or the newest call's result
+     * with the time it was made (IST).
+     *
+     * @return array{label: string, tone: string, at: string|null}
+     */
+    private function aiCallCell(User $user): array
+    {
+        $call = $user->latestVerificationCall;
+
+        if ($call === null) {
+            return ['label' => 'Not called', 'tone' => 'muted', 'at' => null];
+        }
+
+        $when = $call->started_at ?? $call->scheduled_at ?? $call->created_at;
+
+        return [
+            'label' => $call->status->label(),
+            'tone' => match ($call->status) {
+                ScreeningCallStatus::Completed => 'emerald',
+                ScreeningCallStatus::Failed, ScreeningCallStatus::Cancelled => 'rose',
+                ScreeningCallStatus::NoAnswer, ScreeningCallStatus::Busy => 'amber',
+                default => 'sky',
+            },
+            'at' => $when?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
+        ];
+    }
+
     public function karigars(Request $request): Response
     {
         $filters = $request->validate([
@@ -101,7 +130,11 @@ class DirectoryController extends Controller
         ]);
 
         $workers = User::where('role', 'worker')
-            ->with('workerProfile:id,user_id,skills,city,state,phone,available,experience_years', 'kyc:id,user_id,status')
+            ->with(
+                'workerProfile:id,user_id,skills,city,state,phone,available,experience_years',
+                'kyc:id,user_id,status',
+                'latestVerificationCall',
+            )
             ->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($sub) => $sub
                 ->where('name', 'ilike', "%{$term}%")
                 ->orWhere('email', 'ilike', "%{$term}%")
@@ -114,7 +147,7 @@ class DirectoryController extends Controller
             ->when(($filters['kyc'] ?? null) === 'none', fn ($q) => $q->whereDoesntHave('kyc'))
             ->when(isset($filters['available']), fn ($q) => $q->whereHas('workerProfile', fn ($p) => $p->where('available', $filters['available'])))
             ->latest()
-            ->paginate(20)
+            ->paginate(50)
             ->withQueryString()
             ->through(fn (User $u) => [
                 'id' => $u->id,
@@ -127,8 +160,9 @@ class DirectoryController extends Controller
                 'experience' => $u->workerProfile?->experience_years,
                 'available' => (bool) ($u->workerProfile?->available ?? false),
                 'kyc' => $u->kyc?->status->value,
+                'ai_call' => $this->aiCallCell($u),
                 'suspended' => $u->suspended_at !== null,
-                'joined' => $u->created_at?->timezone(config('app.display_timezone'))->format('d M Y'),
+                'joined' => $u->created_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
             ]);
 
         return Inertia::render('admin/Karigars', [

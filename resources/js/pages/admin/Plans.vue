@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { Check, ChevronDown, FileText, Layers, Plus, Trash2, X } from '@lucide/vue';
+import { Check, ChevronDown, FileText, Layers, Pencil, Plus, Trash2 } from '@lucide/vue';
 import { computed, reactive, ref, watch } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 interface Plan {
     id: number;
@@ -56,10 +57,19 @@ const props = defineProps<{ plans: Plan[]; gstPercent: number; pageText: PageTex
 defineOptions({ layout: { breadcrumbs: [{ title: 'Plans', href: '/admin/plans' }] } });
 
 const withGst = (price: number) => Math.round(price * (100 + props.gstPercent)) / 100;
-const off = (d: Draft) => (d.mrp && d.mrp > d.price ? Math.round(((d.mrp - d.price) / d.mrp) * 100) : 0);
+
+// Percent off the struck-out MRP; 0 when there is no discount.
+const offPercent = (price: number, mrp: number | null) => (mrp && mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0);
+const priceOf = (p: Plan) => Number(p.price);
+const mrpOf = (p: Plan) => (p.mrp !== null ? Number(p.mrp) : null);
+const offOf = (p: Plan) => offPercent(priceOf(p), mrpOf(p));
 
 // Monthly / yearly plans from before keep their calendar period.
 const calendarBased = (p: Plan) => p.interval === 'monthly' || p.interval === 'yearly';
+const period = (p: Plan) => (calendarBased(p) ? p.interval_label : `${p.duration_days ?? 30} days`);
+
+// The lines the pricing page shows: the plan's own, or the built-in ones made from its limits.
+const lines = (p: Plan) => (p.features?.highlights?.length ? p.features.highlights : p.auto_feature_list);
 
 const toDraft = (p: Plan): Draft => ({
     name: p.name,
@@ -101,26 +111,45 @@ const payload = (d: Draft) => ({
         .filter(Boolean),
 });
 
-const save = (p: Plan) => {
-    const d = drafts[p.id];
-    router.patch(`/admin/plans/${p.id}`, { ...payload(d), ...(calendarBased(p) ? { duration_days: undefined } : {}) }, { preserveScroll: true });
+const page = usePage();
+const errors = computed(() => Object.values(page.props.errors as Record<string, string>));
+
+// Two clicks: the first arms the delete button, the second deletes.
+const confirming = ref<number | null>(null);
+
+// ── Edit one plan (opens in a dialog) ───────────────────────────────
+const editingId = ref<number | null>(null);
+const editingPlans = computed(() => props.plans.filter((p) => p.id === editingId.value));
+
+const openEdit = (p: Plan) => {
+    // Start from the saved values, not from an unsaved edit left over from before.
+    drafts[p.id] = toDraft(p);
+    editingId.value = p.id;
 };
 
-// Two clicks: the first arms the button, the second deletes.
-const confirming = ref<number | null>(null);
+const closeEdit = () => {
+    editingId.value = null;
+    confirming.value = null;
+};
+
+const save = (p: Plan) => {
+    const d = drafts[p.id];
+    router.patch(
+        `/admin/plans/${p.id}`,
+        { ...payload(d), ...(calendarBased(p) ? { duration_days: undefined } : {}) },
+        { preserveScroll: true, onSuccess: () => closeEdit() },
+    );
+};
+
 const remove = (p: Plan) => {
     if (confirming.value !== p.id) {
         confirming.value = p.id;
         return;
     }
-    confirming.value = null;
-    router.delete(`/admin/plans/${p.id}`, { preserveScroll: true });
+    router.delete(`/admin/plans/${p.id}`, { preserveScroll: true, onSuccess: () => closeEdit() });
 };
 
-const page = usePage();
-const errors = computed(() => Object.values(page.props.errors as Record<string, string>));
-
-// ── New plan ────────────────────────────────────────────────────────
+// ── New plan (opens in a dialog) ────────────────────────────────────
 const adding = ref(false);
 const blank = (): Draft & { type: 'job' | 'database' } => ({
     type: 'job',
@@ -141,6 +170,11 @@ const blank = (): Draft & { type: 'job' | 'database' } => ({
 });
 const fresh = reactive(blank());
 
+const openNew = () => {
+    Object.assign(fresh, blank());
+    adding.value = true;
+};
+
 const create = () => {
     router.post('/admin/plans', payload(fresh), {
         preserveScroll: true,
@@ -156,7 +190,7 @@ const editingPage = ref(false);
 const pageForm = reactive<PageText>(JSON.parse(JSON.stringify(props.pageText)));
 watch(
     () => props.pageText,
-    (page) => Object.assign(pageForm, JSON.parse(JSON.stringify(page))),
+    (text) => Object.assign(pageForm, JSON.parse(JSON.stringify(text))),
 );
 
 // Grouped as the page reads, top to bottom. `long` fields get a textarea.
@@ -231,13 +265,12 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
         <PageHeader
             :icon="Layers"
             title="Plans & Limits"
-            description="Everything on the pricing page comes from here: plans, their feature lines and badges, and the page text above them. A new price or length reaches Razorpay by itself on the next checkout; running subscriptions keep what they signed up for."
+            description="Everything on the pricing page comes from here: plans, their feature lines and badges, and the page text below them. A new price or length reaches Razorpay by itself on the next checkout; running subscriptions keep what they signed up for."
         >
             <template #action>
                 <button
-                    v-if="!adding"
                     class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
-                    @click="adding = true"
+                    @click="openNew"
                 >
                     <Plus class="size-4" /> New plan
                 </button>
@@ -247,6 +280,74 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
         <ul v-if="errors.length" class="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-5 py-3 text-sm text-rose-700 dark:text-rose-300">
             <li v-for="error in errors" :key="error">{{ error }}</li>
         </ul>
+
+        <!-- Plan boxes: each one reads as it does on /pricing. Edit opens the full form. -->
+        <div v-if="plans.length" class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            <article
+                v-for="p in plans"
+                :key="p.id"
+                class="flex flex-col rounded-2xl border bg-card p-5 shadow-sm transition hover:shadow-md"
+                :class="p.is_active ? '' : 'opacity-70'"
+            >
+                <div class="flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span
+                                class="rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                                :class="p.type === 'database' ? 'bg-sky-500/10 text-sky-600 dark:text-sky-300' : 'bg-muted text-muted-foreground'"
+                            >{{ p.type === 'database' ? 'Database plan' : 'Job plan' }}</span>
+                            <span v-if="p.features?.featured" class="rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-semibold text-orange-600 dark:text-orange-300">
+                                {{ p.features?.badge || 'Badge' }}
+                            </span>
+                        </div>
+                        <h3 class="mt-2 truncate text-lg font-semibold">{{ p.name }}</h3>
+                        <p v-if="p.tagline" class="text-xs text-muted-foreground">{{ p.tagline }}</p>
+                    </div>
+                    <span
+                        class="inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset"
+                        :class="p.is_active ? 'bg-emerald-500/10 text-emerald-600 ring-emerald-500/20 dark:text-emerald-300' : 'bg-muted text-muted-foreground ring-border'"
+                    >
+                        {{ p.is_active ? 'Active' : 'Hidden' }}
+                    </span>
+                </div>
+
+                <div class="mt-4 rounded-xl bg-muted/40 p-4">
+                    <div class="flex flex-wrap items-baseline gap-x-2">
+                        <span v-if="offOf(p)" class="text-sm text-muted-foreground line-through">₹{{ mrpOf(p) }}</span>
+                        <span class="text-3xl font-bold tracking-tight">₹{{ priceOf(p) }}</span>
+                        <span class="text-sm text-muted-foreground">/ {{ period(p) }}</span>
+                    </div>
+                    <p class="mt-1 text-xs text-muted-foreground">
+                        <span v-if="offOf(p)" class="mr-1 font-semibold text-emerald-600 dark:text-emerald-400">{{ offOf(p) }}% OFF</span>
+                        <template v-if="gstPercent > 0">₹{{ withGst(priceOf(p)) }} with {{ gstPercent }}% GST</template>
+                    </p>
+                </div>
+
+                <ul class="mt-4 flex-1 space-y-2 text-sm">
+                    <li v-for="line in lines(p).slice(0, 6)" :key="line" class="flex gap-2">
+                        <Check class="mt-0.5 size-4 shrink-0 text-orange-600" />
+                        <span>{{ line }}</span>
+                    </li>
+                    <li v-if="lines(p).length > 6" class="pl-6 text-xs text-muted-foreground">+{{ lines(p).length - 6 }} more</li>
+                    <li v-if="lines(p).length === 0" class="text-xs text-muted-foreground">No feature lines yet</li>
+                </ul>
+
+                <div class="mt-5 flex items-center justify-between gap-3 border-t pt-4">
+                    <span class="text-xs text-muted-foreground">{{ p.subscriptions_count ? `${p.subscriptions_count} bought` : 'Not bought yet' }}</span>
+                    <button
+                        type="button"
+                        class="inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-sm font-semibold transition hover:bg-muted"
+                        @click="openEdit(p)"
+                    >
+                        <Pencil class="size-4" /> Edit
+                    </button>
+                </div>
+            </article>
+        </div>
+        <div v-else class="rounded-2xl border border-dashed bg-card px-5 py-14 text-center">
+            <p class="font-medium">No plans yet</p>
+            <p class="mt-1 text-sm text-muted-foreground">Add the first plan. It shows on /pricing once it is active.</p>
+        </div>
 
         <!-- Pricing page text: every word on /pricing around the plans -->
         <div class="rounded-2xl border bg-card shadow-sm">
@@ -324,189 +425,185 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
             </div>
         </div>
 
-        <!-- New plan -->
-        <div v-if="adding" class="rounded-2xl border border-orange-500/40 bg-card p-5 shadow-sm">
-            <div class="flex items-center justify-between border-b pb-3">
-                <h3 class="font-semibold">New plan</h3>
-                <button class="rounded-lg p-1.5 text-muted-foreground hover:bg-muted" @click="adding = false"><X class="size-4" /></button>
-            </div>
-            <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                    <label :class="label">Type</label>
-                    <select v-model="fresh.type" :class="input">
-                        <option value="job">Job plan</option>
-                        <option value="database">Database plan</option>
-                    </select>
-                </div>
-                <div>
-                    <label :class="label">Name</label>
-                    <input v-model="fresh.name" :class="input" placeholder="1 Month" />
-                </div>
-                <div class="sm:col-span-2">
-                    <label :class="label">Tagline (optional)</label>
-                    <input v-model="fresh.tagline" :class="input" placeholder="Ideal for small teams" />
-                </div>
-                <div>
-                    <label :class="label">Price ₹ (before GST)</label>
-                    <input v-model.number="fresh.price" type="number" min="1" :class="input" />
-                </div>
-                <div>
-                    <label :class="label">MRP ₹, struck out (optional)</label>
-                    <input v-model.number="fresh.mrp" type="number" min="0" :class="input" />
-                </div>
-                <div>
-                    <label :class="label">Plan runs for (days, min 7)</label>
-                    <input v-model.number="fresh.duration_days" type="number" min="7" :class="input" />
-                </div>
-                <div v-if="fresh.type === 'job'">
-                    <label :class="label">Each job live for (days)</label>
-                    <input v-model.number="fresh.job_live_days" type="number" min="1" :class="input" />
-                </div>
-                <div v-if="fresh.type === 'job'">
-                    <label :class="label">Job posts per plan period</label>
-                    <input v-model.number="fresh.job_post_limit" type="number" min="0" :class="input" />
-                </div>
-                <div>
-                    <label :class="label">Database unlocks (0 = unlimited)</label>
-                    <input v-model.number="fresh.contact_unlock_limit" type="number" min="0" :class="input" />
-                </div>
-                <div>
-                    <label :class="label">Karigar-database contacts</label>
-                    <input v-model.number="fresh.contact_database_limit" type="number" min="0" :class="input" />
-                </div>
-                <div>
-                    <label :class="label">AI call credits with each payment</label>
-                    <input v-model.number="fresh.ai_call_credits" type="number" min="0" :class="input" />
-                </div>
-                <div class="sm:col-span-2 lg:col-span-4">
-                    <label :class="label">Feature lines, one per line (optional; blank = built from the limits)</label>
-                    <textarea v-model="fresh.highlights" rows="4" :class="input" placeholder="1 job post, live for 15 days&#10;AI-ranked applicants&#10;GST invoice for every payment"></textarea>
-                </div>
-            </div>
-            <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-                <div class="flex items-center gap-4 text-sm">
-                    <label class="flex items-center gap-2"><input v-model="fresh.featured" type="checkbox" class="size-4 rounded border-input text-orange-600" /> Badge</label>
-                    <input v-if="fresh.featured" v-model="fresh.badge" maxlength="30" class="w-40 rounded-lg border bg-background px-2 py-1 text-sm" placeholder="Most popular" />
-                    <label class="flex items-center gap-2"><input v-model="fresh.is_active" type="checkbox" class="size-4 rounded border-input text-orange-600" /> Active</label>
-                </div>
-                <button
-                    :disabled="!fresh.name.trim()"
-                    class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
-                    @click="create"
-                >
-                    <Plus class="size-4" /> Add plan
-                </button>
-            </div>
-        </div>
+        <!-- Edit one plan: the full form -->
+        <Dialog :open="editingId !== null" @update:open="(open: boolean) => { if (!open) closeEdit(); }">
+            <template v-for="p in editingPlans" :key="p.id">
+                <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+                    <DialogHeader>
+                        <DialogTitle>Edit {{ p.name }}</DialogTitle>
+                        <DialogDescription>
+                            <span v-if="p.subscriptions_count">{{ p.subscriptions_count }} bought. </span>A new price reaches Razorpay on the next checkout; running subscriptions keep what they signed up for.
+                        </DialogDescription>
+                    </DialogHeader>
 
-        <!-- Existing plans -->
-        <div v-for="p in plans" :key="p.id" class="rounded-2xl border bg-card p-5 shadow-sm" :class="drafts[p.id]?.is_active ? '' : 'opacity-75'">
-            <template v-if="drafts[p.id]">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-                    <div>
-                        <h3 class="flex flex-wrap items-center gap-2 font-semibold">
-                            {{ p.name }}
-                            <span
-                                class="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                                :class="p.type === 'database' ? 'bg-sky-500/10 text-sky-600 dark:text-sky-300' : 'bg-muted text-muted-foreground'"
-                            >{{ p.type === 'database' ? 'Database plan' : 'Job plan' }}</span>
-                            <span v-if="p.subscriptions_count" class="text-[11px] font-normal text-muted-foreground">{{ p.subscriptions_count }} bought</span>
-                        </h3>
-                        <p class="text-xs text-muted-foreground">
-                            <span v-if="off(drafts[p.id])" class="mr-1 line-through">₹{{ drafts[p.id].mrp }}</span>
-                            ₹{{ drafts[p.id].price }} / {{ calendarBased(p) ? p.interval_label : `${drafts[p.id].duration_days} days` }}
-                            <span v-if="off(drafts[p.id])" class="ml-1 font-semibold text-emerald-600 dark:text-emerald-400">{{ off(drafts[p.id]) }}% OFF</span>
-                            <template v-if="gstPercent > 0"> · ₹{{ withGst(drafts[p.id].price) }} with {{ gstPercent }}% GST</template>
-                        </p>
+                    <ul v-if="errors.length" class="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-sm text-rose-700 dark:text-rose-300">
+                        <li v-for="error in errors" :key="error">{{ error }}</li>
+                    </ul>
+
+                    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <div>
+                            <label :class="label">Name</label>
+                            <input v-model="drafts[p.id].name" :class="input" />
+                        </div>
+                        <div class="sm:col-span-1 lg:col-span-3">
+                            <label :class="label">Tagline (optional)</label>
+                            <input v-model="drafts[p.id].tagline" :class="input" placeholder="Ideal for small teams" />
+                        </div>
+                        <div>
+                            <label :class="label">Price ₹ (before GST)</label>
+                            <input v-model.number="drafts[p.id].price" type="number" min="1" step="1" :class="input" />
+                        </div>
+                        <div>
+                            <label :class="label">MRP ₹, struck out (optional)</label>
+                            <input v-model.number="drafts[p.id].mrp" type="number" min="0" step="1" :class="input" />
+                        </div>
+                        <div>
+                            <label :class="label">Plan runs for (days, min 7)</label>
+                            <input v-if="!calendarBased(p)" v-model.number="drafts[p.id].duration_days" type="number" min="7" :class="input" />
+                            <p v-else class="py-2 text-sm text-muted-foreground">1 {{ p.interval_label }} (calendar)</p>
+                        </div>
+                        <!-- A database plan posts no jobs. -->
+                        <div v-if="p.type !== 'database'">
+                            <label :class="label">Each job live for (days)</label>
+                            <input v-model.number="drafts[p.id].job_live_days" type="number" min="1" :class="input" placeholder="Whole plan" />
+                        </div>
+                        <div v-if="p.type !== 'database'">
+                            <label :class="label">Job posts per plan period (0 = unlimited)</label>
+                            <input v-model.number="drafts[p.id].job_post_limit" type="number" min="0" :class="input" />
+                        </div>
+                        <div>
+                            <label :class="label">Database unlocks (0 = unlimited)</label>
+                            <input v-model.number="drafts[p.id].contact_unlock_limit" type="number" min="0" :class="input" />
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-xs font-medium text-orange-600 dark:text-orange-400">Karigar-database contacts</label>
+                            <input v-model.number="drafts[p.id].contact_database_limit" type="number" min="0" :class="input" />
+                        </div>
+                        <div>
+                            <label :class="label">AI call credits with each payment</label>
+                            <input v-model.number="drafts[p.id].ai_call_credits" type="number" min="0" :class="input" />
+                        </div>
+                        <div class="sm:col-span-2 lg:col-span-4">
+                            <label :class="label">Feature lines on the pricing page and app, one per line. Blank shows the lines below, built from the limits.</label>
+                            <textarea v-model="drafts[p.id].highlights" rows="5" :class="input" :placeholder="p.auto_feature_list.join('\n')"></textarea>
+                            <button
+                                v-if="!drafts[p.id].highlights.trim()"
+                                class="mt-1 text-xs text-orange-600 underline-offset-2 hover:underline"
+                                @click="drafts[p.id].highlights = p.auto_feature_list.join('\n')"
+                            >
+                                Start from these lines
+                            </button>
+                        </div>
                     </div>
-                    <span
-                        class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset"
-                        :class="drafts[p.id].is_active ? 'bg-emerald-500/10 text-emerald-600 ring-emerald-500/20 dark:text-emerald-300' : 'bg-muted text-muted-foreground ring-border'"
-                    >
-                        {{ drafts[p.id].is_active ? 'Active' : 'Hidden' }}
-                    </span>
-                </div>
 
-                <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                        <div class="flex items-center gap-4 text-sm">
+                            <label class="flex items-center gap-2"><input v-model="drafts[p.id].featured" type="checkbox" class="size-4 rounded border-input text-orange-600 focus:ring-orange-500/40" /> Badge</label>
+                            <input v-if="drafts[p.id].featured" v-model="drafts[p.id].badge" maxlength="30" class="w-40 rounded-lg border bg-background px-2 py-1 text-sm" placeholder="Most popular" />
+                            <label class="flex items-center gap-2"><input v-model="drafts[p.id].is_active" type="checkbox" class="size-4 rounded border-input text-orange-600 focus:ring-orange-500/40" /> Active</label>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <!-- A plan someone bought stays for its invoices; hide it instead. -->
+                            <button
+                                v-if="!p.subscriptions_count"
+                                class="inline-flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10"
+                                @click="remove(p)"
+                            >
+                                <Trash2 class="size-4" /> {{ confirming === p.id ? 'Sure? Delete' : 'Delete' }}
+                            </button>
+                            <button
+                                class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 active:scale-95"
+                                @click="save(p)"
+                            >
+                                <Check class="size-4" /> Save
+                            </button>
+                        </div>
+                    </div>
+                </DialogContent>
+            </template>
+        </Dialog>
+
+        <!-- New plan -->
+        <Dialog :open="adding" @update:open="(open: boolean) => { if (!open) adding = false; }">
+            <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+                <DialogHeader>
+                    <DialogTitle>New plan</DialogTitle>
+                    <DialogDescription>It shows on /pricing once it is active.</DialogDescription>
+                </DialogHeader>
+
+                <ul v-if="errors.length" class="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-sm text-rose-700 dark:text-rose-300">
+                    <li v-for="error in errors" :key="error">{{ error }}</li>
+                </ul>
+
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                        <label :class="label">Type</label>
+                        <select v-model="fresh.type" :class="input">
+                            <option value="job">Job plan</option>
+                            <option value="database">Database plan</option>
+                        </select>
+                    </div>
                     <div>
                         <label :class="label">Name</label>
-                        <input v-model="drafts[p.id].name" :class="input" />
+                        <input v-model="fresh.name" :class="input" placeholder="1 Month" />
                     </div>
-                    <div class="sm:col-span-1 lg:col-span-3">
+                    <div class="sm:col-span-2">
                         <label :class="label">Tagline (optional)</label>
-                        <input v-model="drafts[p.id].tagline" :class="input" placeholder="Ideal for small teams" />
+                        <input v-model="fresh.tagline" :class="input" placeholder="Ideal for small teams" />
                     </div>
                     <div>
                         <label :class="label">Price ₹ (before GST)</label>
-                        <input v-model.number="drafts[p.id].price" type="number" min="1" step="1" :class="input" />
+                        <input v-model.number="fresh.price" type="number" min="1" :class="input" />
                     </div>
                     <div>
                         <label :class="label">MRP ₹, struck out (optional)</label>
-                        <input v-model.number="drafts[p.id].mrp" type="number" min="0" step="1" :class="input" />
+                        <input v-model.number="fresh.mrp" type="number" min="0" :class="input" />
                     </div>
                     <div>
                         <label :class="label">Plan runs for (days, min 7)</label>
-                        <input v-if="!calendarBased(p)" v-model.number="drafts[p.id].duration_days" type="number" min="7" :class="input" />
-                        <p v-else class="py-2 text-sm text-muted-foreground">1 {{ p.interval_label }} (calendar)</p>
+                        <input v-model.number="fresh.duration_days" type="number" min="7" :class="input" />
                     </div>
-                    <!-- A database plan posts no jobs. -->
-                    <div v-if="p.type !== 'database'">
+                    <div v-if="fresh.type === 'job'">
                         <label :class="label">Each job live for (days)</label>
-                        <input v-model.number="drafts[p.id].job_live_days" type="number" min="1" :class="input" placeholder="Whole plan" />
+                        <input v-model.number="fresh.job_live_days" type="number" min="1" :class="input" />
                     </div>
-                    <div v-if="p.type !== 'database'">
-                        <label :class="label">Job posts per plan period (0 = unlimited)</label>
-                        <input v-model.number="drafts[p.id].job_post_limit" type="number" min="0" :class="input" />
+                    <div v-if="fresh.type === 'job'">
+                        <label :class="label">Job posts per plan period</label>
+                        <input v-model.number="fresh.job_post_limit" type="number" min="0" :class="input" />
                     </div>
                     <div>
                         <label :class="label">Database unlocks (0 = unlimited)</label>
-                        <input v-model.number="drafts[p.id].contact_unlock_limit" type="number" min="0" :class="input" />
+                        <input v-model.number="fresh.contact_unlock_limit" type="number" min="0" :class="input" />
                     </div>
                     <div>
-                        <label class="mb-1 block text-xs font-medium text-orange-600 dark:text-orange-400">Karigar-database contacts</label>
-                        <input v-model.number="drafts[p.id].contact_database_limit" type="number" min="0" :class="input" />
+                        <label :class="label">Karigar-database contacts</label>
+                        <input v-model.number="fresh.contact_database_limit" type="number" min="0" :class="input" />
                     </div>
                     <div>
                         <label :class="label">AI call credits with each payment</label>
-                        <input v-model.number="drafts[p.id].ai_call_credits" type="number" min="0" :class="input" />
+                        <input v-model.number="fresh.ai_call_credits" type="number" min="0" :class="input" />
                     </div>
                     <div class="sm:col-span-2 lg:col-span-4">
-                        <label :class="label">Feature lines on the pricing page and app, one per line. Blank shows the lines below, built from the limits.</label>
-                        <textarea v-model="drafts[p.id].highlights" rows="5" :class="input" :placeholder="p.auto_feature_list.join('\n')"></textarea>
-                        <button
-                            v-if="!drafts[p.id].highlights.trim()"
-                            class="mt-1 text-xs text-orange-600 underline-offset-2 hover:underline"
-                            @click="drafts[p.id].highlights = p.auto_feature_list.join('\n')"
-                        >
-                            Start from these lines
-                        </button>
+                        <label :class="label">Feature lines, one per line (optional; blank = built from the limits)</label>
+                        <textarea v-model="fresh.highlights" rows="4" :class="input" placeholder="1 job post, live for 15 days&#10;AI-ranked applicants&#10;GST invoice for every payment"></textarea>
                     </div>
                 </div>
 
-                <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                     <div class="flex items-center gap-4 text-sm">
-                        <label class="flex items-center gap-2"><input v-model="drafts[p.id].featured" type="checkbox" class="size-4 rounded border-input text-orange-600 focus:ring-orange-500/40" /> Badge</label>
-                        <input v-if="drafts[p.id].featured" v-model="drafts[p.id].badge" maxlength="30" class="w-40 rounded-lg border bg-background px-2 py-1 text-sm" placeholder="Most popular" />
-                        <label class="flex items-center gap-2"><input v-model="drafts[p.id].is_active" type="checkbox" class="size-4 rounded border-input text-orange-600 focus:ring-orange-500/40" /> Active</label>
+                        <label class="flex items-center gap-2"><input v-model="fresh.featured" type="checkbox" class="size-4 rounded border-input text-orange-600" /> Badge</label>
+                        <input v-if="fresh.featured" v-model="fresh.badge" maxlength="30" class="w-40 rounded-lg border bg-background px-2 py-1 text-sm" placeholder="Most popular" />
+                        <label class="flex items-center gap-2"><input v-model="fresh.is_active" type="checkbox" class="size-4 rounded border-input text-orange-600" /> Active</label>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <!-- A plan someone bought stays for its invoices; hide it instead. -->
-                        <button
-                            v-if="!p.subscriptions_count"
-                            class="inline-flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-500/10"
-                            @click="remove(p)"
-                        >
-                            <Trash2 class="size-4" /> {{ confirming === p.id ? 'Sure? Delete' : 'Delete' }}
-                        </button>
-                        <button
-                            class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 active:scale-95"
-                            @click="save(p)"
-                        >
-                            <Check class="size-4" /> Save
-                        </button>
-                    </div>
+                    <button
+                        :disabled="!fresh.name.trim()"
+                        class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                        @click="create"
+                    >
+                        <Plus class="size-4" /> Add plan
+                    </button>
                 </div>
-            </template>
-        </div>
+            </DialogContent>
+        </Dialog>
     </div>
 </template>

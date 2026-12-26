@@ -5,6 +5,8 @@ import {
     ArrowUpRight,
     Ban,
     Briefcase,
+    ChevronDown,
+    ChevronUp,
     FileText,
     Gauge,
     IndianRupee,
@@ -46,17 +48,38 @@ interface Breakdown {
     withdrawn: number;
 }
 
+interface SignupLocation {
+    state: string;
+    karigars: number;
+    employers: number;
+    total: number;
+    cities: { city: string; karigars: number; employers: number; total: number }[];
+}
+
 const props = defineProps<{
     stats: Stats;
     deltas: Deltas;
     applicationBreakdown: Breakdown;
     signups: { date: string; count: number }[];
+    signupsByLocation: SignupLocation[];
     recentUsers: { id: number; name: string; contact: string; role: string; created_at: string; suspended_at: string | null }[];
 }>();
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Admin Overview', href: '/admin/overview' }] } });
 
 const inr = (n: number) => '₹' + new Intl.NumberFormat('en-IN').format(Math.round(n));
+
+// Which states are open in the sign-ups table (their cities show when open).
+const openStates = ref<Set<string>>(new Set());
+const toggleState = (state: string) => {
+    const next = new Set(openStates.value);
+    if (next.has(state)) {
+        next.delete(state);
+    } else {
+        next.add(state);
+    }
+    openStates.value = next;
+};
 
 // --- Primary KPI tiles, each with a real "new this week" delta ---
 const tiles = computed(() => [
@@ -363,6 +386,55 @@ const timeAgo = (iso: string) => {
                             <ArrowRight class="size-4 text-muted-foreground" />
                         </div>
                     </Link>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sign-ups by state and city -->
+        <div class="rounded-2xl border bg-card shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b px-6 py-4">
+                <h2 class="text-sm font-semibold">Sign-ups by state and city</h2>
+                <span class="text-xs text-muted-foreground">Karigars and employers, by their profile location</span>
+            </div>
+            <div class="grid grid-cols-[1fr_auto_auto_auto] gap-x-6 border-b px-6 py-2 text-xs font-medium text-muted-foreground">
+                <span>State and city</span>
+                <span class="text-right">Karigars</span>
+                <span class="text-right">Employers</span>
+                <span class="text-right">Total</span>
+            </div>
+            <div class="divide-y">
+                <template v-for="s in signupsByLocation" :key="s.state">
+                    <button
+                        type="button"
+                        class="grid w-full grid-cols-[1fr_auto_auto_auto] items-center gap-x-6 px-6 py-3 text-left text-sm transition hover:bg-muted/50"
+                        :aria-expanded="openStates.has(s.state)"
+                        @click="toggleState(s.state)"
+                    >
+                        <span class="flex items-center gap-2 font-medium">
+                            <ChevronUp v-if="openStates.has(s.state)" class="size-4 text-muted-foreground" />
+                            <ChevronDown v-else class="size-4 text-muted-foreground" />
+                            {{ s.state }}
+                            <span class="text-xs font-normal text-muted-foreground">{{ s.cities.length }} {{ s.cities.length === 1 ? 'city' : 'cities' }}</span>
+                        </span>
+                        <span class="text-right tabular-nums">{{ s.karigars }}</span>
+                        <span class="text-right tabular-nums">{{ s.employers }}</span>
+                        <span class="text-right font-semibold tabular-nums">{{ s.total }}</span>
+                    </button>
+                    <template v-if="openStates.has(s.state)">
+                        <div
+                            v-for="c in s.cities"
+                            :key="`${s.state}-${c.city}`"
+                            class="grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-6 bg-muted/30 py-2 pl-12 pr-6 text-xs"
+                        >
+                            <span>{{ c.city }}</span>
+                            <span class="text-right tabular-nums">{{ c.karigars }}</span>
+                            <span class="text-right tabular-nums">{{ c.employers }}</span>
+                            <span class="text-right font-semibold tabular-nums">{{ c.total }}</span>
+                        </div>
+                    </template>
+                </template>
+                <div v-if="signupsByLocation.length === 0" class="px-6 py-12 text-center text-sm text-muted-foreground">
+                    No sign-ups yet.
                 </div>
             </div>
         </div>
