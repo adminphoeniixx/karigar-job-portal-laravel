@@ -143,7 +143,7 @@ const selectClass =
 const textareaClass =
     'flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/20';
 
-const initial = computed(() => (props.profile.phone ?? 'W').charAt(0).toUpperCase());
+const initial = computed(() => (form.name || props.name || 'K').trim().charAt(0).toUpperCase());
 
 const onAvatar = (e: Event) => {
     const file = (e.target as HTMLInputElement).files?.[0] ?? null;

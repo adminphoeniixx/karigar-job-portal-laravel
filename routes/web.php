@@ -370,6 +370,7 @@ Route::middleware(['auth', 'role:admin', 'admin.two_factor', 'admin.access'])->p
     Route::get('subscriptions', [AdminBillingController::class, 'subscriptions'])->name('subscriptions.index');
     Route::get('transactions', [AdminBillingController::class, 'transactions'])->name('transactions.index');
     Route::get('transactions/{invoice}/pdf', [AdminBillingController::class, 'invoicePdf'])->name('transactions.pdf');
+    Route::post('transactions/{invoice}/send', [AdminBillingController::class, 'sendInvoice'])->name('transactions.send');
     Route::get('tax', [AdminBillingController::class, 'tax'])->name('tax.index');
     Route::get('tax/export', [AdminBillingController::class, 'exportTax'])->name('tax.export');
 
@@ -395,9 +396,14 @@ Route::middleware(['auth', 'role:admin', 'admin.two_factor', 'admin.access'])->p
     Route::patch('coupons/{coupon}', [AdminCouponController::class, 'update'])->name('coupons.update');
     Route::delete('coupons/{coupon}', [AdminCouponController::class, 'destroy'])->name('coupons.destroy');
 
-    // Transactional email templates (admin-editable content for automated emails)
+    // Email templates: the wording of automatic emails, and emails an admin adds and sends by hand.
     Route::get('email-templates', [AdminEmailTemplateController::class, 'index'])->name('email-templates.index');
+    Route::post('email-templates', [AdminEmailTemplateController::class, 'store'])->name('email-templates.store');
+    Route::get('email-templates/people', [AdminEmailTemplateController::class, 'people'])->name('email-templates.people');
+    Route::get('email-templates/recipients', [AdminEmailTemplateController::class, 'recipients'])->name('email-templates.recipients');
     Route::patch('email-templates/{emailTemplate}', [AdminEmailTemplateController::class, 'update'])->name('email-templates.update');
+    Route::delete('email-templates/{emailTemplate}', [AdminEmailTemplateController::class, 'destroy'])->name('email-templates.destroy');
+    Route::post('email-templates/{emailTemplate}/send', [AdminEmailTemplateController::class, 'send'])->name('email-templates.send');
     Route::post('email-templates/{emailTemplate}/test', [AdminEmailTemplateController::class, 'test'])->name('email-templates.test');
 
     // Job categories (master list)
@@ -409,11 +415,14 @@ Route::middleware(['auth', 'role:admin', 'admin.two_factor', 'admin.access'])->p
     Route::post('categories/custom-titles/{customJobTitle}/add', [AdminCategoryController::class, 'addCustomTitle'])->name('categories.custom-titles.add');
     Route::post('categories/custom-titles/{customJobTitle}/hide', [AdminCategoryController::class, 'hideCustomTitle'])->name('categories.custom-titles.hide');
 
-    // Push notifications — manual broadcasts to workers
+    // Push notifications: templates, and pushes sent by hand to karigars or employers.
     Route::get('push-notifications', [AdminPushNotificationController::class, 'index'])->name('push-notifications.index');
-    Route::get('push-notifications/workers', [AdminPushNotificationController::class, 'searchWorkers'])->name('push-notifications.workers');
+    Route::get('push-notifications/people', [AdminPushNotificationController::class, 'people'])->name('push-notifications.people');
     Route::post('push-notifications/suggest', [AdminPushNotificationController::class, 'suggest'])->name('push-notifications.suggest');
     Route::post('push-notifications', [AdminPushNotificationController::class, 'store'])->name('push-notifications.store');
+    Route::post('push-notifications/templates', [AdminPushNotificationController::class, 'storeTemplate'])->name('push-notifications.templates.store');
+    Route::patch('push-notifications/templates/{template}', [AdminPushNotificationController::class, 'updateTemplate'])->name('push-notifications.templates.update');
+    Route::delete('push-notifications/templates/{template}', [AdminPushNotificationController::class, 'destroyTemplate'])->name('push-notifications.templates.destroy');
 
     // App-wide settings (feature toggles)
     Route::get('settings', [AdminSettingController::class, 'index'])->name('settings.index');

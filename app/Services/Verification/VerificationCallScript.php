@@ -61,11 +61,18 @@ class VerificationCallScript
         // sentences, the recording said up front: the screening greeting's
         // rules, for the same reasons (see CallScript::greeting()). Nothing
         // about the account is said until the right person is on the line.
-        $who = $name !== null
+        return sprintf('नमस्ते। मैं %s से बोल रही हूँ। यह कॉल रिकॉर्ड हो रही है। %s', $brand, self::askWho($brand, $name));
+    }
+
+    /**
+     * "Am I speaking to …?", in the greeting and again when the answer was not
+     * heard. An account with no real name yet is asked for by what they did.
+     */
+    private static function askWho(string $brand, ?string $name): string
+    {
+        return $name !== null
             ? sprintf('क्या मेरी बात %s से हो रही है?', $name)
             : sprintf('क्या मेरी बात उन्हीं से हो रही है जिन्होंने %s पर account बनाया था?', $brand);
-
-        return sprintf('नमस्ते। मैं %s से बोल रही हूँ। यह कॉल रिकॉर्ड हो रही है। %s', $brand, $who);
     }
 
     private static function instructions(User $user, string $state, string $brand, string $language, ?string $name): string
@@ -73,6 +80,7 @@ class VerificationCallScript
         $languageName = CallScript::LANGUAGE_NAMES[$language] ?? 'Hindi';
         $hindi = $language === 'hi';
         $holder = $name ?? 'the account holder';
+        $askWho = self::askWho($brand, $name);
         $worker = $user->isWorker();
 
         $translate = $hindi
@@ -115,7 +123,7 @@ class VerificationCallScript
              apologise briefly and end the call.
            - If the reply is unclear — music, a caller tune, noise, silence, one word — it is NOT a wrong
              number. Say you could not hear properly and ask again ("हैलो? माफ़ कीजिए, आवाज़ ठीक से नहीं
-             आई। क्या मेरी बात {$holder} से हो रही है?"). Up to two more times; then say you will call
+             आई। {$askWho}"). Up to two more times; then say you will call
              again later, thank them and end the call.
         2. SAY WHY YOU CALLED AND ASK FOR TWO MINUTES.
            Say it as: "आपका {$brand} account अभी verify नहीं हुआ है। मैं आपको बस यह बताने के लिए call कर

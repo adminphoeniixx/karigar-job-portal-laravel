@@ -4,6 +4,7 @@ namespace App\Services\Billing;
 
 use App\Models\Invoice;
 use App\Models\User;
+use App\Notifications\InvoiceReadyNotification;
 use App\Support\Rupees;
 use App\Support\TemplatedMailer;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -132,15 +133,37 @@ class InvoiceDocument
     }
 
     /**
+     * Tell the employer their payment came in: the email below, and a
+     * notification in the app and on the website. The notification is how an
+     * employer without an email address (signed up with a phone OTP) gets the
+     * invoice. It is sent once, when the payment that created the invoice
+     * lands, and a notification that fails never holds up the payment. An admin can
+     * send it again from Admin → Transactions.
+     */
+    public function send(bool $withCopy = true): void
+    {
+        $emailedTo = $this->email($withCopy);
+        $this->invoice->forceFill(['sent_at' => now(), 'emailed_to' => $emailedTo])->save();
+
+        try {
+            $this->invoice->employer->notify(new InvoiceReadyNotification($this->invoice));
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
      * Email the invoice to the employer, PDF attached, and a copy to the
-     * address set in Admin → Settings → Billing & GST. Sent once, when the
-     * payment that created the invoice lands. A PDF that fails to render still
+     * address set in Admin → Settings → Billing & GST. A PDF that fails to render still
      * lets the email go, with the link to the invoice page in it.
      *
      * The copy goes even when the employer has no real inbox (a phone-OTP
      * account), so the company still has every invoice it issued.
+     *
+     * @param  bool  $withCopy  false when an admin sends it again: the company has its copy.
+     * @return string|null the address it went to, or null when the employer got no email
      */
-    public function email(): void
+    public function email(bool $withCopy = true): ?string
     {
         $i = $this->invoice;
         $data = $this->data();
@@ -177,13 +200,15 @@ class InvoiceDocument
 
         $to = $i->employer->contactEmail();
 
-        TemplatedMailer::send($template, $to, $fields, $attachments);
+        $emailed = TemplatedMailer::send($template, $to, $fields, $attachments);
 
-        $copyTo = Gst::invoiceCopyTo();
+        $copyTo = $withCopy ? Gst::invoiceCopyTo() : null;
 
         if ($copyTo !== null && strcasecmp($copyTo, (string) $to) !== 0) {
             TemplatedMailer::send($template, $copyTo, $fields, $attachments);
         }
+
+        return $emailed ? $to : null;
     }
 
     /**

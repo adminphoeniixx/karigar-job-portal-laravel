@@ -101,7 +101,7 @@ class Subscription extends Model
         );
 
         if ($invoice !== null) {
-            InvoiceDocument::for($invoice)->email();
+            InvoiceDocument::for($invoice)->send();
             $this->retireOlderPlans();
             $this->creditIncludedAiCalls();
         }
@@ -144,7 +144,7 @@ class Subscription extends Model
         );
 
         if ($invoice !== null) {
-            InvoiceDocument::for($invoice)->email();
+            InvoiceDocument::for($invoice)->send();
             $this->creditIncludedAiCalls();
         }
 

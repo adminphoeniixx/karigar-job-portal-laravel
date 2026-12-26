@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import { Bot, BriefcaseBusiness, Crown, LockOpen } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -48,6 +48,10 @@ const props = defineProps<{
 
 const { t } = useI18n();
 
+// They had a job plan and it ran out: say that, not "No plan yet".
+const page = usePage();
+const ended = computed(() => Boolean(page.props.employerPlanEnded));
+
 const endsLabel = computed(() =>
     props.plan?.ends_at ? new Date(props.plan.ends_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : null,
 );
@@ -89,9 +93,9 @@ const stageClass = (stage: string) =>
                     <Crown class="size-5" />
                 </span>
                 <div class="min-w-0 flex-1">
-                    <div class="text-lg font-bold">{{ plan ? plan.name : $t('dashboard.planCard.noPlan') }}</div>
+                    <div class="text-lg font-bold">{{ plan ? plan.name : ended ? $t('dashboard.planCard.ended') : $t('dashboard.planCard.noPlan') }}</div>
                     <div class="text-sm text-muted-foreground">
-                        <template v-if="!plan">{{ $t('dashboard.planCard.noPlanHint') }}</template>
+                        <template v-if="!plan">{{ ended ? $t('dashboard.planCard.endedHint') : $t('dashboard.planCard.noPlanHint') }}</template>
                         <template v-else>
                             {{ plan.days_left === 1 ? $t('dashboard.planCard.oneDayLeft') : $t('dashboard.planCard.daysLeft', { n: plan.days_left ?? 0 }) }}
                             <template v-if="endsLabel">
@@ -101,7 +105,7 @@ const stageClass = (stage: string) =>
                     </div>
                 </div>
                 <Link href="/subscription" class="shrink-0 text-sm font-semibold text-primary hover:underline">
-                    {{ plan ? $t('dashboard.viewPlans') : $t('dashboard.planCard.buyPlan') }}
+                    {{ plan ? $t('dashboard.viewPlans') : ended ? $t('myJobs.renewPlan') : $t('dashboard.planCard.buyPlan') }}
                 </Link>
             </div>
 

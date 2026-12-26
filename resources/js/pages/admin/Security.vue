@@ -5,6 +5,7 @@ import { CheckCircle2, FileWarning, Gauge, KeyRound, Lock, MessageSquareWarning,
 import { computed, ref, watch } from 'vue';
 import type { Component } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { adminDateTime as time } from '@/lib/adminDate';
 
 type EventType = 'upload_refused' | 'otp_send_blocked' | 'otp_verify_blocked' | 'otp_locked' | 'rate_limited';
 
@@ -39,7 +40,7 @@ const props = defineProps<{
 }>();
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Admin — Security', href: '/admin/security' }] },
+    layout: { breadcrumbs: [{ title: 'Security', href: '/admin/security' }] },
 });
 
 const term = ref(props.filters.q ?? '');
@@ -108,9 +109,7 @@ const what = (e: SecurityEvent) => {
 };
 
 const who = (e: SecurityEvent) => {
-    if (e.user) {
-return `${e.user.name} (${e.user.role})`;
-}
+    if (e.user) return `${e.user.name} (${e.user.role === 'worker' ? 'karigar' : e.user.role})`;
 
     return 'Not signed in';
 };
@@ -119,15 +118,13 @@ const appLabel = (app: string | null) => (app === 'worker' ? 'Karigar app' : app
 
 const path = (route: string | null) => (route ?? '').replace(/ api\/v1\//, ' ');
 
-const time = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-
 const number = (n: number) => n.toLocaleString('en-IN');
 
 const total = computed(() => Object.values(props.counts).reduce((a, b) => a + b, 0));
 </script>
 
 <template>
-    <Head title="Admin — Security" />
+    <Head title="Security" />
 
     <div class="flex w-full flex-col gap-6 p-4 md:p-6 lg:p-8">
         <PageHeader
@@ -186,7 +183,10 @@ const total = computed(() => Object.values(props.counts).reduce((a, b) => a + b,
         <section class="overflow-hidden rounded-2xl border bg-card">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3.5">
                 <div>
-                    <h2 class="font-semibold">{{ filters.type ? typeInfo(filters.type).label : 'Everything stopped' }}</h2>
+                    <h2 class="flex flex-wrap items-center gap-2 font-semibold">
+                        {{ filters.type ? typeInfo(filters.type).label : 'Everything stopped' }}
+                        <span class="rounded-full bg-orange-500/10 px-2.5 py-0.5 text-xs font-semibold text-orange-700 tabular-nums dark:text-orange-300">Total {{ number(events.total) }}</span>
+                    </h2>
                     <p class="text-xs text-muted-foreground">
                         Newest first. Repeats by the same caller within 10 minutes are counted on one line.
                     </p>

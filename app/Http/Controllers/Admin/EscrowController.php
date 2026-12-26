@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Escrow;
 use App\Services\EscrowService;
 use App\Services\PayoutService;
+use App\Support\AdminList;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -26,7 +27,7 @@ class EscrowController extends Controller
             ->with(['employer:id,name', 'worker:id,name', 'application:id,job_listing_id', 'application.job:id,title'])
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
             ->latest()
-            ->paginate(50)
+            ->paginate(AdminList::perPage())
             ->withQueryString()
             ->through(fn (Escrow $e) => [
                 'id' => $e->id,

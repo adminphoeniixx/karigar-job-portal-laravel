@@ -3,6 +3,8 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import { Check, Pencil, Plus, TicketPercent, Trash2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { useAdminAccess } from '@/composables/useAdminAccess';
+import { adminDateTime } from '@/lib/adminDate';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 interface Coupon {
@@ -137,24 +139,44 @@ const togglePlan = (id: number) => {
     form.plan_ids = form.plan_ids.includes(id) ? form.plan_ids.filter((p) => p !== id) : [...form.plan_ids, id];
 };
 
+const { canManage } = useAdminAccess();
+
 const discountLabel = (c: Coupon) =>
-    c.discount_type === 'percent' ? `${Number(c.discount_value)}% off` : `₹${Number(c.discount_value)} off`;
+    c.discount_type === 'percent' ? `${Number(c.discount_value)}% off` : `₹${Number(c.discount_value).toLocaleString('en-IN')} off`;
+
+// When the code works, and whether it works right now: a coupon can be switched on and still be over.
+const validity = (c: Coupon) => {
+    if (c.starts_at && c.expires_at) return `Valid ${adminDateTime(c.starts_at)} to ${adminDateTime(c.expires_at)}`;
+    if (c.expires_at) return `Valid until ${adminDateTime(c.expires_at)}`;
+    if (c.starts_at) return `Valid from ${adminDateTime(c.starts_at)}`;
+
+    return 'No end date';
+};
+const state = (c: Coupon): 'Active' | 'Paused' | 'Expired' | 'Not started' => {
+    if (!c.is_active) return 'Paused';
+    if (c.expires_at && new Date(c.expires_at) < new Date()) return 'Expired';
+    if (c.starts_at && new Date(c.starts_at) > new Date()) return 'Not started';
+
+    return 'Active';
+};
 </script>
 
 <template>
     <Head title="Coupons" />
 
     <div class="flex w-full flex-col gap-6 p-4 md:p-6 lg:p-8">
-        <div class="flex flex-wrap items-start justify-between gap-4">
-            <PageHeader :icon="TicketPercent" title="Discount Coupons" description="Create discount codes employers can apply at subscription checkout." />
-            <button
-                type="button"
-                class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 active:scale-95"
-                @click="openNew"
-            >
-                <Plus class="size-4" /> New coupon
-            </button>
-        </div>
+        <PageHeader :icon="TicketPercent" title="Discount Coupons" description="Create discount codes employers can apply at subscription checkout." :count="coupons.length">
+            <template #action>
+                <button
+                    v-if="canManage"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 active:scale-95"
+                    @click="openNew"
+                >
+                    <Plus class="size-4" /> New coupon
+                </button>
+            </template>
+        </PageHeader>
 
         <!-- List -->
         <div class="overflow-hidden rounded-2xl border bg-card shadow-sm">
@@ -166,9 +188,14 @@ const discountLabel = (c: Coupon) =>
                         <span class="inline-flex items-center rounded-full bg-orange-500/10 px-2 py-0.5 text-xs font-semibold text-orange-600 ring-1 ring-inset ring-orange-500/20 dark:text-orange-300">{{ discountLabel(c) }}</span>
                         <span
                             class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset"
-                            :class="c.is_active ? 'bg-emerald-500/10 text-emerald-600 ring-emerald-500/20 dark:text-emerald-300' : 'bg-muted text-muted-foreground ring-border'"
+                            :class="{
+                                'bg-emerald-500/10 text-emerald-600 ring-emerald-500/20 dark:text-emerald-300': state(c) === 'Active',
+                                'bg-rose-500/10 text-rose-600 ring-rose-500/20 dark:text-rose-300': state(c) === 'Expired',
+                                'bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300': state(c) === 'Not started',
+                                'bg-muted text-muted-foreground ring-border': state(c) === 'Paused',
+                            }"
                         >
-                            {{ c.is_active ? 'Active' : 'Paused' }}
+                            {{ state(c) }}
                         </span>
                         <span v-if="!c.razorpay_offer_id" class="inline-flex items-center rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 ring-1 ring-inset ring-amber-500/20 dark:text-amber-300">Display-only</span>
                     </div>
@@ -177,8 +204,9 @@ const discountLabel = (c: Coupon) =>
                         Used {{ c.redemptions_count }}<template v-if="c.max_redemptions"> / {{ c.max_redemptions }}</template>
                         · {{ c.per_user_limit === 0 ? 'unlimited per user' : c.per_user_limit + ' per user' }}
                     </p>
+                    <p class="mt-0.5 text-xs text-muted-foreground">{{ validity(c) }}</p>
                 </div>
-                <div class="flex items-center gap-1">
+                <div v-if="canManage" class="-ml-2.5 flex items-center gap-1 sm:ml-0">
                     <button class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground" @click="startEdit(c)">
                         <Pencil class="size-3.5" /> Edit
                     </button>
@@ -271,7 +299,7 @@ const discountLabel = (c: Coupon) =>
                                 :class="form.plan_ids.includes(p.id) ? 'bg-orange-500/10 text-orange-600 ring-orange-500/30 dark:text-orange-300' : 'bg-muted text-muted-foreground ring-border hover:bg-muted/70'"
                                 @click="togglePlan(p.id)"
                             >
-                                {{ p.name }} · ₹{{ p.price }}
+                                {{ p.name }} · ₹{{ Number(p.price).toLocaleString('en-IN') }}
                             </button>
                         </div>
                     </div>

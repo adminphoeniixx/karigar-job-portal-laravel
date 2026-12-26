@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight } from '@lucide/vue';
 import { computed } from 'vue';
 
@@ -15,9 +15,20 @@ const props = defineProps<{
         to?: number | null;
         current_page?: number;
         last_page?: number;
+        per_page?: number;
     };
     noun?: string;
 }>();
+
+// The sizes the server takes (App\Support\AdminList). The choice then holds for every list.
+const sizes = [50, 100, 200];
+
+const setSize = (event: Event) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('per_page', (event.target as HTMLSelectElement).value);
+    url.searchParams.delete('page');
+    router.get(url.pathname + url.search, {}, { preserveScroll: true, preserveState: true });
+};
 
 // Laravel lists "Previous", then every page number, then "Next".
 const prev = computed(() => props.paginator.links[0]);
@@ -57,13 +68,21 @@ const slots = computed<({ page: number; link: PagerLink } | null)[]>(() => {
         v-if="(paginator.total ?? 0) > 0"
         class="flex flex-wrap items-center justify-between gap-3 text-sm"
     >
-        <p class="text-muted-foreground">
-            Showing
-            <span class="font-medium text-foreground">{{ paginator.from }}–{{ paginator.to }}</span>
-            of
-            <span class="font-medium text-foreground">{{ (paginator.total ?? 0).toLocaleString('en-IN') }}</span>
-            {{ noun ?? 'results' }}
-        </p>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground">
+            <p>
+                Showing
+                <span class="font-medium text-foreground">{{ paginator.from }}–{{ paginator.to }}</span>
+                of
+                <span class="font-medium text-foreground">{{ (paginator.total ?? 0).toLocaleString('en-IN') }}</span>
+                {{ noun ?? 'results' }}
+            </p>
+            <label v-if="paginator.per_page && (paginator.total ?? 0) > sizes[0]" class="inline-flex items-center gap-2">
+                Rows per page
+                <select :value="paginator.per_page" class="rounded-lg border bg-background px-2 py-1 text-foreground" @change="setSize">
+                    <option v-for="n in sizes" :key="n" :value="n">{{ n }}</option>
+                </select>
+            </label>
+        </div>
 
         <nav v-if="slots.length > 0" class="flex flex-wrap items-center gap-1" aria-label="Pages">
             <Link

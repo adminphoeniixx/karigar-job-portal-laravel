@@ -2,7 +2,9 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { ArrowLeft, BadgeCheck, BriefcaseBusiness, FileText, HardHat, Phone, PhoneCall, ShieldCheck, Star, UserRound } from '@lucide/vue';
 import { computed } from 'vue';
-import PageHeader from '@/components/PageHeader.vue';
+import DateCell from '@/components/DateCell.vue';
+import { useAdminAccess } from '@/composables/useAdminAccess';
+import { adminDateTime as fmt, adminDay as day } from '@/lib/adminDate';
 
 type Kind = 'karigar' | 'employer';
 
@@ -50,11 +52,15 @@ interface Review {
     at: string | null;
 }
 
+const { canOpen } = useAdminAccess();
+
 const props = defineProps<{
     kind: Kind;
     person: Person;
     profile: Record<string, any> | null;
     kyc: Kyc | null;
+    // When the AI rings about KYC, or why it does not; null once the KYC is sent.
+    kyc_call: { label: string; rule: string } | null;
     // Karigar
     applications?: { id: number; job: string | null; city: string | null; company: string | null; status: string | null; ai_score: number | null; rejection_reason: string | null; applied_at: string | null }[];
     reviews?: Review[];
@@ -62,9 +68,9 @@ const props = defineProps<{
     calls_made?: { karigar: string | null; job: string | null; status: string | null; outcome: string | null; summary: string | null; duration_seconds: number | null; at: string | null }[];
     unlocks?: { company: string | null; source: string | null; at: string | null }[];
     // Employer
-    plan?: { active: string | null; ends_at: string | null };
+    plans?: { name: string | null; kind: string; ends_at: string | null }[];
     team?: { name: string | null; phone: string | null; role: string | null }[];
-    subscriptions?: { plan: string | null; status: string | null; starts_at: string | null; ends_at: string | null; total_amount: number }[];
+    subscriptions?: { plan: string | null; status: string | null; status_label: string; starts_at: string | null; ends_at: string | null; paid: number }[];
     invoices?: { number: string | null; plan: string | null; total_amount: number; issued_at: string | null }[];
     jobs?: { id: number; title: string; city: string | null; status: string | null; applications: number; created_at: string | null; expires_at: string | null }[];
     ai_credits?: { type: string; credits: number; balance_after: number | null; description: string | null; at: string | null }[];
@@ -72,15 +78,10 @@ const props = defineProps<{
 }>();
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Admin — Profile', href: '#' }] },
+    layout: { breadcrumbs: [{ title: 'Profile', href: '#' }] },
 });
 
 const isKarigar = computed(() => props.kind === 'karigar');
-
-const fmt = (iso: string | null | undefined) =>
-    iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
-
-const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
 const money = (n: number | null | undefined) => (n == null ? '—' : `₹${Number(n).toLocaleString('en-IN')}`);
 
@@ -147,7 +148,7 @@ const employerFacts = computed(() => {
         ['Contact phone', p.contact_phone ?? '—'],
         ['About', p.about ?? '—'],
         ['Contact quota', `${(p.contact_quota_total ?? 0).toLocaleString('en-IN')} (bonus ${(p.contact_quota_bonus ?? 0).toLocaleString('en-IN')})`],
-        ['AI credit balance', `${(p.credit_balance ?? 0).toLocaleString('en-IN')}`],
+        ['AI credit balance', `${(p.ai_credit_balance ?? 0).toLocaleString('en-IN')}`],
         ['First free post used', fmt(p.free_post_used_at)],
     ] as [string, string][];
 });
@@ -168,12 +169,15 @@ const statusTone = (status: string | null) => {
 };
 
 const card = 'rounded-2xl border bg-card';
-const th = 'px-4 py-2.5 text-left text-xs font-medium tracking-wide text-muted-foreground uppercase';
-const td = 'px-4 py-2.5 align-top';
+// The app language they picked.
+const localeNames: Record<string, string> = { en: 'English', hi: 'Hindi', hinglish: 'Hinglish', mr: 'Marathi', bn: 'Bengali', ta: 'Tamil', te: 'Telugu', gu: 'Gujarati' };
+
+const th = 'px-3 py-2.5 first:pl-4 last:pr-4 text-left text-xs font-medium tracking-wide text-muted-foreground uppercase';
+const td = 'px-3 py-2.5 align-top first:pl-4 last:pr-4';
 </script>
 
 <template>
-    <Head :title="`Admin — ${person.name}`" />
+    <Head :title="person.name" />
 
     <div class="flex w-full flex-col gap-6 p-4 md:p-6 lg:p-8">
         <Link :href="isKarigar ? '/admin/karigars' : '/admin/employers'" class="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
@@ -203,7 +207,7 @@ const td = 'px-4 py-2.5 align-top';
                     <span v-if="person.email">{{ person.email }}</span>
                     <span>Joined {{ fmt(person.joined_at) }}</span>
                     <span v-if="person.team_of">Team member of {{ person.team_of }}</span>
-                    <span v-if="person.locale">Language: {{ person.locale }}</span>
+                    <span v-if="person.locale">Language: {{ localeNames[person.locale] ?? person.locale }}</span>
                 </div>
             </div>
             <div class="flex flex-wrap gap-2 text-sm">
@@ -254,6 +258,11 @@ const td = 'px-4 py-2.5 align-top';
             <!-- KYC -->
             <section :class="card" class="p-5">
                 <h2 class="mb-4 flex items-center gap-2 font-semibold"><ShieldCheck class="size-4" /> KYC</h2>
+                <div v-if="kyc_call" class="mb-4 rounded-xl border p-3 text-sm">
+                    <div class="flex items-center gap-2 font-medium"><PhoneCall class="size-3.5 text-primary" /> {{ kyc_call.label }}</div>
+                    <p class="mt-1 text-xs text-muted-foreground">The rule: {{ kyc_call.rule }}</p>
+                    <Link v-if="canOpen('verification_calls')" :href="`/admin/verification-calls?q=${encodeURIComponent(person.phone ?? person.name)}`" class="mt-1 inline-block text-xs font-medium text-primary hover:underline">Call now or change timing</Link>
+                </div>
                 <p v-if="!kyc" class="text-sm text-muted-foreground">No KYC sent yet.</p>
                 <template v-else>
                     <div class="flex flex-wrap items-center gap-2 text-sm">
@@ -364,8 +373,11 @@ const td = 'px-4 py-2.5 align-top';
             <div class="grid gap-6 xl:grid-cols-3">
                 <section :class="card" class="p-5">
                     <h2 class="mb-3 font-semibold">Plan</h2>
-                    <p class="text-sm">{{ plan?.active ?? 'No active plan' }}</p>
-                    <p v-if="plan?.ends_at" class="mt-1 text-xs text-muted-foreground">Runs until {{ day(plan.ends_at) }}</p>
+                    <p v-if="!plans?.length" class="text-sm">No active plan</p>
+                    <div v-for="p in plans" :key="p.kind" class="mb-2 text-sm last:mb-0">
+                        {{ p.name }} <span class="text-xs text-muted-foreground">({{ p.kind }})</span>
+                        <p v-if="p.ends_at" class="text-xs text-muted-foreground">Runs until {{ fmt(p.ends_at) }}</p>
+                    </div>
                 </section>
                 <section :class="card" class="p-5">
                     <h2 class="mb-3 font-semibold">Team</h2>
@@ -394,14 +406,14 @@ const td = 'px-4 py-2.5 align-top';
                     <h2 class="px-5 pt-5 pb-3 font-semibold">Subscriptions</h2>
                     <p v-if="!subscriptions?.length" class="px-5 pb-5 text-sm text-muted-foreground">No plan bought yet.</p>
                     <div v-else class="overflow-x-auto">
-                        <table class="w-full min-w-[480px] text-sm">
+                        <table class="w-full text-sm">
                             <thead class="border-t bg-muted/40"><tr><th :class="th">Plan</th><th :class="th">Status</th><th :class="th">Runs</th><th :class="th">Paid</th></tr></thead>
                             <tbody class="divide-y">
                                 <tr v-for="(s, i) in subscriptions" :key="i">
                                     <td :class="td">{{ s.plan ?? '—' }}</td>
-                                    <td :class="td"><span class="rounded-full px-2 py-0.5 text-xs ring-1" :class="statusTone(s.status)">{{ label(s.status) }}</span></td>
-                                    <td :class="td" class="text-xs">{{ day(s.starts_at) }} → {{ day(s.ends_at) }}</td>
-                                    <td :class="td">{{ money(s.total_amount) }}</td>
+                                    <td :class="td"><span class="rounded-full px-2 py-0.5 text-xs ring-1" :class="statusTone(s.status)">{{ s.status_label }}</span></td>
+                                    <td :class="td" class="text-xs"><span class="block whitespace-nowrap">{{ day(s.starts_at) }} →</span><span class="block whitespace-nowrap">{{ day(s.ends_at) }}</span></td>
+                                    <td :class="td">{{ money(s.paid) }}</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -417,7 +429,7 @@ const td = 'px-4 py-2.5 align-top';
                                 <tr v-for="(inv, i) in invoices" :key="i">
                                     <td :class="td" class="font-mono text-xs">{{ inv.number ?? '—' }}</td>
                                     <td :class="td">{{ inv.plan ?? '—' }}</td>
-                                    <td :class="td" class="text-xs">{{ fmt(inv.issued_at) }}</td>
+                                    <td :class="td"><DateCell :value="fmt(inv.issued_at)" /></td>
                                     <td :class="td">{{ money(inv.total_amount) }}</td>
                                 </tr>
                             </tbody>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Auth;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\UserResource;
 use App\Models\User;
@@ -125,7 +126,7 @@ class OtpAuthController extends Controller
         if (! $user) {
             $isNew = true;
             $user = User::create([
-                'name' => ($data['role'] === 'worker' ? 'Karigar' : ucfirst($data['role'])).' '.substr($data['phone'], -4),
+                'name' => UserRole::from($data['role'])->autoName($data['phone']),
                 'email' => $data['phone'].'@phone.karigar',
                 'phone' => $data['phone'],
                 'password' => Hash::make(Str::random(40)),

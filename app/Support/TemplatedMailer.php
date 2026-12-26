@@ -17,20 +17,21 @@ class TemplatedMailer
      *
      * @param  array<string, string|int|null>  $data
      * @param  array<string, string>  $attachments  filename => raw contents
+     * @return bool whether a mail was handed to the queue
      */
-    public static function send(string $key, ?string $email, array $data = [], array $attachments = []): void
+    public static function send(string $key, ?string $email, array $data = [], array $attachments = []): bool
     {
         // No address, or a phone-OTP placeholder address (<phone>@phone.karigar)
         // that has no real inbox — skip rather than send a guaranteed bounce,
         // which would waste quota and hurt sender reputation.
         if (empty($email) || str_ends_with($email, '@phone.karigar') || static::reservedDomain($email)) {
-            return;
+            return false;
         }
 
         $template = static::template($key);
 
         if (! $template || ! $template->is_active) {
-            return;
+            return false;
         }
 
         $data['app_name'] ??= config('app.name');
@@ -53,11 +54,15 @@ class TemplatedMailer
                 $rendered['body'],
                 array_map('base64_encode', $attachments),
             ));
+
+            return true;
         } catch (Throwable $e) {
             // Now catches a queue that will not accept the job, rather than a
             // relay that will not accept the mail. The delivery failure itself
             // surfaces in failed_jobs after its retries.
             report($e);
+
+            return false;
         }
     }
 

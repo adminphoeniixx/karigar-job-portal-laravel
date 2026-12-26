@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { AlertTriangle, CalendarClock, ChevronDown, PhoneCall, Search, X } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { AlertTriangle, CalendarClock, ChevronDown, Pencil, PhoneCall, X } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import AdminFilterBar from '@/components/AdminFilterBar.vue';
 import AdminPager from '@/components/AdminPager.vue';
+import DateRangeFilter from '@/components/DateRangeFilter.vue';
+import FilterSearch from '@/components/FilterSearch.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useAdminAccess } from '@/composables/useAdminAccess';
+import { useListFilters } from '@/composables/useListFilters';
+import { adminDateTime } from '@/lib/adminDate';
 
-type Paginated<T> = { data: T[]; links: { url: string | null; label: string; active: boolean }[] };
+type Paginated<T> = { data: T[]; links: { url: string | null; label: string; active: boolean }[]; total?: number };
 
 interface CallRow {
     id: number;
@@ -39,6 +46,8 @@ interface AccountRow {
     signed_up_at: string | null;
     calls_count: number;
     last_call: CallRow | null;
+    // When the next call goes, or why none is coming.
+    next_call: { state: string; label: string };
 }
 
 interface Settings {
@@ -70,43 +79,39 @@ const props = defineProps<{
     filterRole: 'all' | 'worker' | 'employer';
     search: string;
     result: 'all' | 'booked' | 'ringing' | 'picked_up' | 'not_picked' | 'failed';
+    dates: { from: string | null; to: string | null };
     accounts: Paginated<AccountRow> | null;
     notListed: { id: number; name: string; phone: string | null; role: string; reason: string }[];
     calls: Paginated<CallRow> | null;
     summary: Summary;
     settings: Settings;
+    // The saved rule in words: "The call goes 1 day after sign-up, between ..."
+    rule: { on: boolean; when: string; text: string };
     dialling: boolean;
     verificationEnabled: boolean;
 }>();
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Admin — AI Verification Calls', href: '/admin/verification-calls' }] },
+    layout: { breadcrumbs: [{ title: 'AI Verification Calls', href: '/admin/verification-calls' }] },
 });
 
-const term = ref(props.search);
+const { canManage } = useAdminAccess();
+
 const open = ref<number | null>(null);
 const calling = ref<number | null>(null);
 
-const go = (changes: Record<string, string | null>) => {
-    const current: Record<string, string | null> = {
-        tab: props.tab === 'accounts' ? null : props.tab,
-        role: props.filterRole === 'all' ? null : props.filterRole,
-        result: props.result === 'all' ? null : props.result,
-        q: term.value.trim() || null,
-        ...changes,
-    };
-
-    router.get('/admin/verification-calls', Object.fromEntries(Object.entries(current).filter(([, v]) => v)) as Record<string, string>, {
-        preserveState: true,
-    });
-};
-
-// Clearing the box (its ✕, or deleting the text) drops the search at once.
-watch(term, (value) => {
-    if (value.trim() === '' && props.search !== '') {
-        go({ q: null });
-    }
+const { form: filter, countOf } = useListFilters('/admin/verification-calls', ['tab', 'role', 'result', 'q', 'from', 'to'] as const, {
+    tab: props.tab === 'accounts' ? '' : props.tab,
+    role: props.filterRole === 'all' ? '' : props.filterRole,
+    result: props.result === 'all' ? '' : props.result,
+    q: props.search,
+    ...props.dates,
 });
+
+const clearBox = () => Object.assign(filter, { q: '', from: '', to: '' });
+
+// The two lists mean different things by a day (signed up, called), so it does not carry over.
+const showTab = (tab: string) => Object.assign(filter, { tab: tab === 'accounts' ? '' : tab, result: '', from: '', to: '' });
 
 const call = (row: AccountRow) => {
     calling.value = row.id;
@@ -121,7 +126,7 @@ const cancel = (row: CallRow) => {
     router.post(`/admin/verification-calls/calls/${row.id}/cancel`, {}, { preserveScroll: true });
 };
 
-// Settings form. Delay is typed in a number with a unit; it is stored in minutes.
+// Settings form, in a dialog. Delay is typed in a number with a unit; it is stored in minutes.
 const unitFor = (minutes: number): { value: number; unit: 'minutes' | 'hours' | 'days' } => {
     if (minutes > 0 && minutes % 1440 === 0) return { value: minutes / 1440, unit: 'days' };
     if (minutes > 0 && minutes % 60 === 0) return { value: minutes / 60, unit: 'hours' };
@@ -140,6 +145,14 @@ const form = useForm({
     attempts: props.settings.attempts,
     retry_minutes: props.settings.retry_minutes,
 });
+
+const timingOpen = ref(false);
+
+const openTiming = () => {
+    form.reset();
+    form.clearErrors();
+    timingOpen.value = true;
+};
 
 const unitMinutes = { minutes: 1, hours: 60, days: 1440 } as const;
 
@@ -166,11 +179,16 @@ const saveSettings = () => {
             attempts: data.attempts,
             retry_minutes: data.retry_minutes,
         }))
-        .patch('/admin/verification-calls/settings', { preserveScroll: true });
+        .patch('/admin/verification-calls/settings', {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.defaults();
+                timingOpen.value = false;
+            },
+        });
 };
 
-const date = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '';
+const date = (iso: string | null) => adminDateTime(iso, '');
 
 const timeOnly = (hhmm: string) => {
     const [h, m] = hhmm.split(':').map(Number);
@@ -179,26 +197,6 @@ const timeOnly = (hhmm: string) => {
 
     return `${hour}:${String(m).padStart(2, '0')} ${period}`;
 };
-
-const minutesText = (m: number) => {
-    if (m % 1440 === 0) return `${m / 1440} day${m / 1440 === 1 ? '' : 's'}`;
-    if (m % 60 === 0) return `${m / 60} hour${m / 60 === 1 ? '' : 's'}`;
-
-    return `${m} minutes`;
-};
-
-// The rule in one plain sentence, so the admin can read what will happen.
-const howItRuns = computed(() => {
-    const s = props.settings;
-    const when =
-        s.timing === 'instant'
-            ? 'right after sign-up'
-            : s.timing === 'delay'
-              ? `${minutesText(s.delay_minutes)} after sign-up`
-              : `the next day at ${timeOnly(s.next_day_at)}`;
-
-    return `A new karigar or employer whose KYC is not done gets a call ${when}, between ${timeOnly(s.window.start)} and ${timeOnly(s.window.end)} IST. If nobody picks up, it is tried again after ${minutesText(s.retry_minutes)}, up to ${s.attempts} ${s.attempts === 1 ? 'try' : 'tries'} in all. A rejected account is called on the same rule, counted from the rejection.`;
-});
 
 const stateLabel = { not_started: 'KYC not started', rejected: 'KYC rejected' } as const;
 
@@ -250,7 +248,8 @@ const callText = (call: CallRow) => {
 const minutes = (s: number | null) => (s === null ? '' : s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`);
 
 const sourceText = (c: CallRow) => {
-    if (c.source === 'admin') return `Rung by ${c.requested_by ?? 'an admin'}`;
+    // A call that never reached the line was only booked.
+    if (c.source === 'admin') return `${c.started_at ? 'Rung' : 'Booked'} by ${c.requested_by ?? 'an admin'}`;
     if (c.source === 'retry') return `Try ${c.attempt} (retry)`;
 
     return c.attempt > 1 ? `Try ${c.attempt}` : 'Automatic';
@@ -259,13 +258,14 @@ const sourceText = (c: CallRow) => {
 </script>
 
 <template>
-    <Head title="Admin — AI Verification Calls" />
+    <Head title="AI Verification Calls" />
 
     <div class="flex w-full flex-col gap-6 p-4 md:p-6 lg:p-8">
         <PageHeader
             :icon="PhoneCall"
             title="AI Verification Calls"
             description="Karigars and employers whose KYC is not done get a call that explains, step by step, how to verify. Here is when they are called and what came of it."
+            :count="(accounts ?? calls)?.total"
         />
 
         <div v-if="!dialling" class="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
@@ -320,84 +320,122 @@ const sourceText = (c: CallRow) => {
             </div>
         </div>
 
-        <!-- The rule, and the switch that turns it on -->
-        <form class="rounded-2xl border bg-card p-5" @submit.prevent="saveSettings">
+        <!-- When the calls go: ON or OFF first, then the rule. The form opens from the button. -->
+        <section class="rounded-2xl border bg-card p-5" :class="settings.enabled ? '' : 'border-rose-500/30'">
             <div class="flex flex-wrap items-start justify-between gap-4">
-                <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-2">
+                <div class="min-w-60 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
                         <CalendarClock class="size-4 text-primary" />
-                        <h2 class="font-semibold">When the AI calls</h2>
+                        <h2 class="font-semibold">When the KYC call goes</h2>
                         <span
-                            class="rounded-full px-2 py-0.5 text-xs ring-1"
-                            :class="settings.enabled ? 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300' : 'bg-muted text-muted-foreground ring-border'"
+                            class="rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1"
+                            :class="settings.enabled ? 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300' : 'bg-rose-500/10 text-rose-600 ring-rose-500/20 dark:text-rose-300'"
                         >
-                            {{ settings.enabled ? 'Automatic calls on' : 'Automatic calls off' }}
+                            Automatic calls {{ settings.enabled ? 'ON' : 'OFF' }}
                         </span>
                     </div>
-                    <p class="mt-2 text-sm text-muted-foreground">{{ howItRuns }}</p>
-                    <p v-if="settings.since" class="mt-1 text-xs text-muted-foreground">Only accounts that signed up after {{ date(settings.since) }} are called automatically.</p>
+                    <template v-if="settings.enabled">
+                        <p class="mt-2 text-sm">{{ rule.text }}</p>
+                        <p v-if="settings.since" class="mt-1 text-xs text-muted-foreground">
+                            This is for accounts that signed up after {{ date(settings.since) }}, when automatic calls were turned on. Press "Call now" for anyone older.
+                        </p>
+                    </template>
+                    <template v-else>
+                        <p class="mt-2 text-sm">No call goes to anyone by itself. Only "Call now" in the list below rings a person.</p>
+                        <p class="mt-1 text-sm text-muted-foreground">Once turned on: {{ rule.text }} Only people who sign up after that are called.</p>
+                    </template>
                 </div>
-                <label class="inline-flex cursor-pointer items-center gap-2 text-sm font-medium">
-                    <input v-model="form.enabled" type="checkbox" class="size-4 accent-primary" />
-                    Automatic calls on
-                </label>
+                <button
+                    v-if="canManage"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold transition"
+                    :class="settings.enabled ? 'border bg-card hover:bg-muted' : 'bg-primary text-white hover:bg-primary/90'"
+                    @click="openTiming"
+                >
+                    <Pencil class="size-4" /> {{ settings.enabled ? 'Change timing' : 'Turn on or change timing' }}
+                </button>
             </div>
+        </section>
 
-            <div class="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                <fieldset class="space-y-2.5 text-sm">
-                    <legend class="mb-1 font-medium">First call</legend>
-                    <label class="flex items-center gap-2">
-                        <input v-model="form.timing" type="radio" value="instant" class="accent-primary" />
-                        Right after sign-up <span class="text-xs text-muted-foreground">(within 5 minutes, inside calling hours)</span>
-                    </label>
-                    <label class="flex flex-wrap items-center gap-2">
-                        <input v-model="form.timing" type="radio" value="delay" class="accent-primary" />
-                        After
-                        <input v-model.number="form.delay_value" type="number" min="0" :max="delayMax" class="w-20 rounded-lg border bg-background px-2 py-1" :disabled="form.timing !== 'delay'" />
-                        <select v-model="form.delay_unit" class="rounded-lg border bg-background px-2 py-1" :disabled="form.timing !== 'delay'">
-                            <option value="minutes">minutes</option>
-                            <option value="hours">hours</option>
-                            <option value="days">days</option>
-                        </select>
-                    </label>
-                    <label class="flex flex-wrap items-center gap-2">
-                        <input v-model="form.timing" type="radio" value="next_day" class="accent-primary" />
-                        The next day at
-                        <input v-model="form.next_day_at" type="time" class="rounded-lg border bg-background px-2 py-1" :disabled="form.timing !== 'next_day'" />
-                    </label>
-                    <p v-if="delayError" class="text-xs text-rose-600">{{ delayError }}</p>
-                </fieldset>
-
-                <div class="space-y-2.5 text-sm">
-                    <label class="block font-medium">
-                        Tries in all
-                        <input v-model.number="form.attempts" type="number" min="1" max="5" class="mt-1.5 w-24 rounded-lg border bg-background px-2 py-1.5" />
-                        <span class="ml-1 text-xs text-muted-foreground">(1 to 5, counting the first)</span>
-                    </label>
-                    <label class="block font-medium">
-                        Wait before the next try
-                        <input v-model.number="form.retry_minutes" type="number" min="15" max="1440" class="mt-1.5 w-24 rounded-lg border bg-background px-2 py-1.5" />
-                        <span class="ml-1 text-xs text-muted-foreground">minutes</span>
-                    </label>
-                    <p class="text-xs text-muted-foreground">
+        <Dialog :open="timingOpen" @update:open="(value: boolean) => { if (!value) timingOpen = false; }">
+            <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>When the KYC call goes</DialogTitle>
+                    <DialogDescription>
                         Calls go out only between {{ timeOnly(settings.window.start) }} and {{ timeOnly(settings.window.end) }} IST, the calling hours in Settings. A call due outside them waits for the next opening.
-                    </p>
-                </div>
+                    </DialogDescription>
+                </DialogHeader>
 
-                <div class="flex items-end">
-                    <button
-                        type="submit"
-                        :disabled="form.processing"
-                        class="w-full rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary/90 disabled:opacity-50"
-                    >
-                        Save timing
-                    </button>
-                    <ul v-if="otherErrors.length" class="mt-2 space-y-1 text-xs text-rose-600">
+                <form class="space-y-5" @submit.prevent="saveSettings">
+                    <label class="flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm" :class="form.enabled ? 'border-emerald-500/40 bg-emerald-500/5' : ''">
+                        <input v-model="form.enabled" type="checkbox" class="mt-0.5 size-4 accent-primary" />
+                        <span>
+                            <span class="font-semibold">Automatic calls {{ form.enabled ? 'on' : 'off' }}</span>
+                            <span class="block text-xs text-muted-foreground">On: the AI rings every new karigar and employer whose KYC is not done, by itself.</span>
+                        </span>
+                    </label>
+
+                    <p v-if="form.enabled && !settings.enabled" class="flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+                        <AlertTriangle class="mt-0.5 size-4 shrink-0" />
+                        These are real phone calls. They start for everyone who signs up from the moment you save.
+                    </p>
+
+                    <div class="grid gap-5 sm:grid-cols-2">
+                        <fieldset class="space-y-2.5 text-sm">
+                            <legend class="mb-1 font-medium">First call</legend>
+                            <label class="flex items-center gap-2">
+                                <input v-model="form.timing" type="radio" value="instant" class="accent-primary" />
+                                Right after sign-up <span class="text-xs text-muted-foreground">(within 5 minutes, inside calling hours)</span>
+                            </label>
+                            <label class="flex flex-wrap items-center gap-2">
+                                <input v-model="form.timing" type="radio" value="delay" class="accent-primary" />
+                                After
+                                <input v-model.number="form.delay_value" type="number" min="0" :max="delayMax" class="w-20 rounded-lg border bg-background px-2 py-1" :disabled="form.timing !== 'delay'" />
+                                <select v-model="form.delay_unit" class="rounded-lg border bg-background px-2 py-1" :disabled="form.timing !== 'delay'">
+                                    <option value="minutes">minutes</option>
+                                    <option value="hours">hours</option>
+                                    <option value="days">days</option>
+                                </select>
+                            </label>
+                            <label class="flex flex-wrap items-center gap-2">
+                                <input v-model="form.timing" type="radio" value="next_day" class="accent-primary" />
+                                The next day at
+                                <input v-model="form.next_day_at" type="time" class="rounded-lg border bg-background px-2 py-1" :disabled="form.timing !== 'next_day'" />
+                            </label>
+                            <p v-if="delayError" class="text-xs text-rose-600">{{ delayError }}</p>
+                        </fieldset>
+
+                        <div class="space-y-2.5 text-sm">
+                            <label class="block font-medium">
+                                Tries in all
+                                <input v-model.number="form.attempts" type="number" min="1" max="5" class="mt-1.5 w-24 rounded-lg border bg-background px-2 py-1.5" />
+                                <span class="ml-1 text-xs text-muted-foreground">(1 to 5, counting the first)</span>
+                            </label>
+                            <label class="block font-medium">
+                                Wait before the next try
+                                <input v-model.number="form.retry_minutes" type="number" min="15" max="1440" class="mt-1.5 w-24 rounded-lg border bg-background px-2 py-1.5" />
+                                <span class="ml-1 text-xs text-muted-foreground">minutes</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <ul v-if="otherErrors.length" class="space-y-1 text-xs text-rose-600">
                         <li v-for="(message, i) in otherErrors" :key="i">{{ message }}</li>
                     </ul>
-                </div>
-            </div>
-        </form>
+
+                    <div class="flex justify-end gap-2 border-t pt-4">
+                        <button type="button" class="rounded-lg border px-4 py-2 text-sm font-medium transition hover:bg-muted" @click="timingOpen = false">Cancel</button>
+                        <button
+                            type="submit"
+                            :disabled="form.processing"
+                            class="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary/90 disabled:opacity-50"
+                        >
+                            {{ form.enabled && !settings.enabled ? 'Turn on and save' : 'Save timing' }}
+                        </button>
+                    </div>
+                </form>
+            </DialogContent>
+        </Dialog>
 
         <div v-if="!verificationEnabled" class="rounded-2xl border bg-card px-5 py-6 text-sm text-muted-foreground">KYC verification is switched off in Settings, so there is nobody to call.</div>
 
@@ -410,7 +448,7 @@ const sourceText = (c: CallRow) => {
                 :key="t.key"
                 class="rounded-full px-4 py-1.5 text-sm font-medium transition"
                 :class="tab === t.key ? 'bg-primary text-white shadow-md shadow-orange-600/25' : 'border bg-card text-muted-foreground hover:bg-muted'"
-                @click="go({ tab: t.key === 'accounts' ? null : t.key })"
+                @click="showTab(t.key)"
             >
                 {{ t.label }}
             </button>
@@ -419,21 +457,17 @@ const sourceText = (c: CallRow) => {
                 v-for="r in ['all', 'worker', 'employer'] as const"
                 :key="r"
                 class="rounded-full px-4 py-1.5 text-sm font-medium transition"
-                :class="filterRole === r ? 'bg-foreground text-background' : 'border bg-card text-muted-foreground hover:bg-muted'"
-                @click="go({ role: r === 'all' ? null : r })"
+                :class="(filter.role || 'all') === r ? 'bg-foreground text-background' : 'border bg-card text-muted-foreground hover:bg-muted'"
+                @click="filter.role = r === 'all' ? '' : r"
             >
                 {{ r === 'all' ? 'Everyone' : r === 'worker' ? 'Karigars' : 'Employers' }}
             </button>
-            <form class="relative ml-auto w-full sm:w-64" @submit.prevent="go({})">
-                <Search class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <input
-                    v-model="term"
-                    type="search"
-                    placeholder="Name or phone"
-                    class="w-full rounded-full border bg-background py-1.5 pr-3 pl-9 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-                />
-            </form>
         </div>
+
+        <AdminFilterBar :active="countOf(['q', 'from', 'to'])" @clear="clearBox">
+            <FilterSearch v-model="filter.q" placeholder="Name, company, phone or email…" />
+            <DateRangeFilter :key="tab" v-model:from="filter.from" v-model:to="filter.to" :label="tab === 'calls' ? 'Called' : 'Signed up'" />
+        </AdminFilterBar>
 
         <!-- Accounts with KYC still to do -->
         <div v-if="accounts" class="overflow-hidden rounded-2xl border bg-card">
@@ -469,18 +503,21 @@ const sourceText = (c: CallRow) => {
                             <template v-if="row.state === 'rejected' && row.remarks"> · reason: {{ row.remarks }}</template>
                         </div>
                         <div class="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                            <template v-if="row.last_call">
-                                <span class="rounded-full px-2 py-0.5 ring-1" :class="pill(row.last_call)">
-                                    {{ row.last_call.status === 'scheduled' ? `Booked for ${date(row.last_call.scheduled_at)}` : `Last call: ${callText(row.last_call)}` }}
-                                </span>
-                                <span class="text-muted-foreground">{{ date(row.last_call.created_at) }} · {{ row.calls_count }} {{ row.calls_count === 1 ? 'call' : 'calls' }} so far</span>
+                            <template v-if="row.last_call && row.last_call.status !== 'scheduled'">
+                                <span class="rounded-full px-2 py-0.5 ring-1" :class="pill(row.last_call)">Last call: {{ callText(row.last_call) }}</span>
+                                <span class="text-muted-foreground">{{ date(row.last_call.started_at ?? row.last_call.created_at) }} · {{ row.calls_count }} {{ row.calls_count === 1 ? 'call' : 'calls' }} so far</span>
                             </template>
                             <span v-else class="text-muted-foreground">Not called yet</span>
+                            <span
+                                class="inline-flex items-center gap-1"
+                                :class="['planned', 'booked', 'ringing'].includes(row.next_call.state) ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground'"
+                            >
+                                <CalendarClock class="size-3.5" /> {{ row.next_call.label }}
+                            </span>
                         </div>
                     </div>
-                    <span v-if="row.opted_out" class="text-xs text-muted-foreground">Turned AI calls off</span>
                     <button
-                        v-else
+                        v-if="canManage && !row.opted_out && !['booked', 'ringing'].includes(row.next_call.state)"
                         :disabled="calling === row.id || !row.phone"
                         class="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-primary/90 disabled:opacity-40"
                         @click="call(row)"
@@ -505,8 +542,8 @@ const sourceText = (c: CallRow) => {
                     ]"
                     :key="b.key"
                     class="rounded-full px-3 py-1 text-xs font-medium transition"
-                    :class="result === b.key ? 'bg-foreground text-background' : 'border bg-card text-muted-foreground hover:bg-muted'"
-                    @click="go({ result: b.key === 'all' ? null : b.key })"
+                    :class="(filter.result || 'all') === b.key ? 'bg-foreground text-background' : 'border bg-card text-muted-foreground hover:bg-muted'"
+                    @click="filter.result = b.key === 'all' ? '' : b.key"
                 >
                     {{ b.label }}
                 </button>
@@ -549,7 +586,7 @@ const sourceText = (c: CallRow) => {
                                 {{ open === c.id ? 'Hide conversation' : 'Show conversation' }}
                             </button>
                             <button
-                                v-if="c.can_cancel"
+                                v-if="canManage && c.can_cancel"
                                 class="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-500/10"
                                 @click="cancel(c)"
                             >

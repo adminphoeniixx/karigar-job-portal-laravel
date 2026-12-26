@@ -115,3 +115,11 @@ it('does not impose Devanagari on a language that does not use it', function () 
     expect($script->language)->toBe('ta')
         ->and($script->instructions)->not->toContain('Devanagari');
 });
+
+it('does not read out the name the system made up for a phone-only sign-up', function (string $name) {
+    $script = scriptFor(['Hindi'], $name);
+
+    expect($script->greeting)->not->toContain($name)
+        ->toContain('क्या मेरी बात उन्हीं से हो रही है जिन्होंने हमारे यहाँ job के लिए apply किया था?')
+        ->and($script->instructions)->not->toContain($name);
+})->with(['Karigar 0873', 'Worker 9077']);

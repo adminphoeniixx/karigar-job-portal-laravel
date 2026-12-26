@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Category;
+use App\Support\AdminAccess;
 use App\Support\Chat;
 use App\Support\SiteInfo;
 use App\Support\Verification;
@@ -55,7 +56,12 @@ class HandleInertiaRequests extends Middleware
                 'teamRole' => $user?->isEmployer() ? $user->teamRole() : null,
             ],
             // What an admin may open (26 Dec 2026): the sidebar hides the rest.
-            'adminAccess' => fn () => $user?->isAdmin() ? $user->adminAccess() : null,
+            // `can_manage` is about the open page: with "view" only, it shows
+            // without its buttons.
+            'adminAccess' => fn () => $user?->isAdmin() ? [
+                ...$user->adminAccess(),
+                'can_manage' => $user->adminCan(AdminAccess::sectionFor($request->path()), AdminAccess::MANAGE),
+            ] : null,
             'notifications' => $user ? [
                 'unread' => $user->unreadNotifications()->count(),
                 'items' => $user->notifications()->latest()->limit(8)->get()->map(fn ($n) => [
@@ -73,6 +79,8 @@ class HandleInertiaRequests extends Middleware
             'employerPlan' => fn () => $user?->isEmployer()
                 ? $user->employerAccount()->activeSubscription()?->plan?->name
                 : null,
+            // "Your plan has ended" instead of "No plan yet" for someone who had one.
+            'employerPlanEnded' => fn () => (bool) ($user?->isEmployer() && $user->employerAccount()->jobPlanLapsed()),
             'chatUnread' => fn () => $user ? app(Chat::class)->unreadTotal($user) : 0,
             'categories' => Category::cachedActiveNames(),
             // Admin-controlled feature flags; the sidebar and dashboard drop

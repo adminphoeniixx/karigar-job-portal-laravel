@@ -133,7 +133,7 @@ const maxCategory = computed(() => Math.max(1, ...props.topCategories.map((c) =>
                     <option v-for="c in categories" :key="c" :value="c">{{ c }}</option>
                 </select>
             </div>
-            <div class="ml-auto flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2 xl:ml-auto">
                 <!-- `type` is the backend's export slug and must stay "workers";
                      only the label follows the karigar wording. -->
                 <a v-for="t in exports" :key="t.type" :href="exportUrl(t.type)"

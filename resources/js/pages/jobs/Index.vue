@@ -179,21 +179,26 @@ const destroy = (id: number) => {
 
         <div class="overflow-hidden rounded-2xl border bg-card shadow-sm">
             <div class="overflow-x-auto">
-                <table class="w-full text-sm">
-                    <thead class="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <!-- On a phone each job is a card: title and status, then its buttons. -->
+                <table class="w-full text-sm max-md:block">
+                    <thead class="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground max-md:hidden">
                         <tr>
-                            <th class="px-3 py-3 font-medium sm:px-5">{{ $t('myJobs.titleCol') }}</th>
-                            <th class="hidden px-5 py-3 font-medium sm:table-cell">{{ $t('common.location') }}</th>
-                            <th class="px-5 py-3 font-medium">{{ $t('jobs.applicants') }}</th>
-                            <th class="hidden px-5 py-3 font-medium md:table-cell">{{ $t('jobs.posted') }}</th>
-                            <th class="hidden px-5 py-3 font-medium md:table-cell">{{ $t('jobs.expires') }}</th>
-                            <th class="px-5 py-3 font-medium">{{ $t('kyc.status') }}</th>
-                            <th class="px-5 py-3 text-right font-medium">{{ $t('common.actions') }}</th>
+                            <th class="px-3 py-3 font-medium xl:px-5">{{ $t('myJobs.titleCol') }}</th>
+                            <th class="hidden px-3 py-3 font-medium md:table-cell xl:px-5">{{ $t('common.location') }}</th>
+                            <th class="px-3 py-3 font-medium xl:px-5">{{ $t('jobs.applicants') }}</th>
+                            <th class="hidden px-3 py-3 font-medium md:table-cell xl:px-5">{{ $t('jobs.posted') }}</th>
+                            <th class="hidden px-3 py-3 font-medium md:table-cell xl:px-5">{{ $t('jobs.expires') }}</th>
+                            <th class="px-3 py-3 font-medium xl:px-5">{{ $t('kyc.status') }}</th>
+                            <th class="px-3 py-3 text-right font-medium xl:px-5">{{ $t('common.actions') }}</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        <tr v-for="job in jobs.data" :key="job.id" class="border-t transition hover:bg-muted/30">
-                            <td class="min-w-40 px-3 py-3.5 sm:px-5">
+                    <tbody class="max-md:block">
+                        <tr
+                            v-for="job in jobs.data"
+                            :key="job.id"
+                            class="border-t transition hover:bg-muted/30 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-2 max-md:px-4 max-md:py-3.5 max-md:first:border-t-0"
+                        >
+                            <td class="py-3.5 max-md:p-0 md:min-w-40 md:px-3 xl:px-5">
                                 <div class="flex flex-wrap items-center gap-1.5 font-medium">
                                     {{ job.title }}
                                     <span
@@ -206,32 +211,32 @@ const destroy = (id: number) => {
                                 </div>
                                 <div class="text-xs text-muted-foreground"><Users class="mr-0.5 inline size-3" /> {{ $t('jobs.vacancies') }}: {{ job.vacancies }}</div>
                                 <!-- Phones: location and dates under the title instead of their own columns. -->
-                                <div class="mt-0.5 text-xs text-muted-foreground sm:hidden">
+                                <div class="mt-0.5 text-xs text-muted-foreground md:hidden">
                                     <MapPin class="mr-0.5 inline size-3" /> {{ [job.city, job.state].filter(Boolean).join(', ') || '—' }}
                                 </div>
                                 <div class="mt-0.5 text-xs md:hidden" :class="isExpired(job) ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground'">
                                     {{ $t('jobs.posted') }} {{ fmtDate(job.created_at) }}<template v-if="job.status !== 'draft'"> · {{ $t('jobs.expires') }} {{ fmtDate(job.expires_at) }}</template>
                                 </div>
                             </td>
-                            <td class="hidden px-5 py-3.5 text-muted-foreground sm:table-cell">
+                            <td class="hidden px-3 py-3.5 text-muted-foreground md:table-cell xl:px-5">
                                 <span class="inline-flex items-center gap-1">
                                     <MapPin class="size-3.5" />
                                     {{ [job.city, job.state].filter(Boolean).join(', ') || '—' }}
                                 </span>
                             </td>
-                            <td class="px-5 py-3.5">
+                            <td class="px-3 py-3.5 max-md:hidden xl:px-5">
                                 <span class="inline-flex items-center gap-1 font-medium">
                                     <UsersRound class="size-3.5 text-orange-500" /> {{ job.applications_count }}
                                 </span>
                             </td>
-                            <td class="hidden px-5 py-3.5 whitespace-nowrap text-muted-foreground md:table-cell">
+                            <td class="hidden px-3 py-3.5 whitespace-nowrap text-muted-foreground md:table-cell xl:px-5">
                                 <span class="inline-flex items-center gap-1"><CalendarDays class="size-3.5" /> {{ fmtDate(job.created_at) }}</span>
                             </td>
-                            <td class="hidden px-5 py-3.5 whitespace-nowrap md:table-cell" :class="isExpired(job) ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground'">
+                            <td class="hidden px-3 py-3.5 whitespace-nowrap md:table-cell xl:px-5" :class="isExpired(job) ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted-foreground'">
                                 <!-- A draft isn't live yet: its expiry means nothing so far. -->
                                 {{ job.status === 'draft' ? '—' : fmtDate(job.expires_at) }}
                             </td>
-                            <td class="px-5 py-3.5">
+                            <td class="py-3.5 max-md:p-0 max-md:text-right md:px-3 xl:px-5">
                                 <span
                                     v-if="isExpired(job)"
                                     class="inline-flex items-center rounded-full bg-rose-500/10 px-2.5 py-0.5 text-xs font-semibold text-rose-600 ring-1 ring-inset ring-rose-500/20 dark:text-rose-300"
@@ -272,13 +277,13 @@ const destroy = (id: number) => {
                                     <ShieldCheck class="size-3" /> {{ job.moderation_method === 'phrases' ? $t('myJobs.basicChecked') : $t('myJobs.aiChecked') }}
                                 </div>
                             </td>
-                            <td class="px-5 py-3.5">
-                                <div class="flex items-center justify-end gap-1">
+                            <td class="py-3.5 max-md:col-span-2 max-md:p-0 md:px-3 xl:px-5">
+                                <div class="flex flex-wrap items-center gap-1 max-md:-ml-2.5 md:justify-end [&>*]:whitespace-nowrap">
                                     <Link
                                         :href="`/employer/jobs/${job.id}/applicants`"
                                         class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-orange-600 transition hover:bg-orange-500/10 dark:text-orange-300"
                                     >
-                                        <UsersRound class="size-3.5" /> {{ $t('jobs.applicants') }}
+                                        <UsersRound class="size-3.5" /> {{ $t('jobs.applicants') }}<span class="md:hidden">({{ job.applications_count }})</span>
                                     </Link>
                                     <button
                                         v-if="canRepost(job)"
@@ -318,8 +323,8 @@ const destroy = (id: number) => {
                                 </div>
                             </td>
                         </tr>
-                        <tr v-if="jobs.data.length === 0">
-                            <td colspan="7" class="px-5 py-16 text-center">
+                        <tr v-if="jobs.data.length === 0" class="max-md:block">
+                            <td colspan="7" class="px-5 py-16 text-center max-md:block">
                                 <div class="mx-auto flex size-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
                                     <BriefcaseBusiness class="size-7" />
                                 </div>

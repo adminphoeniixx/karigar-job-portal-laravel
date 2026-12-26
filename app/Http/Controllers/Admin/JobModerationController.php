@@ -4,8 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\JobStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Category;
 use App\Models\JobListing;
 use App\Notifications\JobModerationNotification;
+use App\Support\AdminList;
+use App\Support\AdminSearch;
+use App\Support\DayRange;
 use App\Support\JobModeration;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,11 +26,21 @@ class JobModerationController extends Controller
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'string', 'in:draft,active,closed,review,checking'],
+            'category' => ['nullable', 'string', 'max:120'],
+            'state' => ['nullable', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:100'],
         ]);
+        $posted = DayRange::fromRequest($request);
 
-        $jobs = JobListing::query()
+        $jobs = $posted->apply(JobListing::query())
             ->with('employer:id,name')
-            ->when($filters['q'] ?? null, fn ($q, $term) => $q->where('title', 'ilike', "%{$term}%"))
+            // The job's title, or the employer who posted it (name, company, phone, email).
+            ->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($w) => $w
+                ->whereRaw('LOWER(title) LIKE ?', [AdminSearch::like($term)])
+                ->orWhereHas('employer', fn ($e) => AdminSearch::accounts($e, $term))))
+            ->when($filters['category'] ?? null, fn ($q, $category) => $q->where('category', $category))
+            ->when($filters['state'] ?? null, fn ($q, $state) => $q->where('state', $state))
+            ->when($filters['city'] ?? null, fn ($q, $city) => $q->where('city', $city))
             // "review": held by the safety check, waiting for a decision;
             // "checking": the queued check has not decided yet.
             ->when($filters['status'] ?? null, fn ($q, $status) => match ($status) {
@@ -35,7 +49,7 @@ class JobModerationController extends Controller
                 default => $q->where('status', $status),
             })
             ->latest()
-            ->paginate(50)
+            ->paginate(AdminList::perPage())
             ->withQueryString()
             ->through(fn (JobListing $j) => [
                 'id' => $j->id,
@@ -57,7 +71,8 @@ class JobModerationController extends Controller
 
         return Inertia::render('admin/Jobs', [
             'jobs' => $jobs,
-            'filters' => $filters,
+            'filters' => (object) [...$filters, ...$posted->toArray()],
+            'categories' => Category::activeNames(),
             'reviewCount' => JobListing::where('moderation_status', JobModeration::PENDING)->count(),
             'checkingCount' => JobListing::where('moderation_status', JobModeration::CHECKING)->count(),
         ]);

@@ -7,6 +7,9 @@ use App\Exceptions\AccountDeletionRefused;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\AccountDeletion;
+use App\Support\AdminList;
+use App\Support\AdminSearch;
+use App\Support\DayRange;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -24,19 +27,16 @@ class UserController extends Controller
             'role' => ['nullable', 'string', 'in:worker,employer,admin'],
             'status' => ['nullable', 'string', 'in:active,suspended'],
         ]);
+        $joined = DayRange::fromRequest($request);
 
-        $users = User::query()
+        $users = $joined->apply(User::query())
             ->with('employerProfile:id,user_id,contact_quota_bonus')
-            ->when($filters['q'] ?? null, fn ($q, $term) => $q->where(
-                fn ($sub) => $sub->where('name', 'ilike', "%{$term}%")
-                    ->orWhere('email', 'ilike', "%{$term}%")
-                    ->when(preg_replace('/\D/', '', $term), fn ($q, $digits) => $q->orWhere('phone', 'like', "%{$digits}%"))
-            ))
+            ->when($filters['q'] ?? null, fn ($q, $term) => AdminSearch::accounts($q, $term))
             ->when($filters['role'] ?? null, fn ($q, $role) => $q->where('role', $role))
             ->when(($filters['status'] ?? null) === 'suspended', fn ($q) => $q->whereNotNull('suspended_at'))
             ->when(($filters['status'] ?? null) === 'active', fn ($q) => $q->whereNull('suspended_at'))
             ->latest()
-            ->paginate(50)
+            ->paginate(AdminList::perPage())
             ->withQueryString()
             ->through(function (User $u) {
                 $isEmployer = $u->role === UserRole::Employer;
@@ -59,7 +59,7 @@ class UserController extends Controller
 
         return Inertia::render('admin/Users', [
             'users' => $users,
-            'filters' => $filters,
+            'filters' => (object) [...$filters, ...$joined->toArray()],
         ]);
     }
 

@@ -5,6 +5,7 @@ namespace App\Services\Screening;
 use App\Models\JobApplication;
 use App\Models\JobListing;
 use App\Models\User;
+use App\Support\EmployerSetup;
 
 /**
  * What the voice agent says and what it must come back with.
@@ -124,13 +125,15 @@ class CallScript
      * The worker's name as it can be said aloud, or null when there is nothing
      * worth saying. Profile names are whatever was typed at sign-up, so the
      * bracketed tags admins and test accounts carry — "Test Worker (Test)" —
-     * are dropped rather than read out.
+     * are dropped rather than read out. "Karigar 0873", the name the system
+     * gives a phone-only sign-up, is nobody's name: the call asks for the
+     * person who signed up instead.
      */
     public static function spokenName(User $worker): ?string
     {
         $name = trim((string) preg_replace('/\s*\([^)]*\)/u', '', (string) $worker->name));
 
-        return $name !== '' ? $name : null;
+        return $name === '' || EmployerSetup::isPlaceholderName($name) ? null : $name;
     }
 
     /**

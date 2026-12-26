@@ -3,6 +3,7 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import { KeyRound, Plus, UserCog } from '@lucide/vue';
 import { ref } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { useAdminAccess } from '@/composables/useAdminAccess';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 interface AdminRow {
@@ -34,6 +35,8 @@ const props = defineProps<{
 defineOptions({
     layout: { breadcrumbs: [{ title: 'Admin team', href: '/admin/team' }] },
 });
+
+const { canManage } = useAdminAccess();
 
 const add = useForm<{ name: string; email: string; phone: string; admin_role_id: number | null }>({
     name: '',
@@ -87,17 +90,19 @@ const inputClass =
 </script>
 
 <template>
-    <Head title="Admin — Admin team" />
+    <Head title="Admin team" />
 
     <div class="flex w-full flex-col gap-6 p-4 md:p-6 lg:p-8">
         <PageHeader
             :icon="UserCog"
             title="Admin team"
             description="Who can sign in to this panel, and which parts of it each one may use. Roles are set under Roles & permissions."
+            :count="admins.length"
         >
             <template #action>
                 <div class="flex flex-wrap items-center gap-2">
                     <button
+                        v-if="canManage"
                         type="button"
                         class="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-primary/90"
                         @click="addOpen = true"
@@ -216,7 +221,7 @@ const inputClass =
                         <td class="px-4 py-3">
                             <div class="flex flex-wrap justify-end gap-2">
                                 <button
-                                    v-if="admin.can_change || admin.is_self"
+                                    v-if="canManage && (admin.can_change || admin.is_self)"
                                     class="rounded-lg border px-3 py-1.5 text-xs font-medium transition hover:bg-muted"
                                     @click="act(admin, 'reset-link')"
                                 >
@@ -243,7 +248,7 @@ const inputClass =
                                 >
                                     Reset 2FA
                                 </button>
-                                <span v-if="!admin.can_change && !admin.is_self" class="text-xs text-muted-foreground">Needs a super admin</span>
+                                <span v-if="canManage && !admin.can_change && !admin.is_self" class="text-xs text-muted-foreground">Needs a super admin</span>
                             </div>
                         </td>
                     </tr>

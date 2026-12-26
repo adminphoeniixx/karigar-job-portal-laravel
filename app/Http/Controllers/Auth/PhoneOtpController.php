@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Msg91Service;
@@ -130,7 +131,7 @@ class PhoneOtpController extends Controller
         // First OTP login for this number — register the account, then send
         // them to their profile so they can fill in the rest.
         $user = User::create([
-            'name' => ucfirst($role).' '.substr($data['phone'], -4),
+            'name' => UserRole::from($role)->autoName($data['phone']),
             'email' => $data['phone'].'@phone.karigar',
             'phone' => $data['phone'],
             'password' => Hash::make(Str::random(40)),

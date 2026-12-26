@@ -9,6 +9,7 @@ use App\Models\VerificationCall;
 use App\Services\Verification\VerificationCalls;
 use App\Services\Verification\VerificationCallScript;
 use App\Support\WorkerVerification;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 
@@ -389,4 +390,122 @@ it('shows how many were called and what came of the calls', function () {
 
     $this->actingAs($this->admin)->get('/admin/verification-calls?tab=calls&result=not_picked')
         ->assertInertia(fn ($page) => $page->has('calls.data', 1)->where('calls.data.0.user.name', 'Sunita Devi'));
+});
+
+it('says when the next KYC call goes, or why none is coming', function () {
+    $calls = app(VerificationCalls::class);
+    $state = fn (User $user) => $calls->nextCallFor($user->fresh())['state'];
+    $worker = unverifiedKarigar(['created_at' => now()->subHours(3)]);
+
+    // Off by default: nobody is rung, and the page says so.
+    expect($calls->nextCallFor($worker))->toMatchArray(['state' => 'off', 'at' => null, 'label' => 'No call: automatic calls are off']);
+
+    switchVerificationCallsOn('-3 days');
+    $planned = $calls->nextCallFor($worker->fresh());
+    $time = $worker->created_at->addDay()->timezone('Asia/Kolkata')->format('d M Y, h:i A');
+    expect($planned['state'])->toBe('planned')
+        ->and($planned['label'])->toBe("Call goes on {$time}")
+        // The same moment the sweep then books.
+        ->and($calls->run())->toBe(['booked' => 1, 'placed' => 0])
+        ->and($planned['at']->diffInSeconds(VerificationCall::sole()->scheduled_at, true))->toBeLessThan(2);
+
+    expect($calls->nextCallFor($worker->fresh()))->toMatchArray(['state' => 'booked', 'label' => "Call booked for {$time}"]);
+
+    $calls->cancel(VerificationCall::sole());
+    expect($calls->nextCallFor($worker->fresh())['label'])->toBe('The booked call was cancelled, no more calls planned');
+
+    $older = unverifiedKarigar(['phone' => '9876500061', 'created_at' => now()->subDays(9)]);
+    $optedOut = unverifiedKarigar(['phone' => '9876500062']);
+    $optedOut->workerProfile->update(['screening_calls_opted_out' => true]);
+    $noPhone = unverifiedKarigar(['phone' => null]);
+    $sent = unverifiedKarigar(['phone' => '9876500063']);
+    $sent->kyc()->create(['aadhaar_number' => '123412341234', 'status' => KycStatus::Pending]);
+
+    expect($state($older))->toBe('by_hand')
+        ->and($state($optedOut))->toBe('opted_out')
+        ->and($state($noPhone))->toBe('no_phone')
+        ->and($calls->nextCallFor($sent->fresh()))->toMatchArray(['state' => 'not_needed', 'label' => 'No call needed: KYC is sent']);
+});
+
+it('plans a call after a rejection, and none once that call was made', function () {
+    switchVerificationCallsOn('-10 days');
+    $calls = app(VerificationCalls::class);
+    $worker = unverifiedKarigar(['created_at' => now()->subDays(5)]);
+    $worker->kyc()->create([
+        'aadhaar_number' => '123412341234', 'status' => KycStatus::Rejected, 'remarks' => 'Blurry photo', 'reviewed_at' => now()->subHours(2),
+    ]);
+    $earlier = VerificationCall::create([
+        'user_id' => $worker->id, 'kyc_state' => 'not_started', 'provider' => 'stub', 'status' => ScreeningCallStatus::Completed,
+    ]);
+    $earlier->forceFill(['created_at' => now()->subDays(4)])->save();
+
+    expect($calls->nextCallFor($worker->fresh())['state'])->toBe('planned');
+
+    $earlier->forceFill(['created_at' => now()->subHour()])->save();
+    expect($calls->nextCallFor($worker->fresh())['state'])->toBe('done');
+});
+
+it('puts the calling rule in plain words', function () {
+    config(['screening.window.start' => '10:00', 'screening.window.end' => '19:00']);
+
+    expect(VerificationCalls::rule())->toBe([
+        'on' => false,
+        'when' => '1 day after sign-up',
+        'text' => 'The call goes 1 day after sign-up, between 10:00 AM and 7:00 PM. If nobody picks up, it goes again after 90 minutes, up to 3 tries in all. After a rejected KYC the same time is counted from the rejection.',
+    ]);
+
+    switchVerificationCallsOn('-1 day');
+    VerificationCalls::saveSettings(['timing' => 'next_day', 'delay_minutes' => 0, 'next_day_at' => '11:30', 'attempts' => 1, 'retry_minutes' => 60]);
+
+    expect(VerificationCalls::rule())->toMatchArray(['on' => true, 'when' => 'the day after sign-up at 11:30 AM'])
+        ->and(VerificationCalls::rule()['text'])->toContain('It is tried once.');
+});
+
+it('shows the call time on every admin page that lists people', function () {
+    $this->withoutVite();
+    switchVerificationCallsOn('-3 days');
+    $worker = unverifiedKarigar(['created_at' => now()->subHours(3)]);
+    $hirer = unverifiedHirer();
+    $rejected = unverifiedKarigar(['phone' => '9876500071']);
+    $rejected->kyc()->create(['aadhaar_number' => '123412341234', 'status' => KycStatus::Rejected, 'remarks' => 'Blurry', 'reviewed_at' => now()]);
+
+    $goes = fn (?string $label) => str_starts_with((string) $label, 'Call goes on ');
+    $this->actingAs($this->admin);
+
+    $this->get('/admin/verification-calls')->assertInertia(fn ($page) => $page
+        ->where('rule.on', true)->where('rule.when', '1 day after sign-up')
+        ->where('accounts.data', fn ($rows) => $rows->every(fn ($row) => $goes($row['next_call']['label']))));
+    $this->get('/admin/karigars')->assertInertia(fn ($page) => $page
+        ->where('callRule.on', true)
+        ->where('workers.data', fn ($rows) => $rows->every(fn ($row) => $goes($row['ai_call']['next']))));
+    $this->get('/admin/employers')->assertInertia(fn ($page) => $page
+        ->where('callRule.on', true)->where('employers.data.0.ai_call.next', $goes));
+    $this->get('/admin/kyc?status=rejected')->assertInertia(fn ($page) => $page
+        ->where('callRule.on', true)->where('documents.data.0.next_call', $goes));
+    $this->get("/admin/karigars/{$worker->id}")->assertInertia(fn ($page) => $page->where('kyc_call.label', $goes));
+    $this->get("/admin/employers/{$hirer->id}")->assertInertia(fn ($page) => $page->where('kyc_call.label', $goes));
+
+    // Nothing is said about calls while KYC itself is switched off.
+    Setting::set('kyc_verification_enabled', '0');
+    $this->get('/admin/karigars')->assertInertia(fn ($page) => $page->where('callRule', null));
+    $this->get("/admin/karigars/{$worker->id}")->assertInertia(fn ($page) => $page->where('kyc_call', null));
+});
+
+it('shows the morning the call really goes, when the planned time is outside calling hours', function () {
+    config(['screening.window.start' => '10:00', 'screening.window.end' => '19:00']);
+    // 9:30 PM in India: a day later is 9:30 PM again, when nobody is rung.
+    $this->travelTo(CarbonImmutable::parse('2026-12-26 21:30', 'Asia/Kolkata'));
+    switchVerificationCallsOn('-1 hour');
+    $worker = unverifiedKarigar(['created_at' => now()]);
+
+    expect(app(VerificationCalls::class)->nextCallFor($worker)['label'])->toBe('Call goes on 28 Dec 2026, 10:00 AM');
+});
+
+it('asks for the person who signed up when the account has no real name yet', function () {
+    $script = VerificationCallScript::for(unverifiedKarigar(['name' => 'Karigar 0873']), VerificationCall::STATE_NOT_STARTED);
+    $question = 'क्या मेरी बात उन्हीं से हो रही है जिन्होंने Super Karigar पर account बनाया था?';
+
+    // Once in the greeting, once for when the answer was not heard.
+    expect($script->greeting)->toContain($question)->not->toContain('0873')
+        ->and($script->instructions)->toContain($question)->not->toContain('0873');
 });

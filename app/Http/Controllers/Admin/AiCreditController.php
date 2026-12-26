@@ -10,6 +10,9 @@ use App\Models\AiCreditPurchase;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AiCredits;
+use App\Support\AdminList;
+use App\Support\AdminSearch;
+use App\Support\DayRange;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,13 +29,15 @@ class AiCreditController extends Controller
     {
         $q = trim((string) $request->query('q'));
         $type = in_array($request->query('type'), AiCreditEntry::TYPES, true) ? $request->query('type') : null;
+        $made = DayRange::fromRequest($request);
 
         $ledger = AiCreditEntry::query()
             ->with('employer:id,name,phone,email', 'employer.employerProfile:id,user_id,company_name', 'purchase.invoice', 'creator:id,name')
             ->when($type !== null, fn (Builder $b) => $b->where('type', $type))
-            ->when($q !== '', fn (Builder $b) => $b->whereHas('employer', fn (Builder $u) => $this->matchEmployer($u, $q)))
+            ->when($q !== '', fn (Builder $b) => $b->whereHas('employer', fn (Builder $u) => AdminSearch::accounts($u, $q)))
+            ->tap(fn (Builder $b) => $made->apply($b))
             ->latest('id')
-            ->paginate(50)
+            ->paginate(AdminList::perPage())
             ->withQueryString()
             ->through(fn (AiCreditEntry $entry) => [
                 ...$entry->toRow(),
@@ -66,7 +71,7 @@ class AiCreditController extends Controller
                 'outstanding' => (int) User::where('role', UserRole::Employer->value)->sum('ai_credits'),
             ],
             'ledger' => $ledger,
-            'filters' => (object) array_filter(['q' => $q, 'type' => $type]),
+            'filters' => ['q' => $q, 'type' => $type, ...$made->toArray()],
             'types' => collect(AiCreditEntry::TYPES)->map(fn (string $t) => ['value' => $t, 'label' => AiCreditEntry::typeLabel($t)])->values(),
         ]);
     }
@@ -134,7 +139,7 @@ class AiCreditController extends Controller
         ]);
 
         $employer = User::where('role', UserRole::Employer->value)
-            ->where(fn (Builder $u) => $this->matchEmployer($u, $data['employer'], exact: true))
+            ->where(fn (Builder $u) => $this->isEmployer($u, $data['employer']))
             ->first();
 
         if ($employer === null) {
@@ -178,29 +183,15 @@ class AiCreditController extends Controller
     }
 
     /**
-     * An employer by phone, email, account id or (loosely) name.
-     *
-     * @param  Builder<User>  $query
+     * The one employer credits are given to or taken from: by phone, account number or
+     * whole email, never by part of a name.
      */
-    private function matchEmployer(Builder $query, string $q, bool $exact = false): void
+    private function isEmployer(Builder $query, string $q): void
     {
-        $digits = preg_replace('/\D/', '', $q);
+        $digits = (string) preg_replace('/\D/', '', $q);
 
-        $query->where(function (Builder $w) use ($q, $digits, $exact) {
-            if ($digits !== '' && strlen($digits) >= 6) {
-                $w->orWhere('phone', 'like', '%'.substr($digits, -10));
-            }
-
-            if (ctype_digit($q) && strlen($q) < 6) {
-                $w->orWhere('id', (int) $q);
-            }
-
-            $w->orWhereRaw('LOWER(email) = ?', [mb_strtolower($q)]);
-
-            if (! $exact) {
-                $w->orWhereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($q).'%'])
-                    ->orWhereHas('employerProfile', fn (Builder $p) => $p->whereRaw('LOWER(company_name) LIKE ?', ['%'.mb_strtolower($q).'%']));
-            }
-        });
+        $query->whereRaw('LOWER(email) = ?', [mb_strtolower($q)])
+            ->when(strlen($digits) >= 6, fn (Builder $w) => $w->orWhere('phone', 'like', '%'.substr($digits, -10)))
+            ->when(ctype_digit($q) && strlen($q) < 6, fn (Builder $w) => $w->orWhere('id', (int) $q));
     }
 }

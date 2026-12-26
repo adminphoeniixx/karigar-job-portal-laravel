@@ -14,7 +14,19 @@ class EmailTemplateSeeder extends Seeder
      */
     public function run(): void
     {
+        $this->add();
+    }
+
+    /**
+     * @param  array<int, string>|null  $keys  only these templates; all of them when null
+     */
+    public function add(?array $keys = null): void
+    {
         foreach ($this->templates() as $template) {
+            if ($keys !== null && ! in_array($template['key'], $keys, true)) {
+                continue;
+            }
+
             EmailTemplate::firstOrCreate(
                 ['key' => $template['key']],
                 $template,
@@ -43,7 +55,7 @@ class EmailTemplateSeeder extends Seeder
 <p>Your job <strong>“{{ job_title }}”</strong> in {{ job_location }} has been posted successfully and is now live for {{ app_name }} karigars to see.</p>
 <p>We’ll notify you as soon as candidates start applying.</p>
 <p style="margin-top:24px;">
-  <a href="{{ action_url }}" style="display:inline-block;background:#0d9488;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my job</a>
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my job</a>
 </p>
 HTML,
                 'placeholders' => ['app_name', 'employer_name', 'job_title', 'job_location', 'action_url'],
@@ -60,7 +72,7 @@ HTML,
 <p><strong>Expected wage:</strong> {{ expected_wage }}</p>
 <p><strong>Cover note:</strong><br>{{ cover_note }}</p>
 <p style="margin-top:24px;">
-  <a href="{{ action_url }}" style="display:inline-block;background:#0d9488;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">Review applicant</a>
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">Review applicant</a>
 </p>
 HTML,
                 'placeholders' => $applicationPlaceholders,
@@ -76,7 +88,7 @@ HTML,
 <p>Your application for <strong>“{{ job_title }}”</strong> in {{ job_location }} has been submitted successfully.</p>
 <p>We’ll notify you as soon as the employer responds. You can track its status any time from your applications.</p>
 <p style="margin-top:24px;">
-  <a href="{{ action_url }}" style="display:inline-block;background:#0d9488;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my applications</a>
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my applications</a>
 </p>
 HTML,
                 'placeholders' => $applicationPlaceholders,
@@ -92,7 +104,7 @@ HTML,
 <p>Great news — <strong>{{ employer_name }}</strong> has <strong>accepted</strong> your application for <strong>“{{ job_title }}”</strong> in {{ job_location }}.</p>
 <p>Log in to view the details and connect with the employer.</p>
 <p style="margin-top:24px;">
-  <a href="{{ action_url }}" style="display:inline-block;background:#0d9488;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my applications</a>
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my applications</a>
 </p>
 HTML,
                 'placeholders' => $applicationPlaceholders,
@@ -108,7 +120,7 @@ HTML,
 <p>Great news — <strong>{{ employer_name }}</strong> has <strong>shortlisted</strong> you for <strong>“{{ job_title }}”</strong> in {{ job_location }}.</p>
 <p>The employer may reach out soon. Keep an eye on your applications for updates.</p>
 <p style="margin-top:24px;">
-  <a href="{{ action_url }}" style="display:inline-block;background:#f24711;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my applications</a>
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my applications</a>
 </p>
 HTML,
                 'placeholders' => $applicationPlaceholders,
@@ -124,7 +136,7 @@ HTML,
 <p>Thank you for applying for <strong>“{{ job_title }}”</strong> in {{ job_location }}. Unfortunately, <strong>{{ employer_name }}</strong> has decided not to move forward with your application this time.</p>
 <p>Don’t be discouraged — there are plenty of other jobs waiting for you.</p>
 <p style="margin-top:24px;">
-  <a href="{{ action_url }}" style="display:inline-block;background:#0d9488;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">Browse more jobs</a>
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">Browse more jobs</a>
 </p>
 HTML,
                 'placeholders' => $applicationPlaceholders,
@@ -144,7 +156,7 @@ HTML,
 </table>
 <p>Please be on time. If you cannot make it, let the employer know as early as you can.</p>
 <p style="margin-top:24px;">
-  <a href="{{ action_url }}" style="display:inline-block;background:#f24711;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my applications</a>
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my applications</a>
 </p>
 HTML,
                 'placeholders' => ['app_name', 'worker_name', 'employer_name', 'job_title', 'job_location', 'interview_at', 'interview_mode', 'action_url'],
@@ -161,7 +173,7 @@ HTML,
 <p style="border-left:3px solid #e5e5e5;padding-left:14px;color:#4a4a4a;">{{ note }}</p>
 <p>An invite means the employer is already interested — applying now puts you near the front of the queue.</p>
 <p style="margin-top:24px;">
-  <a href="{{ action_url }}" style="display:inline-block;background:#f24711;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View the job</a>
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View the job</a>
 </p>
 HTML,
                 'placeholders' => ['app_name', 'worker_name', 'employer_name', 'job_title', 'job_location', 'note', 'action_url'],
@@ -179,7 +191,7 @@ HTML,
 <p style="color:#6b6b6b;margin:0 0 20px;">{{ job_location }}</p>
 <p>Good jobs get filled quickly, so it is worth applying early.</p>
 <p style="margin-top:24px;">
-  <a href="{{ action_url }}" style="display:inline-block;background:#0d9488;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View this job</a>
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View this job</a>
 </p>
 HTML,
                 'placeholders' => ['app_name', 'worker_name', 'employer_name', 'job_title', 'job_location', 'job_category', 'action_url'],
@@ -196,7 +208,7 @@ HTML,
 <p style="border-left:3px solid #e5e5e5;padding-left:14px;color:#4a4a4a;">{{ message_preview }}</p>
 <p>Reply in the app — replying to this email will not reach them.</p>
 <p style="margin-top:24px;">
-  <a href="{{ action_url }}" style="display:inline-block;background:#0d9488;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">Open the conversation</a>
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">Open the conversation</a>
 </p>
 HTML,
                 'placeholders' => ['app_name', 'recipient_name', 'sender_name', 'message_preview', 'action_url'],
@@ -217,7 +229,7 @@ HTML,
 <p style="border-left:3px solid #e5e5e5;padding-left:14px;color:#4a4a4a;">{{ summary }}</p>
 <p>A suggested time is only the karigar’s preference — nothing is booked until you confirm it.</p>
 <p style="margin-top:24px;">
-  <a href="{{ action_url }}" style="display:inline-block;background:#f24711;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">Review and confirm</a>
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">Review and confirm</a>
 </p>
 HTML,
                 'placeholders' => ['app_name', 'employer_name', 'worker_name', 'job_title', 'outcome', 'summary', 'proposed_interview_at', 'action_url'],
@@ -363,7 +375,7 @@ HTML,
 <p>Before <strong>“{{ job_title }}”</strong> goes live, our team needs to take a quick look at it. This usually takes less than a working day.</p>
 <p>Nothing from your plan has been used. We will let you know as soon as it is decided. If something in the job needs changing, you can edit it in the meantime.</p>
 <p style="margin-top:24px;">
-  <a href="{{ action_url }}" style="display:inline-block;background:#0d9488;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my job</a>
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my job</a>
 </p>
 HTML,
                 'placeholders' => ['app_name', 'employer_name', 'job_title', 'reason', 'action_url'],
@@ -419,10 +431,58 @@ HTML,
 </table>
 <p>Please reach a little early. If you cannot make it, tell the employer as soon as you can.</p>
 <p style="margin-top:24px;">
-  <a href="{{ action_url }}" style="display:inline-block;background:#f24711;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my applications</a>
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my applications</a>
 </p>
 HTML,
                 'placeholders' => ['app_name', 'worker_name', 'employer_name', 'job_title', 'job_location', 'interview_at', 'interview_mode', 'contact_name', 'action_url'],
+                'is_active' => true,
+            ],
+            [
+                'key' => 'kyc_approved',
+                'name' => 'KYC approved (to karigar or employer)',
+                'description' => 'Sent when an admin or the automatic checks approve a KYC.',
+                'subject' => 'You are verified on {{ app_name }}',
+                'body_html' => <<<'HTML'
+<p>Hi {{ name }},</p>
+<p>Your documents are checked and your account is now <strong>verified</strong>. There is nothing more to send.</p>
+<p style="margin-top:24px;">
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my verification</a>
+</p>
+HTML,
+                'placeholders' => ['app_name', 'name', 'action_url'],
+                'is_active' => true,
+            ],
+            [
+                'key' => 'kyc_rejected',
+                'name' => 'KYC rejected (to karigar or employer)',
+                'description' => 'Sent when an admin rejects a KYC, with the reason the admin wrote.',
+                'subject' => 'Your verification was not approved',
+                'body_html' => <<<'HTML'
+<p>Hi {{ name }},</p>
+<p>We checked your documents and could not approve them. The reason:</p>
+<p style="border-left:3px solid #e5e5e5;padding-left:14px;color:#4a4a4a;">{{ reason }}</p>
+<p>Please correct this and send the documents again. It takes only a few minutes.</p>
+<p style="margin-top:24px;">
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">Send my documents again</a>
+</p>
+HTML,
+                'placeholders' => ['app_name', 'name', 'reason', 'action_url'],
+                'is_active' => true,
+            ],
+            [
+                'key' => 'interview_cancelled',
+                'name' => 'Interview cancelled (to karigar)',
+                'description' => 'Sent to the karigar when the employer cancels a booked interview.',
+                'subject' => 'Interview cancelled: “{{ job_title }}”',
+                'body_html' => <<<'HTML'
+<p>Hi {{ worker_name }},</p>
+<p>Your interview with <strong>{{ employer_name }}</strong> for <strong>“{{ job_title }}”</strong> on <strong>{{ interview_at }}</strong> has been cancelled. Please do not travel for it.</p>
+<p>Your application is still open. If the employer books a new time, we will tell you.</p>
+<p style="margin-top:24px;">
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my applications</a>
+</p>
+HTML,
+                'placeholders' => ['app_name', 'worker_name', 'employer_name', 'job_title', 'interview_at', 'action_url'],
                 'is_active' => true,
             ],
         ];

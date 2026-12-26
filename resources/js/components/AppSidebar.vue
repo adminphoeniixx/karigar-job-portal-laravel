@@ -33,6 +33,7 @@ const { t } = useI18n();
 const page = usePage();
 const role = computed(() => page.props.auth.user?.role ?? 'worker');
 const employerPlan = computed(() => (page.props.employerPlan as string | null | undefined) ?? null);
+const noPlanLabel = computed(() => t(page.props.employerPlanEnded ? 'dashboard.planCard.ended' : 'dashboard.planCard.noPlan'));
 const teamRole = computed(() => (page.props.auth as { teamRole?: string | null }).teamRole ?? 'owner');
 const chatUnread = computed(() => (page.props.chatUnread as number | undefined) ?? 0);
 
@@ -152,7 +153,7 @@ const mainNavItems = computed(() => {
             >
                 <Crown class="size-5 shrink-0" />
                 <div class="leading-tight">
-                    <div class="text-sm font-semibold">{{ employerPlan ? `${employerPlan} ${t('nav.plan')}` : t('dashboard.planCard.noPlan') }}</div>
+                    <div class="text-sm font-semibold">{{ employerPlan ? `${employerPlan} ${t('nav.plan')}` : noPlanLabel }}</div>
                     <div class="text-[11px] text-white/80">{{ t('nav.manageAccount') }}</div>
                 </div>
             </Link>

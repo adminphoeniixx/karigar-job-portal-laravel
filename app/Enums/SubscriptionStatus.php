@@ -13,6 +13,21 @@ enum SubscriptionStatus: string
     case Completed = 'completed';
     case Expired = 'expired';
 
+    /** What the status means, in words. The values themselves are Razorpay's. */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Created => 'Not paid',
+            self::Authenticated => 'Approved, first payment due',
+            self::Active => 'Active',
+            self::Pending => 'Renewal payment pending',
+            self::Halted => 'Stopped, payment failed',
+            self::Cancelled => 'Cancelled',
+            self::Completed => 'Completed',
+            self::Expired => 'Expired',
+        };
+    }
+
     /**
      * Statuses that grant access to paid features.
      *

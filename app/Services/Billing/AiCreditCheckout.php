@@ -76,7 +76,7 @@ class AiCreditCheckout
 
         if ($invoice !== null) {
             try {
-                InvoiceDocument::for($invoice)->email();
+                InvoiceDocument::for($invoice)->send();
             } catch (Throwable $e) {
                 report($e);
             }

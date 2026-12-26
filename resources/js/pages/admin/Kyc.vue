@@ -2,9 +2,17 @@
 import { Head, router } from '@inertiajs/vue3';
 import { AlertTriangle, Building2, Check, CircleCheck, FileQuestion, FileText, ShieldCheck, Sparkles, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
+import AdminFilterBar from '@/components/AdminFilterBar.vue';
 import AdminPager from '@/components/AdminPager.vue';
+import DateCell from '@/components/DateCell.vue';
+import DateRangeFilter from '@/components/DateRangeFilter.vue';
+import FilterSearch from '@/components/FilterSearch.vue';
+import KycCallNote from '@/components/KycCallNote.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useAdminAccess } from '@/composables/useAdminAccess';
+import { useListFilters } from '@/composables/useListFilters';
+import { adminDateTime } from '@/lib/adminDate';
 
 interface DocSummary {
     type: 'aadhaar' | 'pan' | 'gst' | 'address_proof';
@@ -35,6 +43,8 @@ interface KycRow {
     submitted_at: string | null;
     has_missing_documents: boolean;
     auto_verified: boolean;
+    // A rejected account is rung about its KYC again: when, or why not.
+    next_call: string | null;
     user: { id: number; name: string; email: string | null; phone: string | null; role: string };
     business: {
         type: string | null;
@@ -47,19 +57,25 @@ interface KycRow {
 }
 
 const props = defineProps<{
-    documents: { data: KycRow[]; links: { url: string | null; label: string; active: boolean }[] };
+    documents: { data: KycRow[]; links: { url: string | null; label: string; active: boolean }[]; total?: number };
     filterStatus: string;
     filterRole: 'all' | 'worker' | 'employer';
     filterMissing: boolean;
+    filterSearch: string;
+    filterDates: { from: string | null; to: string | null };
     missingPending: number;
+    callRule: { on: boolean; text: string } | null;
 }>();
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Admin — KYC', href: '/admin/kyc' }] },
+    layout: { breadcrumbs: [{ title: 'KYC Review', href: '/admin/kyc' }] },
 });
+
+const { canManage } = useAdminAccess();
 
 const statuses = ['pending', 'verified', 'rejected', 'all'];
 const roles = ['all', 'worker', 'employer'] as const;
+const roleTab = { all: 'Everyone', worker: 'Karigars', employer: 'Employers' } as const;
 
 const statusPill: Record<string, string> = {
     verified: 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300',
@@ -67,24 +83,21 @@ const statusPill: Record<string, string> = {
     pending: 'bg-amber-500/10 text-amber-600 ring-amber-500/20 dark:text-amber-300',
 };
 
-const statusActive = (s: string) =>
-    props.filterStatus === s || (s === 'all' && !['pending', 'verified', 'rejected'].includes(props.filterStatus));
+// The tabs and the box below them are one set of filters.
+const { form, countOf, clear } = useListFilters('/admin/kyc', ['status', 'role', 'missing', 'q', 'from', 'to'] as const, {
+    status: statuses.includes(props.filterStatus) ? props.filterStatus : 'all',
+    role: props.filterRole === 'all' ? '' : props.filterRole,
+    missing: props.filterMissing ? '1' : '',
+    q: props.filterSearch,
+    ...props.filterDates,
+});
 
-const query = (changes: Record<string, string | boolean | null>) => {
-    const current: Record<string, string | boolean | null> = {
-        status: statusActive('all') ? 'all' : props.filterStatus,
-        role: props.filterRole === 'all' ? null : props.filterRole,
-        missing: props.filterMissing ? true : null,
-        ...changes,
-    };
-
-    return Object.fromEntries(
-        Object.entries(current).filter(([, v]) => v !== null && v !== false).map(([k, v]) => [k, v === true ? '1' : v]),
-    );
+// "Clear" empties the box and leaves the tab the admin is on.
+const clearBox = () => {
+    const tab = { status: form.status, role: form.role, missing: form.missing };
+    clear();
+    Object.assign(form, tab);
 };
-
-const filter = (changes: Record<string, string | boolean | null>) =>
-    router.get('/admin/kyc', query(changes), { preserveState: true });
 
 const approve = (id: number) => router.post(`/admin/kyc/${id}/approve`, {}, { preserveScroll: true });
 
@@ -93,14 +106,14 @@ const reject = (id: number) => {
     if (remarks) router.post(`/admin/kyc/${id}/reject`, { remarks }, { preserveScroll: true });
 };
 
-const date = (iso: string | null) =>
-    iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-
 const roleLabel = (role: string) => (role === 'worker' ? 'karigar' : role);
 
 // The review dialog shows one submission at a time: the open row is the only one in this list.
 const selectedId = ref<number | null>(null);
 const selectedRows = computed<KycRow[]>(() => props.documents.data.filter((row) => row.id === selectedId.value));
+
+// Short names, so a row stays on one line; the full name shows on hover and in the review.
+const docShort: Record<DocSummary['type'], string> = { aadhaar: 'Aadhaar', pan: 'PAN', gst: 'GST', address_proof: 'Address' };
 
 // A document chip in the table: green when checked, amber when an alternate is sent,
 // red when no file came in, and blue when a file is there but not checked yet.
@@ -120,18 +133,20 @@ const docTone = (d: DocSummary) => {
 </script>
 
 <template>
-    <Head title="Admin — KYC" />
+    <Head title="KYC Review" />
 
     <div class="flex w-full flex-col gap-6 p-4 md:p-6 lg:p-8">
-        <PageHeader :icon="ShieldCheck" title="KYC Review" description="What the automatic checks could not settle: compare, then approve or reject" />
+        <PageHeader :icon="ShieldCheck" title="KYC Review" description="What the automatic checks could not settle: compare, then approve or reject" :count="documents.total" />
+
+        <KycCallNote :rule="callRule" />
 
         <div class="flex flex-wrap items-center gap-2">
             <button
                 v-for="s in statuses"
                 :key="s"
                 class="rounded-full px-4 py-1.5 text-sm font-medium capitalize transition"
-                :class="statusActive(s) ? 'bg-primary text-white shadow-md shadow-orange-600/25' : 'border bg-card text-muted-foreground hover:bg-muted'"
-                @click="filter({ status: s === 'all' ? 'all' : s })"
+                :class="form.status === s ? 'bg-primary text-white shadow-md shadow-orange-600/25' : 'border bg-card text-muted-foreground hover:bg-muted'"
+                @click="form.status = s"
             >
                 {{ s }}
             </button>
@@ -140,21 +155,26 @@ const docTone = (d: DocSummary) => {
                 v-for="r in roles"
                 :key="r"
                 class="rounded-full px-4 py-1.5 text-sm font-medium capitalize transition"
-                :class="filterRole === r ? 'bg-foreground text-background' : 'border bg-card text-muted-foreground hover:bg-muted'"
-                @click="filter({ role: r === 'all' ? null : r })"
+                :class="(form.role || 'all') === r ? 'bg-foreground text-background' : 'border bg-card text-muted-foreground hover:bg-muted'"
+                @click="form.role = r === 'all' ? '' : r"
             >
-                {{ r === 'all' ? 'Everyone' : r + 's' }}
+                {{ roleTab[r] }}
             </button>
             <span class="mx-1 h-6 w-px bg-border" />
             <button
                 class="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition"
-                :class="filterMissing ? 'bg-amber-600 text-white' : 'border bg-card text-muted-foreground hover:bg-muted'"
-                @click="filter({ missing: !filterMissing })"
+                :class="form.missing ? 'bg-amber-600 text-white' : 'border bg-card text-muted-foreground hover:bg-muted'"
+                @click="form.missing = form.missing ? '' : '1'"
             >
                 <FileQuestion class="size-4" /> Document not available
                 <span v-if="missingPending" class="rounded-full bg-amber-500/20 px-1.5 text-xs">{{ missingPending }} pending</span>
             </button>
         </div>
+
+        <AdminFilterBar :active="countOf(['q', 'from', 'to'])" @clear="clearBox">
+            <FilterSearch v-model="form.q" placeholder="Name, company, phone or email…" />
+            <DateRangeFilter v-model:from="form.from" v-model:to="form.to" label="Submitted" />
+        </AdminFilterBar>
 
         <div class="overflow-hidden rounded-2xl border bg-card shadow-sm">
             <div class="overflow-x-auto">
@@ -184,7 +204,7 @@ const docTone = (d: DocSummary) => {
                                     </div>
                                 </div>
                             </td>
-                            <td class="px-4 py-3 whitespace-nowrap text-muted-foreground">{{ date(row.submitted_at) }}</td>
+                            <td class="px-4 py-3 text-muted-foreground"><DateCell :value="adminDateTime(row.submitted_at, '')" /></td>
                             <td class="px-4 py-3">
                                 <div v-if="row.business" class="text-sm">{{ row.business.type_label ?? 'Not given (older submission)' }}</div>
                                 <div v-if="row.business?.legal_name" class="max-w-[220px] truncate text-xs text-muted-foreground">{{ row.business.legal_name }}</div>
@@ -192,8 +212,8 @@ const docTone = (d: DocSummary) => {
                             </td>
                             <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-1">
-                                    <span v-for="d in row.documents" :key="d.type" class="rounded-full px-2 py-0.5 text-xs font-medium" :class="docTone(d)">
-                                        {{ d.label }}
+                                    <span v-for="d in row.documents" :key="d.type" class="rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap" :class="docTone(d)" :title="d.label">
+                                        {{ docShort[d.type] ?? d.label }}
                                     </span>
                                 </div>
                             </td>
@@ -209,6 +229,7 @@ const docTone = (d: DocSummary) => {
                                         <FileQuestion class="size-3" /> Alternate
                                     </span>
                                 </div>
+                                <div v-if="row.next_call" class="mt-1 max-w-48 text-xs text-muted-foreground">{{ row.next_call }}</div>
                             </td>
                             <td class="px-4 py-3">
                                 <div class="flex justify-end gap-1.5 whitespace-nowrap">
@@ -218,19 +239,26 @@ const docTone = (d: DocSummary) => {
                                     >
                                         <FileText class="size-3.5" /> Review
                                     </button>
+                                    <!-- Icons only below a wide screen, so the row fits a laptop. -->
                                     <button
+                                        v-if="canManage"
                                         :disabled="row.status === 'verified'"
-                                        class="inline-flex items-center gap-1 rounded-lg bg-orange-500/10 px-3 py-1.5 text-xs font-semibold text-orange-600 transition hover:bg-orange-500/20 disabled:opacity-40 dark:text-orange-300"
+                                        class="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 disabled:opacity-40 dark:text-emerald-300"
+                                        title="Approve"
+                                        aria-label="Approve"
                                         @click="approve(row.id)"
                                     >
-                                        <Check class="size-3.5" /> Approve
+                                        <Check class="size-3.5" /> <span class="hidden 2xl:inline">Approve</span>
                                     </button>
                                     <button
+                                        v-if="canManage"
                                         :disabled="row.status === 'rejected'"
-                                        class="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-500/20 disabled:opacity-40 dark:text-rose-400"
+                                        class="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-500/20 disabled:opacity-40 dark:text-rose-400"
+                                        title="Reject"
+                                        aria-label="Reject"
                                         @click="reject(row.id)"
                                     >
-                                        <X class="size-3.5" /> Reject
+                                        <X class="size-3.5" /> <span class="hidden 2xl:inline">Reject</span>
                                     </button>
                                 </div>
                             </td>
@@ -258,7 +286,7 @@ const docTone = (d: DocSummary) => {
                     <DialogHeader>
                         <DialogTitle>{{ row.user.name }}</DialogTitle>
                         <DialogDescription>
-                            <span class="capitalize">{{ roleLabel(row.user.role) }}</span> · {{ row.user.phone ?? row.user.email }} · submitted {{ date(row.submitted_at) }}
+                            <span class="capitalize">{{ roleLabel(row.user.role) }}</span> · {{ row.user.phone ?? row.user.email }} · submitted {{ adminDateTime(row.submitted_at) }}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -327,12 +355,14 @@ const docTone = (d: DocSummary) => {
                     </ul>
 
                     <div class="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-                        <p v-if="row.remarks" class="text-xs text-muted-foreground">Remarks: {{ row.remarks }}</p>
-                        <span v-else />
-                        <div class="flex items-center gap-1.5">
+                        <div class="text-xs text-muted-foreground">
+                            <p v-if="row.remarks">Remarks: {{ row.remarks }}</p>
+                            <p v-if="row.next_call">KYC call: {{ row.next_call }}</p>
+                        </div>
+                        <div v-if="canManage" class="flex items-center gap-1.5">
                             <button
                                 :disabled="row.status === 'verified'"
-                                class="inline-flex items-center gap-1 rounded-lg bg-orange-500/10 px-3 py-1.5 text-xs font-semibold text-orange-600 transition hover:bg-orange-500/20 disabled:opacity-40 dark:text-orange-300"
+                                class="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 disabled:opacity-40 dark:text-emerald-300"
                                 @click="approve(row.id); selectedId = null"
                             >
                                 <Check class="size-3.5" /> Approve

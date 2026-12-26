@@ -7,7 +7,12 @@ use App\Http\Controllers\Controller;
 use App\Models\KycDocument;
 use App\Notifications\KycReviewedNotification;
 use App\Services\KycSubmission;
+use App\Services\Verification\VerificationCalls;
+use App\Support\AdminList;
+use App\Support\AdminSearch;
+use App\Support\DayRange;
 use App\Support\KycRequirements;
+use App\Support\Verification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -17,20 +22,33 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class KycController extends Controller
 {
+    public function __construct(private VerificationCalls $verificationCalls) {}
+
     public function index(Request $request): Response
     {
         $status = $request->query('status', KycStatus::Pending->value);
         $role = $request->query('role');
         $missingOnly = $request->boolean('missing');
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
+        $submitted = DayRange::fromRequest($request);
 
-        $documents = KycDocument::with('user:id,name,email,phone,role', 'user.employerProfile')
+        $documents = KycDocument::with(
+            'user:id,name,email,phone,role,created_at',
+            'user.employerProfile',
+            'user.kyc:id,user_id,status,reviewed_at',
+            'user.workerProfile:id,user_id,phone,screening_calls_opted_out',
+            'user.teamMembership',
+            'user.latestVerificationCall',
+        )
             ->when(in_array($status, array_column(KycStatus::cases(), 'value'), true),
                 fn ($q) => $q->where('status', $status))
             ->when(in_array($role, ['worker', 'employer'], true),
                 fn ($q) => $q->whereHas('user', fn ($u) => $u->where('role', $role)))
             ->when($missingOnly, fn ($q) => $q->where('has_missing_documents', true))
+            ->when($search !== '', fn ($q) => $q->whereHas('user', fn ($u) => AdminSearch::accounts($u, $search)))
+            ->tap(fn ($q) => $submitted->apply($q, 'updated_at'))
             ->latest('updated_at')
-            ->paginate(50)
+            ->paginate(AdminList::perPage())
             ->withQueryString()
             ->through(fn (KycDocument $kyc) => $this->row($kyc));
 
@@ -39,8 +57,12 @@ class KycController extends Controller
             'filterStatus' => $status,
             'filterRole' => in_array($role, ['worker', 'employer'], true) ? $role : 'all',
             'filterMissing' => $missingOnly,
+            'filterSearch' => $search,
+            'filterDates' => $submitted->toArray(),
             'missingPending' => KycDocument::where('status', KycStatus::Pending)
                 ->where('has_missing_documents', true)->count(),
+            // When the AI rings an account that has not sent its KYC, or was turned down.
+            'callRule' => Verification::enabled() ? VerificationCalls::rule() : null,
         ]);
     }
 
@@ -64,6 +86,10 @@ class KycController extends Controller
             'reviewed_at' => $kyc->reviewed_at?->toIso8601String(),
             'has_missing_documents' => $kyc->has_missing_documents,
             'auto_verified' => $kyc->auto_verified,
+            // Only a rejected account is still rung about its KYC.
+            'next_call' => $user !== null && $kyc->status === KycStatus::Rejected
+                ? $this->verificationCalls->nextCallFor($user)['label']
+                : null,
             'user' => [
                 'id' => $user?->id,
                 'name' => $user?->name,

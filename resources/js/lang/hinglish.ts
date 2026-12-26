@@ -1126,6 +1126,8 @@ export default {
             noPlan: 'Abhi koi plan nahi',
             noPlanHint: 'Job post karne aur karigar tak pahunchne ke liye plan lein.',
             buyPlan: 'Plan dekhein',
+            ended: 'Aapka plan khatam ho gaya hai',
+            endedHint: 'Jobs dobara kholne aur applicants dekhne ke liye plan renew karein.',
             daysLeft: '{n} din baaki',
             oneDayLeft: '1 din baaki',
             renewsOn: '{date} ko renew',

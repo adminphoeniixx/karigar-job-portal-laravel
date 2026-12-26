@@ -48,6 +48,14 @@ it('lets a view-only role look at a page but not change anything on it', functio
     $this->actingAs($viewer)->get('/admin/kyc')->assertForbidden();
 });
 
+it('shows the admin team to a role that may only look, with nobody it can change', function () {
+    $viewer = roleAdmin(['admins' => 'view']);
+    roleAdmin(['admins' => 'view']);
+
+    $this->actingAs($viewer)->get('/admin/team')->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('admins', fn ($admins) => collect($admins)->every(fn ($a) => $a['can_change'] === false)));
+});
+
 it('refuses every admin page to an admin with no role', function () {
     $noRole = User::factory()->withTwoFactor()->create(['role' => UserRole::Admin, 'admin_role_id' => null]);
 

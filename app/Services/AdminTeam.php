@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Exceptions\AdminTeamRefused;
 use App\Models\AdminRole;
 use App\Models\User;
+use App\Support\AdminAccess;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Actions\DisableTwoFactorAuthentication;
@@ -128,7 +129,7 @@ class AdminTeam
      */
     public function canChange(User $actor, User $admin): bool
     {
-        if (! $admin->isAdmin() || $actor->is($admin)) {
+        if (! $admin->isAdmin() || $actor->is($admin) || ! $actor->adminCan('admins', AdminAccess::MANAGE)) {
             return false;
         }
 

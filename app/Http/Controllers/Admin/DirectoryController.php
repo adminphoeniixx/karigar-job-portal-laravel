@@ -5,42 +5,71 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\ScreeningCallStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Models\Plan;
 use App\Models\User;
+use App\Services\Verification\VerificationCalls;
+use App\Support\AdminList;
+use App\Support\AdminSearch;
+use App\Support\DayRange;
 use App\Support\ReferenceData;
+use App\Support\Verification;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Separate admin directories for employers and karigars (workers),
- * with search and location-based filters.
+ * Separate admin directories for employers and karigars (workers). Every column
+ * of the two lists has a filter, and so do the join dates (26 Dec 2026).
  */
 class DirectoryController extends Controller
 {
+    /**
+     * The "AI call" filter: whether the AI has rung the account about its KYC, or how
+     * its newest call went. A call that is only booked has not been made yet.
+     *
+     * @var list<string>
+     */
+    private const CALL_FILTERS = ['called', 'not_called', 'answered', 'missed', 'failed', 'booked'];
+
+    public function __construct(private VerificationCalls $verificationCalls) {}
+
     public function employers(Request $request): Response
     {
         $filters = $request->validate([
-            'q' => ['nullable', 'string', 'max:100'],
-            'state' => ['nullable', 'string', 'max:100'],
-            'city' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', 'string', 'in:active,suspended'],
+            ...$this->sharedRules(),
+            // "any" and "none" are about a plan running now; a number is one plan.
+            'plan' => ['nullable', 'string', 'regex:/^(any|none|\d+)$/'],
+            'jobs' => ['nullable', 'in:posted,none'],
+            'hiring_as' => ['nullable', Rule::in(ReferenceData::HIRING_AS)],
+            'industry' => ['nullable', 'string', 'max:100'],
         ]);
+        $joined = DayRange::fromRequest($request);
 
         $employers = User::where('role', 'employer')
             ->whereDoesntHave('teamMembership') // owners only, not staff accounts
-            ->with('employerProfile', 'kyc:id,user_id,status')
+            ->with([
+                'employerProfile',
+                'workerProfile:id,user_id,phone,screening_calls_opted_out',
+                'kyc:id,user_id,status,reviewed_at',
+                'teamMembership',
+                'latestVerificationCall',
+                'subscriptions' => fn ($q) => $q->entitled()->with('plan:id,name,type')->latest(),
+            ])
             ->withCount('jobListings')
-            ->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($sub) => $sub
-                ->where('name', 'ilike', "%{$term}%")
-                ->orWhere('email', 'ilike', "%{$term}%")
-                ->orWhere('phone', 'like', "%{$term}%")
-                ->orWhereHas('employerProfile', fn ($p) => $p->where('company_name', 'ilike', "%{$term}%"))))
-            ->when($filters['state'] ?? null, fn ($q, $state) => $q->whereHas('employerProfile', fn ($p) => $p->where('state', $state)))
-            ->when($filters['city'] ?? null, fn ($q, $city) => $q->whereHas('employerProfile', fn ($p) => $p->where('city', $city)))
-            ->when(($filters['status'] ?? null) === 'suspended', fn ($q) => $q->whereNotNull('suspended_at'))
-            ->when(($filters['status'] ?? null) === 'active', fn ($q) => $q->whereNull('suspended_at'))
+            ->tap(fn (Builder $q) => $this->applyShared($q, $filters, $joined, 'employerProfile'))
+            ->when($filters['plan'] ?? null, fn ($q, $plan) => match ($plan) {
+                'any' => $q->whereHas('subscriptions', fn ($s) => $s->entitled()),
+                'none' => $q->whereDoesntHave('subscriptions', fn ($s) => $s->entitled()),
+                default => $q->whereHas('subscriptions', fn ($s) => $s->entitled()->where('plan_id', (int) $plan)),
+            })
+            ->when(($filters['jobs'] ?? null) === 'posted', fn ($q) => $q->has('jobListings'))
+            ->when(($filters['jobs'] ?? null) === 'none', fn ($q) => $q->doesntHave('jobListings'))
+            ->when($filters['hiring_as'] ?? null, fn ($q, $as) => $q->whereHas('employerProfile', fn ($p) => $p->where('hiring_as', $as)))
+            ->when($filters['industry'] ?? null, fn ($q, $industry) => $q->whereHas('employerProfile', fn ($p) => $p->where('industry', $industry)))
             ->latest()
-            ->paginate(50)
+            ->paginate(AdminList::perPage())
             ->withQueryString()
             ->through(fn (User $u) => [
                 'id' => $u->id,
@@ -51,8 +80,10 @@ class DirectoryController extends Controller
                 'city' => $u->employerProfile?->city,
                 'state' => $u->employerProfile?->state,
                 'jobs' => $u->job_listings_count,
-                'plan' => $u->activeSubscription()?->plan->name,
+                // A job plan and a database plan can run side by side.
+                'plan' => $u->subscriptions->unique('plan.type')->pluck('plan.name')->filter()->join(' + ') ?: null,
                 'kyc' => $u->kyc?->status->value,
+                'ai_call' => $this->aiCallCell($u),
                 'suspended' => $u->suspended_at !== null,
                 'joined' => $u->created_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
                 // For the Edit popup (QA 17 Dec 2026).
@@ -85,23 +116,114 @@ class DirectoryController extends Controller
                 'company_sizes' => ReferenceData::COMPANY_SIZES,
                 'crafts' => array_values(Category::cachedActiveNames()),
             ],
+            'plans' => Plan::query()->orderBy('type')->orderBy('id')->get(['id', 'name']),
             'employers' => $employers,
-            'filters' => $filters,
+            // An object even when empty: [] would reach the page as a JavaScript array.
+            'filters' => (object) [...$filters, ...$joined->toArray()],
+            'callRule' => $this->callRule(),
         ]);
     }
 
     /**
-     * The "AI call" cell on the karigar list: "Not called", or the newest call's result
-     * with the time it was made (IST).
+     * The filters both lists have. The join dates are read by {@see DayRange}.
      *
-     * @return array{label: string, tone: string, at: string|null}
+     * @return array<string, array<int, mixed>>
+     */
+    private function sharedRules(): array
+    {
+        return [
+            'q' => ['nullable', 'string', 'max:100'],
+            'state' => ['nullable', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'string', 'in:active,suspended'],
+            'kyc' => ['nullable', 'string', 'in:verified,pending,rejected,none'],
+            'call' => ['nullable', Rule::in(self::CALL_FILTERS)],
+        ];
+    }
+
+    /**
+     * @param  Builder<User>  $query
+     * @param  array<string, mixed>  $filters
+     */
+    private function applyShared(Builder $query, array $filters, DayRange $joined, string $profile): void
+    {
+        $query
+            ->when($filters['q'] ?? null, fn (Builder $q, string $term) => AdminSearch::accounts($q, $term))
+            ->when($filters['state'] ?? null, fn (Builder $q, string $state) => $q->whereHas($profile, fn (Builder $p) => $p->where('state', $state)))
+            ->when($filters['city'] ?? null, fn (Builder $q, string $city) => $q->whereHas($profile, fn (Builder $p) => $p->where('city', $city)))
+            ->when(($filters['status'] ?? null) === 'suspended', fn (Builder $q) => $q->whereNotNull('suspended_at'))
+            ->when(($filters['status'] ?? null) === 'active', fn (Builder $q) => $q->whereNull('suspended_at'))
+            ->when($filters['kyc'] ?? null, fn (Builder $q, string $kyc) => $this->withKyc($q, $kyc))
+            ->when($filters['call'] ?? null, fn (Builder $q, string $call) => $this->withCall($q, $call));
+
+        $joined->apply($query);
+    }
+
+    /**
+     * Accounts by the AI calls about their KYC ({@see CALL_FILTERS}).
+     *
+     * @param  Builder<User>  $query
+     */
+    private function withCall(Builder $query, string $call): void
+    {
+        // Booked, or cancelled before it was dialled: nobody's phone rang.
+        $notMade = [ScreeningCallStatus::Scheduled->value, ScreeningCallStatus::Cancelled->value];
+        $newest = fn (ScreeningCallStatus ...$statuses) => $query->whereHas('latestVerificationCall', fn (Builder $c) => $c
+            ->whereIn('verification_calls.status', array_column($statuses, 'value')));
+
+        match ($call) {
+            'called' => $query->whereHas('verificationCalls', fn (Builder $c) => $c->whereNotIn('status', $notMade)),
+            'not_called' => $query->whereDoesntHave('verificationCalls', fn (Builder $c) => $c->whereNotIn('status', $notMade)),
+            'answered' => $newest(ScreeningCallStatus::Completed),
+            'missed' => $newest(ScreeningCallStatus::NoAnswer, ScreeningCallStatus::Busy),
+            'failed' => $newest(ScreeningCallStatus::Failed),
+            'booked' => $newest(ScreeningCallStatus::Scheduled),
+        };
+    }
+
+    /**
+     * Accounts whose KYC has this status; "none" is KYC never sent.
+     *
+     * @param  Builder<User>  $query
+     */
+    private function withKyc(Builder $query, string $kyc): void
+    {
+        $kyc === 'none'
+            ? $query->whereDoesntHave('kyc')
+            : $query->whereHas('kyc', fn (Builder $k) => $k->where('status', $kyc));
+    }
+
+    /**
+     * When the AI rings about KYC, for the line above both lists. Null while KYC
+     * verification is switched off, since nobody is rung then.
+     *
+     * @return array{on: bool, when: string, text: string}|null
+     */
+    private function callRule(): ?array
+    {
+        return Verification::enabled() ? VerificationCalls::rule() : null;
+    }
+
+    /**
+     * The "AI call" cell on both lists: "Not called", or the newest call's result
+     * with the time it was made (IST). `next` is the coming KYC call; `why` says why
+     * none is coming, and both are null once the KYC is sent or verified.
+     *
+     * @return array{label: string, tone: string, at: string|null, next: string|null, why: string|null}
      */
     private function aiCallCell(User $user): array
     {
         $call = $user->latestVerificationCall;
+        $next = $this->verificationCalls->nextCallFor($user);
+        $coming = in_array($next['state'], ['planned', 'booked'], true);
+        $about = [
+            'next' => $coming ? $next['label'] : null,
+            'why' => $coming || in_array($next['state'], ['not_needed', 'ringing'], true) ? null : $next['label'],
+        ];
 
-        if ($call === null) {
-            return ['label' => 'Not called', 'tone' => 'muted', 'at' => null];
+        // A booked call has not been made yet, so `next` tells about it.
+        if ($call === null || $next['state'] === 'booked') {
+            return ['label' => 'Not called', 'tone' => 'muted', 'at' => null, ...$about];
         }
 
         $when = $call->started_at ?? $call->scheduled_at ?? $call->created_at;
@@ -115,39 +237,43 @@ class DirectoryController extends Controller
                 default => 'sky',
             },
             'at' => $when?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
+            ...$about,
         ];
     }
 
     public function karigars(Request $request): Response
     {
         $filters = $request->validate([
-            'q' => ['nullable', 'string', 'max:100'],
-            'state' => ['nullable', 'string', 'max:100'],
-            'city' => ['nullable', 'string', 'max:100'],
+            ...$this->sharedRules(),
             'skill' => ['nullable', 'string', 'max:60'],
-            'kyc' => ['nullable', 'string', 'in:verified,pending,none'],
             'available' => ['nullable', 'boolean'],
+            'exp_min' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'exp_max' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'gender' => ['nullable', 'in:male,female,other'],
+            'education' => ['nullable', Rule::in(ReferenceData::EDUCATION_LEVELS)],
+            'language' => ['nullable', Rule::in(ReferenceData::SPOKEN_LANGUAGES)],
         ]);
+        $joined = DayRange::fromRequest($request);
+        $onProfile = fn (Builder $q, callable $where) => $q->whereHas('workerProfile', $where);
 
         $workers = User::where('role', 'worker')
             ->with(
-                'workerProfile:id,user_id,skills,city,state,phone,available,experience_years',
-                'kyc:id,user_id,status',
+                'workerProfile:id,user_id,skills,city,state,phone,available,experience_years,screening_calls_opted_out',
+                'kyc:id,user_id,status,reviewed_at',
+                'teamMembership',
                 'latestVerificationCall',
             )
-            ->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($sub) => $sub
-                ->where('name', 'ilike', "%{$term}%")
-                ->orWhere('email', 'ilike', "%{$term}%")
-                ->orWhere('phone', 'like', "%{$term}%")))
-            ->when($filters['state'] ?? null, fn ($q, $state) => $q->whereHas('workerProfile', fn ($p) => $p->where('state', $state)))
-            ->when($filters['city'] ?? null, fn ($q, $city) => $q->whereHas('workerProfile', fn ($p) => $p->where('city', $city)))
-            ->when($filters['skill'] ?? null, fn ($q, $skill) => $q->whereHas('workerProfile', fn ($p) => $p->whereJsonContains('skills', $skill)))
-            ->when(($filters['kyc'] ?? null) === 'verified', fn ($q) => $q->whereHas('kyc', fn ($k) => $k->where('status', 'verified')))
-            ->when(($filters['kyc'] ?? null) === 'pending', fn ($q) => $q->whereHas('kyc', fn ($k) => $k->where('status', 'pending')))
-            ->when(($filters['kyc'] ?? null) === 'none', fn ($q) => $q->whereDoesntHave('kyc'))
-            ->when(isset($filters['available']), fn ($q) => $q->whereHas('workerProfile', fn ($p) => $p->where('available', $filters['available'])))
+            ->tap(fn (Builder $q) => $this->applyShared($q, $filters, $joined, 'workerProfile'))
+            ->when($filters['skill'] ?? null, fn ($q, $skill) => $onProfile($q, fn ($p) => $p->whereJsonContains('skills', $skill)))
+            ->when(isset($filters['available']), fn ($q) => $onProfile($q, fn ($p) => $p->where('available', (bool) $filters['available'])))
+            // Blank years stay out of both: nobody knows whether they fit.
+            ->when(isset($filters['exp_min']), fn ($q) => $onProfile($q, fn ($p) => $p->where('experience_years', '>=', (int) $filters['exp_min'])))
+            ->when(isset($filters['exp_max']), fn ($q) => $onProfile($q, fn ($p) => $p->where('experience_years', '<=', (int) $filters['exp_max'])))
+            ->when($filters['gender'] ?? null, fn ($q, $gender) => $onProfile($q, fn ($p) => $p->where('gender', $gender)))
+            ->when($filters['education'] ?? null, fn ($q, $education) => $onProfile($q, fn ($p) => $p->where('education', $education)))
+            ->when($filters['language'] ?? null, fn ($q, $language) => $onProfile($q, fn ($p) => $p->whereJsonContains('spoken_languages', $language)))
             ->latest()
-            ->paginate(50)
+            ->paginate(AdminList::perPage())
             ->withQueryString()
             ->through(fn (User $u) => [
                 'id' => $u->id,
@@ -167,7 +293,9 @@ class DirectoryController extends Controller
 
         return Inertia::render('admin/Karigars', [
             'workers' => $workers,
-            'filters' => $filters,
+            'filters' => (object) [...$filters, ...$joined->toArray()],
+            'options' => ['education' => ReferenceData::EDUCATION_LEVELS, 'languages' => ReferenceData::SPOKEN_LANGUAGES],
+            'callRule' => $this->callRule(),
         ]);
     }
 }

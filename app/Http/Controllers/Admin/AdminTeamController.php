@@ -43,7 +43,7 @@ class AdminTeamController extends Controller
                 'two_factor' => $admin->hasEnabledTwoFactorAuthentication(),
                 'is_self' => $actor->is($admin),
                 'can_change' => $team->canChange($actor, $admin),
-                'created_at' => $admin->created_at?->diffForHumans(),
+                'created_at' => $admin->created_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
             ])
             ->values();
 

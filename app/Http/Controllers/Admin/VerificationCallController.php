@@ -11,11 +11,15 @@ use App\Models\VerificationCall;
 use App\Services\Screening\CallPreferences;
 use App\Services\Screening\VoiceAgent;
 use App\Services\Verification\VerificationCalls;
+use App\Support\AdminList;
+use App\Support\AdminSearch;
+use App\Support\DayRange;
 use App\Support\Verification;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -35,26 +39,29 @@ class VerificationCallController extends Controller
         'failed' => [ScreeningCallStatus::Failed, ScreeningCallStatus::Cancelled],
     ];
 
-    public function index(Request $request, VoiceAgent $agent): Response
+    public function index(Request $request, VoiceAgent $agent, VerificationCalls $verificationCalls): Response
     {
         $tab = $request->query('tab') === 'calls' ? 'calls' : 'accounts';
         $role = in_array($request->query('role'), ['worker', 'employer'], true) ? $request->query('role') : null;
         $search = trim((string) $request->query('q'));
         $bucket = array_key_exists((string) $request->query('result'), self::BUCKETS) ? (string) $request->query('result') : null;
-        $accounts = $tab === 'accounts' ? $this->accounts($role, $search) : null;
+        $days = DayRange::fromRequest($request);
+        $accounts = $tab === 'accounts' ? $this->accounts($verificationCalls, $role, $search, $days) : null;
 
         return Inertia::render('admin/VerificationCalls', [
             'tab' => $tab,
             'filterRole' => $role ?? 'all',
             'search' => $search,
             'result' => $bucket ?? 'all',
+            'dates' => $days->toArray(),
             'accounts' => $accounts,
             // A search that found nobody to call: say who it did find and why
             // they are not on the list, so a known number never just vanishes.
             'notListed' => $accounts !== null && $search !== '' && $accounts->isEmpty() ? $this->notListed($search) : [],
-            'calls' => $tab === 'calls' ? $this->calls($role, $search, $bucket) : null,
+            'calls' => $tab === 'calls' ? $this->calls($role, $search, $bucket, $days) : null,
             'summary' => $this->summary(),
             'settings' => $this->settings(),
+            'rule' => VerificationCalls::rule(),
             // The stub "works" but rings nobody: say so on the page.
             'dialling' => $agent->configured() && $agent->name() !== 'stub',
             'verificationEnabled' => Verification::enabled(),
@@ -74,7 +81,7 @@ class VerificationCallController extends Controller
 
         $message = $call->status === ScreeningCallStatus::Scheduled
             ? __('Outside calling hours: the call is booked for :time.', [
-                'time' => $call->scheduled_at?->timezone(config('app.display_timezone'))->format('j M, g:i A'),
+                'time' => $call->scheduled_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
             ])
             : __('Calling :name now.', ['name' => $user->name]);
 
@@ -106,7 +113,9 @@ class VerificationCallController extends Controller
 
         VerificationCalls::setAutoEnabled((bool) $data['enabled']);
 
-        return back()->with('toast', ['type' => 'success', 'message' => __('Saved. New sign-ups follow this timing from now on.')]);
+        return back()->with('toast', ['type' => 'success', 'message' => $data['enabled']
+            ? __('Saved. Automatic calls are on for new sign-ups.')
+            : __('Saved. Automatic calls are off, so nobody is rung by itself.')]);
     }
 
     public function cancel(VerificationCall $call, VerificationCalls $calls): RedirectResponse
@@ -187,20 +196,22 @@ class VerificationCallController extends Controller
      * Karigars and employers with KYC still to do: never sent, or turned down.
      * Staff accounts are left out, since only the owner verifies a business.
      */
-    private function accounts(?string $role, string $search): mixed
+    private function accounts(VerificationCalls $calls, ?string $role, string $search, DayRange $signedUp): mixed
     {
-        return $this->accountsQuery($role, $search)
+        return $signedUp->apply($this->accountsQuery($role, $search))
             ->with([
                 'kyc:id,user_id,status,remarks,reviewed_at',
                 'workerProfile:id,user_id,phone,screening_calls_opted_out',
-                'verificationCalls' => fn ($q) => $q->latest()->limit(1),
+                'teamMembership',
+                'latestVerificationCall',
             ])
             ->withCount('verificationCalls')
             ->latest()
-            ->paginate(50)
+            ->paginate(AdminList::perPage())
             ->withQueryString()
-            ->through(function (User $user) {
-                $last = $user->verificationCalls->first();
+            ->through(function (User $user) use ($calls) {
+                $last = $user->latestVerificationCall;
+                $next = $calls->nextCallFor($user);
 
                 return [
                     'id' => $user->id,
@@ -213,6 +224,7 @@ class VerificationCallController extends Controller
                     'signed_up_at' => $user->created_at?->toIso8601String(),
                     'calls_count' => $user->verification_calls_count,
                     'last_call' => $last ? $this->callRow($last, withUser: false) : null,
+                    'next_call' => ['state' => $next['state'], 'label' => $next['label']],
                 ];
             });
     }
@@ -238,34 +250,21 @@ class VerificationCallController extends Controller
             ->where(fn (Builder $q) => $q
                 ->whereDoesntHave('kyc')
                 ->orWhereHas('kyc', fn (Builder $k) => $k->where('status', KycStatus::Rejected->value)))
-            ->when($search !== '', fn (Builder $q) => $this->matching($q, $search));
+            ->when($search !== '', fn (Builder $q) => AdminSearch::accounts($q, $search));
     }
 
-    private function calls(?string $role, string $search, ?string $bucket): mixed
+    private function calls(?string $role, string $search, ?string $bucket, DayRange $days): mixed
     {
-        return VerificationCall::with('user:id,name,phone,role', 'requester:id,name')
+        // The day it rang; one still to ring counts on the day it is booked for.
+        return $days->apply(VerificationCall::query(), DB::raw('COALESCE(started_at, scheduled_at, created_at)'))
+            ->with('user:id,name,phone,role', 'requester:id,name')
             ->when($role, fn (Builder $q) => $q->whereHas('user', fn (Builder $u) => $u->where('role', $role)))
-            ->when($search !== '', fn (Builder $q) => $q->whereHas('user', fn (Builder $u) => $this->matching($u, $search)))
+            ->when($search !== '', fn (Builder $q) => $q->whereHas('user', fn (Builder $u) => AdminSearch::accounts($u, $search)))
             ->when($bucket, fn (Builder $q) => $q->whereIn('status', self::BUCKETS[$bucket]))
             ->latest()
-            ->paginate(50)
+            ->paginate(AdminList::perPage())
             ->withQueryString()
             ->through(fn (VerificationCall $call) => $this->callRow($call));
-    }
-
-    /**
-     * Name, login phone, or the karigar's profile phone (which is the number
-     * the call goes to, and can differ from the login).
-     */
-    private function matching(Builder $query, string $search): Builder
-    {
-        $digits = preg_replace('/\D+/', '', $search);
-        $phone = strlen($digits) > 10 ? substr($digits, -10) : ($digits !== '' ? $digits : $search);
-
-        return $query->where(fn (Builder $q) => $q
-            ->whereRaw('lower(name) like ?', ['%'.mb_strtolower($search).'%'])
-            ->orWhere('phone', 'like', "%{$phone}%")
-            ->orWhereHas('workerProfile', fn (Builder $p) => $p->where('phone', 'like', "%{$phone}%")));
     }
 
     /**
@@ -278,7 +277,7 @@ class VerificationCallController extends Controller
     {
         return User::query()
             ->with('kyc:id,user_id,status', 'workerProfile:id,user_id,phone', 'teamMembership')
-            ->tap(fn (Builder $q) => $this->matching($q, $search))
+            ->tap(fn (Builder $q) => AdminSearch::accounts($q, $search))
             ->latest()
             ->limit(5)
             ->get()

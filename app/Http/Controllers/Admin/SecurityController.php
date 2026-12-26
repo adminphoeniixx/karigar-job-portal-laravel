@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\AdminList;
 use App\Support\OtpGuard;
 use App\Support\SecurityLog;
 use Illuminate\Database\Query\Builder;
@@ -41,7 +42,7 @@ class SecurityController extends Controller
         $events = $this->query($filters)
             ->orderByDesc('last_at')
             ->orderByDesc('id')
-            ->paginate(50)
+            ->paginate(AdminList::perPage())
             ->withQueryString();
 
         $sources = $this->query($filters)

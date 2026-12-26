@@ -3,6 +3,7 @@ import { Head, router, usePage } from '@inertiajs/vue3';
 import { Check, ChevronDown, FileText, Layers, Pencil, Plus, Trash2 } from '@lucide/vue';
 import { computed, reactive, ref, watch } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { useAdminAccess } from '@/composables/useAdminAccess';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 interface Plan {
@@ -56,6 +57,9 @@ const props = defineProps<{ plans: Plan[]; gstPercent: number; pageText: PageTex
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Plans', href: '/admin/plans' }] } });
 
+const { canManage } = useAdminAccess();
+
+const inr = (n: number | null) => '₹' + Number(n ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const withGst = (price: number) => Math.round(price * (100 + props.gstPercent)) / 100;
 
 // Percent off the struck-out MRP; 0 when there is no discount.
@@ -266,9 +270,11 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
             :icon="Layers"
             title="Plans & Limits"
             description="Everything on the pricing page comes from here: plans, their feature lines and badges, and the page text below them. A new price or length reaches Razorpay by itself on the next checkout; running subscriptions keep what they signed up for."
+            :count="plans.length"
         >
             <template #action>
                 <button
+                    v-if="canManage"
                     class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
                     @click="openNew"
                 >
@@ -297,7 +303,7 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
                                 :class="p.type === 'database' ? 'bg-sky-500/10 text-sky-600 dark:text-sky-300' : 'bg-muted text-muted-foreground'"
                             >{{ p.type === 'database' ? 'Database plan' : 'Job plan' }}</span>
                             <span v-if="p.features?.featured" class="rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-semibold text-orange-600 dark:text-orange-300">
-                                {{ p.features?.badge || 'Badge' }}
+                                {{ p.features?.badge || 'Popular' }}
                             </span>
                         </div>
                         <h3 class="mt-2 truncate text-lg font-semibold">{{ p.name }}</h3>
@@ -313,13 +319,13 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
 
                 <div class="mt-4 rounded-xl bg-muted/40 p-4">
                     <div class="flex flex-wrap items-baseline gap-x-2">
-                        <span v-if="offOf(p)" class="text-sm text-muted-foreground line-through">₹{{ mrpOf(p) }}</span>
-                        <span class="text-3xl font-bold tracking-tight">₹{{ priceOf(p) }}</span>
+                        <span v-if="offOf(p)" class="text-sm text-muted-foreground line-through">{{ inr(mrpOf(p)) }}</span>
+                        <span class="text-3xl font-bold tracking-tight">{{ inr(priceOf(p)) }}</span>
                         <span class="text-sm text-muted-foreground">/ {{ period(p) }}</span>
                     </div>
                     <p class="mt-1 text-xs text-muted-foreground">
                         <span v-if="offOf(p)" class="mr-1 font-semibold text-emerald-600 dark:text-emerald-400">{{ offOf(p) }}% OFF</span>
-                        <template v-if="gstPercent > 0">₹{{ withGst(priceOf(p)) }} with {{ gstPercent }}% GST</template>
+                        <template v-if="gstPercent > 0">{{ inr(withGst(priceOf(p))) }} with {{ gstPercent }}% GST</template>
                     </p>
                 </div>
 
@@ -335,6 +341,7 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
                 <div class="mt-5 flex items-center justify-between gap-3 border-t pt-4">
                     <span class="text-xs text-muted-foreground">{{ p.subscriptions_count ? `${p.subscriptions_count} bought` : 'Not bought yet' }}</span>
                     <button
+                        v-if="canManage"
                         type="button"
                         class="inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-sm font-semibold transition hover:bg-muted"
                         @click="openEdit(p)"
@@ -350,7 +357,7 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
         </div>
 
         <!-- Pricing page text: every word on /pricing around the plans -->
-        <div class="rounded-2xl border bg-card shadow-sm">
+        <div v-if="canManage" class="rounded-2xl border bg-card shadow-sm">
             <button class="flex w-full items-center justify-between gap-3 p-5 text-left" @click="editingPage = !editingPage">
                 <span class="flex items-center gap-3">
                     <FileText class="size-5 text-orange-600" />

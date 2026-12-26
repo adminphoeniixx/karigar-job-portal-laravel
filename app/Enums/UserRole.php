@@ -26,4 +26,13 @@ enum UserRole: string
             self::Admin => 'Admin',
         };
     }
+
+    /**
+     * The name an account gets when it signs up with only a phone number, until
+     * the person types their own: "Karigar 0873". The website and the apps both use it.
+     */
+    public function autoName(string $phone): string
+    {
+        return $this->label().' '.substr($phone, -4);
+    }
 }

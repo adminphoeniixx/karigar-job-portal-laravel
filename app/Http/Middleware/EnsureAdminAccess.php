@@ -11,6 +11,9 @@ use Symfony\Component\HttpFoundation\Response;
  * Admin pages by role (26 Dec 2026). The section comes from the URL and the
  * level from the method: a GET needs "view", anything else needs "manage".
  * A URL no section covers is refused unless the admin is the super admin.
+ *
+ * The pages hide the buttons a role cannot use. A change that still arrives (the
+ * role changed while the page was open) goes back to the page with the reason.
  */
 class EnsureAdminAccess
 {
@@ -24,8 +27,14 @@ class EnsureAdminAccess
             return $next($request);
         }
 
-        abort(403, $level === AdminAccess::MANAGE
+        $message = $level === AdminAccess::MANAGE
             ? 'Your admin role can view this page but not change it.'
-            : 'Your admin role does not include this page.');
+            : 'Your admin role does not include this page.';
+
+        if ($level === AdminAccess::MANAGE && $request->hasHeader('X-Inertia')) {
+            return back(303)->with('toast', ['type' => 'error', 'message' => $message]);
+        }
+
+        abort(403, $message);
     }
 }

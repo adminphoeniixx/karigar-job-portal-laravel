@@ -4,7 +4,9 @@ namespace App\Notifications;
 
 use App\Models\JobApplication;
 use App\Notifications\Channels\FcmChannel;
+use App\Notifications\Channels\TemplatedMailChannel;
 use App\Notifications\Messages\FcmMessage;
+use App\Notifications\Messages\TemplatedMailMessage;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
@@ -25,7 +27,7 @@ class InterviewCancelledNotification extends Notification
      */
     public function via(object $notifiable): array
     {
-        return ['database', FcmChannel::class];
+        return ['database', FcmChannel::class, TemplatedMailChannel::class];
     }
 
     public function toFcm(object $notifiable): FcmMessage
@@ -39,6 +41,19 @@ class InterviewCancelledNotification extends Notification
                 'url' => '/worker/applications',
             ],
         );
+    }
+
+    public function toTemplatedMail(object $notifiable): TemplatedMailMessage
+    {
+        $job = $this->application->job;
+
+        return TemplatedMailMessage::create('interview_cancelled', [
+            'worker_name' => $this->application->worker->name,
+            'employer_name' => $job->employer?->name ?? '',
+            'job_title' => $job->title,
+            'interview_at' => Carbon::instance($this->wasAt)->format('l, d M Y, g:i A'),
+            'action_url' => url('/worker/applications'),
+        ]);
     }
 
     /**

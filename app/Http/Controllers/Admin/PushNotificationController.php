@@ -2,16 +2,18 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\DeviceToken;
+use App\Models\EmployerProfile;
 use App\Models\PushCampaign;
-use App\Models\User;
+use App\Models\PushTemplate;
 use App\Models\WorkerProfile;
 use App\Services\PushMessageWriter;
+use App\Support\AdminAccess;
+use App\Support\AdminList;
+use App\Support\BroadcastAudience;
 use App\Support\PushSender;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,21 +24,26 @@ use Inertia\Response;
 class PushNotificationController extends Controller
 {
     /**
-     * Compose form + history of past broadcasts.
+     * Two lists on one page: the templates (`tab=templates`, the default), and every
+     * push sent so far (`tab=sent`). "New push" opens the form.
      */
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('admin/PushNotifications', [
+            'tab' => $request->query('tab') === 'sent' ? 'sent' : 'templates',
+            'templates' => PushTemplate::with('creator:id,name')
+                // The ones sent by hand first, newest on top, then the automatic ones.
+                ->orderByRaw('CASE WHEN key IS NULL THEN 0 ELSE 1 END')->orderByDesc('id')->get()->map(fn (PushTemplate $t) => $this->templateRow($t)),
             'campaigns' => PushCampaign::with('creator:id,name')
                 ->latest()
-                ->limit(30)
-                ->get()
-                ->map(fn (PushCampaign $c) => [
+                ->paginate(AdminList::perPage())
+                ->withQueryString()
+                ->through(fn (PushCampaign $c) => [
                     'id' => $c->id,
                     'title' => $c->title,
                     'body' => $c->body,
                     'audience' => $c->audience,
-                    'audience_label' => $this->audienceLabel($c),
+                    'audience_label' => BroadcastAudience::label($c->audience, $c->target),
                     'recipients_count' => $c->recipients_count,
                     'sent_count' => $c->sent_count,
                     'failed_count' => $c->failed_count,
@@ -44,33 +51,100 @@ class PushNotificationController extends Controller
                     'created_at' => $c->created_at?->toIso8601String(),
                 ]),
             // Filter options for the targeting UI.
-            'cities' => WorkerProfile::whereNotNull('city')->distinct()->orderBy('city')->pluck('city'),
+            'cities' => [
+                'worker' => WorkerProfile::whereNotNull('city')->distinct()->orderBy('city')->pluck('city'),
+                'employer' => EmployerProfile::whereNotNull('city')->distinct()->orderBy('city')->pluck('city'),
+            ],
             'categories' => Category::activeNames(),
+            'kycStates' => BroadcastAudience::KYC,
         ]);
     }
 
     /**
-     * Live worker search for the "specific worker" audience.
+     * One template as the list shows it. An automatic push still on its built-in
+     * wording shows that wording, so the admin sees what people get today.
+     *
+     * @return array<string, mixed>
      */
-    public function searchWorkers(Request $request): JsonResponse
+    private function templateRow(PushTemplate $template): array
     {
-        $q = trim((string) $request->query('q', ''));
+        $built = PushTemplate::AUTOMATIC[$template->key] ?? null;
 
-        $workers = User::query()
-            ->where('role', UserRole::Worker)
-            ->when($q !== '', fn (Builder $b) => $b->where(
-                fn (Builder $w) => $w->where('name', 'ilike', "%{$q}%")->orWhere('phone', 'ilike', "%{$q}%")
-            ))
-            ->orderBy('name')
-            ->limit(20)
-            ->get(['id', 'name', 'phone'])
-            ->map(fn (User $u) => [
-                'id' => $u->id,
-                'name' => $u->name,
-                'phone' => $u->phone,
-            ]);
+        return [
+            'id' => $template->id,
+            'name' => $template->name,
+            'title' => $template->title ?? $built['title'] ?? '',
+            'body' => $template->body ?? $built['body'] ?? '',
+            'url' => $template->url,
+            'audience' => $template->audience,
+            'audience_label' => $template->audience === null ? null : BroadcastAudience::label(
+                (string) ($template->audience['audience'] ?? 'all'), $template->audience,
+            ),
+            'automatic' => $template->isAutomatic(),
+            'when' => $built['when'] ?? null,
+            'placeholders' => $built['placeholders'] ?? [],
+            // Changed by an admin: the built-in wording can be brought back.
+            'edited' => $template->isAutomatic() && filled($template->title),
+            'created_by' => $template->creator?->name,
+        ];
+    }
 
-        return response()->json(['workers' => $workers]);
+    public function storeTemplate(Request $request): RedirectResponse
+    {
+        PushTemplate::create([...$this->validateTemplate($request), 'created_by' => $request->user()->id]);
+
+        return back()->with('toast', ['type' => 'success', 'message' => __('Template added.')]);
+    }
+
+    public function updateTemplate(Request $request, PushTemplate $template): RedirectResponse
+    {
+        $data = $this->validateTemplate($request);
+
+        // The system finds an automatic one by its key and sets its link itself.
+        $template->update($template->isAutomatic() ? ['title' => $data['title'], 'body' => $data['body']] : $data);
+
+        return back()->with('toast', ['type' => 'success', 'message' => __('Template saved.')]);
+    }
+
+    /**
+     * Delete a template an admin added. An automatic one goes back to the built-in
+     * wording instead: the system still sends it.
+     */
+    public function destroyTemplate(PushTemplate $template): RedirectResponse
+    {
+        if ($template->isAutomatic()) {
+            $template->update(['title' => null, 'body' => null]);
+
+            return back()->with('toast', ['type' => 'success', 'message' => __('Back on the built-in wording.')]);
+        }
+
+        $template->delete();
+
+        return back()->with('toast', ['type' => 'success', 'message' => __('Template deleted.')]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validateTemplate(Request $request): array
+    {
+        return $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'title' => ['required', 'string', 'max:120'],
+            'body' => ['required', 'string', 'max:500'],
+            'url' => ['nullable', 'string', 'max:255'],
+        ]);
+    }
+
+    /**
+     * Live search for the one person a push goes to. It shows names and phone numbers,
+     * so only a role that can send may use it.
+     */
+    public function people(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->adminCan('push', AdminAccess::MANAGE), 403);
+
+        return response()->json(['people' => BroadcastAudience::search($request->query('role'), (string) $request->query('q', ''))]);
     }
 
     /**
@@ -114,18 +188,15 @@ class PushNotificationController extends Controller
         $data = $request->validate([
             'title' => ['required', 'string', 'max:120'],
             'body' => ['required', 'string', 'max:500'],
-            'audience' => ['required', 'in:all,worker,city,category'],
-            'worker_id' => ['required_if:audience,worker', 'nullable', 'integer', 'exists:users,id'],
-            'city' => ['required_if:audience,city', 'nullable', 'string', 'max:120'],
-            'category' => ['required_if:audience,category', 'nullable', 'string', 'max:120'],
+            ...BroadcastAudience::rules(),
             'url' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $recipientIds = $this->resolveRecipientIds($data);
+        $recipientIds = BroadcastAudience::query($data)->pluck('id')->all();
         $tokens = DeviceToken::whereIn('user_id', $recipientIds)->pluck('token')->all();
 
         $result = $pushSender->send($tokens, $data['title'], $data['body'], array_filter([
-            'type' => 'admin.broadcast',
+            'type' => $this->typeFor($data['url'] ?? null),
             'url' => $data['url'] ?? null,
         ], fn ($v) => $v !== null));
 
@@ -134,7 +205,7 @@ class PushNotificationController extends Controller
             'title' => $data['title'],
             'body' => $data['body'],
             'audience' => $data['audience'],
-            'target' => $this->targetPayload($data),
+            'target' => BroadcastAudience::target($data),
             'url' => $data['url'] ?? null,
             'recipients_count' => count($recipientIds),
             'sent_count' => $result['sent'],
@@ -142,58 +213,39 @@ class PushNotificationController extends Controller
         ]);
 
         return back()->with('toast', [
-            'type' => 'success',
-            'message' => "Push sent to {$result['sent']} device(s).",
+            'type' => $result['sent'] > 0 ? 'success' : 'warning',
+            'message' => $this->resultMessage(count($recipientIds), $result['sent'], $result['failed']),
         ]);
     }
 
     /**
-     * Worker user IDs matching the chosen audience.
-     *
-     * @param  array<string, mixed>  $data
-     * @return array<int, int>
+     * The phone apps open a screen by the push's type and ignore the link of an
+     * "admin.broadcast". So a link they have a screen for goes under the type that
+     * opens it, and works on the builds people already have.
      */
-    private function resolveRecipientIds(array $data): array
+    private function typeFor(?string $url): string
     {
-        $query = User::query()->where('role', UserRole::Worker)->whereNull('suspended_at');
-
-        $query = match ($data['audience']) {
-            'worker' => $query->whereKey($data['worker_id']),
-            'city' => $query->whereHas('workerProfile', fn (Builder $p) => $p->where('city', $data['city'])),
-            'category' => $query->whereHas('workerProfile', fn (Builder $p) => $p->whereJsonContains('skills', $data['category'])),
-            default => $query,
+        return match (true) {
+            $url === '/kyc' => 'kyc.reviewed',
+            $url === '/plans' => 'plan.reminder',
+            $url !== null && preg_match('#^/jobs/\d+$#', $url) === 1 => 'job.posted',
+            default => 'admin.broadcast',
         };
+    }
 
-        // A broadcast to a group skips karigars who switched "Available for
-        // work" off; one picked by name still gets it.
-        if ($data['audience'] !== 'worker') {
-            $query->whereDoesntHave('workerProfile', fn (Builder $p) => $p->where('available', false));
+    /** What the admin reads after sending. A push that reached nobody is not a success. */
+    private function resultMessage(int $people, int $sent, int $failed): string
+    {
+        if ($people === 0) {
+            return 'Nobody matches this choice, so no push was sent.';
         }
 
-        return $query->pluck('id')->all();
-    }
+        if ($sent === 0) {
+            return $failed > 0
+                ? "The push reached nobody: it failed on {$failed} ".($failed === 1 ? 'phone.' : 'phones.')
+                : 'The push reached nobody: none of these people has the app with notifications on.';
+        }
 
-    /**
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>|null
-     */
-    private function targetPayload(array $data): ?array
-    {
-        return match ($data['audience']) {
-            'worker' => ['worker_id' => (int) $data['worker_id'], 'worker_name' => User::find($data['worker_id'])?->name],
-            'city' => ['city' => $data['city']],
-            'category' => ['category' => $data['category']],
-            default => null,
-        };
-    }
-
-    private function audienceLabel(PushCampaign $c): string
-    {
-        return match ($c->audience) {
-            'worker' => 'Karigar: '.($c->target['worker_name'] ?? $c->target['worker_id'] ?? '—'),
-            'city' => 'City: '.($c->target['city'] ?? '—'),
-            'category' => 'Category: '.($c->target['category'] ?? '—'),
-            default => 'All karigars',
-        };
+        return "Push sent to {$sent} ".($sent === 1 ? 'phone' : 'phones').($failed > 0 ? ", {$failed} failed." : '.');
     }
 }

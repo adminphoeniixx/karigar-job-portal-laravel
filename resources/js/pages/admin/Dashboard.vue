@@ -16,6 +16,7 @@ import {
 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { adminDateTime } from '@/lib/adminDate';
 import { areaPath, chartPoints, linePath } from '@/lib/chart';
 
 interface Stats {
@@ -52,8 +53,10 @@ interface SignupLocation {
     state: string;
     karigars: number;
     employers: number;
+    // Karigars and employers together; jobs are counted apart.
     total: number;
-    cities: { city: string; karigars: number; employers: number; total: number }[];
+    jobs: number;
+    cities: { city: string; karigars: number; employers: number; total: number; jobs: number }[];
 }
 
 const props = defineProps<{
@@ -71,6 +74,8 @@ const inr = (n: number) => '₹' + new Intl.NumberFormat('en-IN').format(Math.ro
 
 // Which states are open in the sign-ups table (their cities show when open).
 const openStates = ref<Set<string>>(new Set());
+// Accounts with no city on their profile are listed too, but are not a city.
+const namedCities = (s: { cities: { city: string }[] }) => s.cities.filter((c) => c.city !== 'Not given').length;
 const toggleState = (state: string) => {
     const next = new Set(openStates.value);
     if (next.has(state)) {
@@ -133,7 +138,7 @@ const hoverTopPct = computed(() =>
 );
 // The dates are plain Indian calendar days; read as local so no browser shifts them.
 const formatDay = (iso: string) =>
-    new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
 // --- Application funnel composition ---
 const funnelSegments = computed(() => {
@@ -178,12 +183,6 @@ const initials = (name: string) =>
         .slice(0, 2)
         .join('')
         .toUpperCase();
-const timeAgo = (iso: string) => {
-    const diff = (Date.now() - new Date(iso).getTime()) / 1000;
-    if (diff < 3600) return `${Math.max(1, Math.floor(diff / 60))}m ago`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-    return `${Math.floor(diff / 86400)}d ago`;
-};
 </script>
 
 <template>
@@ -393,20 +392,21 @@ const timeAgo = (iso: string) => {
         <!-- Sign-ups by state and city -->
         <div class="rounded-2xl border bg-card shadow-sm">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b px-6 py-4">
-                <h2 class="text-sm font-semibold">Sign-ups by state and city</h2>
-                <span class="text-xs text-muted-foreground">Karigars and employers, by their profile location</span>
+                <h2 class="text-sm font-semibold">Sign-ups and jobs by state and city</h2>
+                <span class="text-xs text-muted-foreground">People by their profile location, job posts by the job’s location</span>
             </div>
-            <div class="grid grid-cols-[1fr_auto_auto_auto] gap-x-6 border-b px-6 py-2 text-xs font-medium text-muted-foreground">
+            <div class="grid grid-cols-[minmax(0,1fr)_3.75rem_4rem_2.5rem] sm:grid-cols-[minmax(0,1fr)_3.75rem_4rem_2.75rem_2.75rem] gap-x-3 border-b px-6 py-2 text-xs sm:gap-x-6 font-medium text-muted-foreground">
                 <span>State and city</span>
                 <span class="text-right">Karigars</span>
                 <span class="text-right">Employers</span>
-                <span class="text-right">Total</span>
+                <span class="hidden text-right sm:block" title="Karigars and employers together">Total</span>
+                <span class="text-right">Jobs</span>
             </div>
             <div class="divide-y">
                 <template v-for="s in signupsByLocation" :key="s.state">
                     <button
                         type="button"
-                        class="grid w-full grid-cols-[1fr_auto_auto_auto] items-center gap-x-6 px-6 py-3 text-left text-sm transition hover:bg-muted/50"
+                        class="grid w-full grid-cols-[minmax(0,1fr)_3.75rem_4rem_2.5rem] sm:grid-cols-[minmax(0,1fr)_3.75rem_4rem_2.75rem_2.75rem] items-center gap-x-3 px-6 py-3 text-left text-sm transition hover:bg-muted/50 sm:gap-x-6"
                         :aria-expanded="openStates.has(s.state)"
                         @click="toggleState(s.state)"
                     >
@@ -414,22 +414,24 @@ const timeAgo = (iso: string) => {
                             <ChevronUp v-if="openStates.has(s.state)" class="size-4 text-muted-foreground" />
                             <ChevronDown v-else class="size-4 text-muted-foreground" />
                             {{ s.state }}
-                            <span class="text-xs font-normal text-muted-foreground">{{ s.cities.length }} {{ s.cities.length === 1 ? 'city' : 'cities' }}</span>
+                            <span v-if="namedCities(s)" class="text-xs font-normal text-muted-foreground">{{ namedCities(s) }} {{ namedCities(s) === 1 ? 'city' : 'cities' }}</span>
                         </span>
                         <span class="text-right tabular-nums">{{ s.karigars }}</span>
                         <span class="text-right tabular-nums">{{ s.employers }}</span>
-                        <span class="text-right font-semibold tabular-nums">{{ s.total }}</span>
+                        <span class="hidden text-right font-semibold tabular-nums sm:block">{{ s.total }}</span>
+                        <span class="text-right tabular-nums">{{ s.jobs }}</span>
                     </button>
                     <template v-if="openStates.has(s.state)">
                         <div
                             v-for="c in s.cities"
                             :key="`${s.state}-${c.city}`"
-                            class="grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-6 bg-muted/30 py-2 pl-12 pr-6 text-xs"
+                            class="grid grid-cols-[minmax(0,1fr)_3.75rem_4rem_2.5rem] sm:grid-cols-[minmax(0,1fr)_3.75rem_4rem_2.75rem_2.75rem] items-center gap-x-3 bg-muted/30 py-2 pr-6 pl-12 text-xs sm:gap-x-6"
                         >
                             <span>{{ c.city }}</span>
                             <span class="text-right tabular-nums">{{ c.karigars }}</span>
                             <span class="text-right tabular-nums">{{ c.employers }}</span>
-                            <span class="text-right font-semibold tabular-nums">{{ c.total }}</span>
+                            <span class="hidden text-right font-semibold tabular-nums sm:block">{{ c.total }}</span>
+                            <span class="text-right tabular-nums">{{ c.jobs }}</span>
                         </div>
                     </template>
                 </template>
@@ -459,10 +461,11 @@ const timeAgo = (iso: string) => {
                         <div class="min-w-0">
                             <div class="truncate font-medium">{{ u.name }}</div>
                             <div class="truncate text-xs text-muted-foreground">{{ u.contact }}</div>
+                            <div class="text-xs text-muted-foreground sm:hidden">{{ adminDateTime(u.created_at) }}</div>
                         </div>
                     </div>
                     <div class="flex shrink-0 items-center gap-2">
-                        <span class="hidden text-xs text-muted-foreground sm:inline">{{ timeAgo(u.created_at) }}</span>
+                        <span class="hidden text-xs text-muted-foreground sm:inline">{{ adminDateTime(u.created_at) }}</span>
                         <span v-if="u.suspended_at" class="rounded-full bg-rose-500/10 px-2 py-0.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
                             Suspended
                         </span>

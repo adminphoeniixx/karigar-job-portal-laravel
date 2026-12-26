@@ -7,6 +7,7 @@ use App\Models\JobInvite;
 use App\Models\Plan;
 use App\Models\TeamMember;
 use App\Models\User;
+use App\Notifications\InvoiceReadyNotification;
 use App\Services\AiCredits;
 use App\Services\Billing\Gst;
 use App\Services\Billing\OrderHistory;
@@ -190,7 +191,9 @@ it('keeps the days paid for when the plan is cancelled mid-cycle, then lets it g
         ->and($this->employer->fresh()->activeSubscription()?->id)->toBe($subscription->id)
         ->and($subscription->willRenew())->toBeFalse()
         ->and(OrderHistory::for($this->employer->fresh())[0]['plan_status'])->toBe('active');
-    Notification::assertNothingSent();
+    // Only the payment's own invoice; stopping the mandate sends nothing.
+    Notification::assertCount(1);
+    Notification::assertSentTo($this->employer, InvoiceReadyNotification::class);
 
     $this->travel(21)->days();
 

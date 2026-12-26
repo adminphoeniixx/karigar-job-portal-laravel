@@ -91,7 +91,7 @@ class InvoiceMissedRenewals extends Command
                 }
 
                 if (! $this->option('no-email')) {
-                    InvoiceDocument::for($invoice)->email();
+                    InvoiceDocument::for($invoice)->send();
                 }
 
                 $subscription->creditIncludedAiCalls();

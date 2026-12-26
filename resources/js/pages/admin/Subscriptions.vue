@@ -1,15 +1,21 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
-import { CreditCard, Search } from '@lucide/vue';
-import { ref } from 'vue';
+import { Head } from '@inertiajs/vue3';
+import { CreditCard } from '@lucide/vue';
+import AdminFilterBar from '@/components/AdminFilterBar.vue';
 import AdminPager from '@/components/AdminPager.vue';
+import DateCell from '@/components/DateCell.vue';
+import DateRangeFilter from '@/components/DateRangeFilter.vue';
+import FilterSearch from '@/components/FilterSearch.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { useListFilters } from '@/composables/useListFilters';
+import { rowControl } from '@/lib/filterStyles';
 
 interface SubscriptionRow {
     id: number;
     employer: { name: string; contact: string | null };
     plan: string;
     status: string;
+    status_label: string;
     started: string | null;
     ends: string | null;
     paid: number;
@@ -27,7 +33,8 @@ interface Paginated<T> {
 }
 
 const props = defineProps<{
-    filters: { status: string | null; q: string | null };
+    filters: Record<string, string | number | null>;
+    plans: { id: number; name: string }[];
     statuses: { value: string; label: string; count: number }[];
     total: number;
     subscriptions: Paginated<SubscriptionRow>;
@@ -35,19 +42,8 @@ const props = defineProps<{
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Subscriptions', href: '/admin/subscriptions' }] } });
 
-const search = ref(props.filters.q ?? '');
-
-// Keeps the other filter when one changes, and drops the ones left empty.
-const go = (changes: { status?: string | null; q?: string | null }) => {
-    const merged = {
-        status: props.filters.status,
-        q: search.value.trim() || null,
-        ...changes,
-    };
-    const params = Object.fromEntries(Object.entries(merged).filter(([, value]) => value));
-
-    router.get('/admin/subscriptions', params, { preserveState: true, preserveScroll: true, replace: true });
-};
+const all = ['status', 'q', 'plan', 'from', 'to'] as const;
+const { form, countOf, clear } = useListFilters('/admin/subscriptions', all, props.filters);
 
 const inr = (value: number) => '₹' + value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -71,13 +67,14 @@ const statusPill: Record<string, string> = {
             :icon="CreditCard"
             title="Subscriptions"
             description="Every employer plan: when it started, when it ends, what it was paid and how many invoices it made."
+            :count="subscriptions.total"
         />
 
         <div class="flex flex-wrap items-center gap-2">
             <button
                 class="rounded-full px-4 py-1.5 text-sm font-medium transition"
-                :class="!filters.status ? 'bg-primary text-white shadow-md shadow-orange-600/25' : 'border bg-card text-muted-foreground hover:bg-muted'"
-                @click="go({ status: null })"
+                :class="!form.status ? 'bg-primary text-white shadow-md shadow-orange-600/25' : 'border bg-card text-muted-foreground hover:bg-muted'"
+                @click="form.status = ''"
             >
                 All <span class="opacity-80">{{ total }}</span>
             </button>
@@ -85,25 +82,21 @@ const statusPill: Record<string, string> = {
                 v-for="s in statuses"
                 :key="s.value"
                 class="rounded-full px-4 py-1.5 text-sm font-medium transition"
-                :class="filters.status === s.value ? 'bg-primary text-white shadow-md shadow-orange-600/25' : 'border bg-card text-muted-foreground hover:bg-muted'"
-                @click="go({ status: s.value })"
+                :class="form.status === s.value ? 'bg-primary text-white shadow-md shadow-orange-600/25' : 'border bg-card text-muted-foreground hover:bg-muted'"
+                @click="form.status = s.value"
             >
                 {{ s.label }} <span class="opacity-80">{{ s.count }}</span>
             </button>
-
-            <form class="ml-auto flex items-center gap-2" @submit.prevent="go({})">
-                <div class="relative">
-                    <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <input
-                        v-model="search"
-                        type="search"
-                        placeholder="Employer name, phone or email"
-                        class="w-64 rounded-xl border bg-background py-2 pr-3 pl-9 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40"
-                    />
-                </div>
-                <button type="submit" class="rounded-xl border bg-card px-3 py-2 text-sm font-medium hover:bg-muted">Search</button>
-            </form>
         </div>
+
+        <AdminFilterBar :active="countOf(all)" @clear="clear">
+            <FilterSearch v-model="form.q" placeholder="Employer name, company, phone or email…" />
+            <select v-model="form.plan" aria-label="Plan" :class="rowControl">
+                <option value="">All plans</option>
+                <option v-for="p in plans" :key="p.id" :value="String(p.id)">{{ p.name }}</option>
+            </select>
+            <DateRangeFilter v-model:from="form.from" v-model:to="form.to" label="Started" />
+        </AdminFilterBar>
 
         <div class="overflow-hidden rounded-2xl border bg-card shadow-sm">
             <div class="overflow-x-auto">
@@ -128,14 +121,14 @@ const statusPill: Record<string, string> = {
                             <td class="px-4 py-3">{{ row.plan }}</td>
                             <td class="px-4 py-3">
                                 <span
-                                    class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold capitalize ring-1 ring-inset"
+                                    class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset"
                                     :class="statusPill[row.status] ?? statusPill.cancelled"
                                 >
-                                    {{ row.status }}
+                                    {{ row.status_label }}
                                 </span>
                             </td>
-                            <td class="px-4 py-3 whitespace-nowrap text-muted-foreground">{{ row.started ?? '—' }}</td>
-                            <td class="px-4 py-3 whitespace-nowrap text-muted-foreground">{{ row.ends ?? '—' }}</td>
+                            <td class="px-4 py-3 text-muted-foreground"><DateCell :value="row.started" /></td>
+                            <td class="px-4 py-3 text-muted-foreground"><DateCell :value="row.ends" /></td>
                             <td class="px-4 py-3 text-right font-medium tabular-nums">{{ inr(row.paid) }}</td>
                             <td class="px-4 py-3 text-right tabular-nums">{{ row.invoices }}</td>
                         </tr>

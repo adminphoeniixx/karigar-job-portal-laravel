@@ -1127,6 +1127,8 @@ export default {
             noPlan: 'No plan yet',
             noPlanHint: 'Buy a plan to post jobs and reach karigars.',
             buyPlan: 'See plans',
+            ended: 'Your plan has ended',
+            endedHint: 'Renew it to open your jobs and see your applicants again.',
             daysLeft: '{n} days left',
             oneDayLeft: '1 day left',
             renewsOn: 'renews {date}',

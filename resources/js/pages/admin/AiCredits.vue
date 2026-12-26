@@ -1,10 +1,17 @@
 <script setup lang="ts">
+import AdminFilterBar from '@/components/AdminFilterBar.vue';
 import AdminPager from '@/components/AdminPager.vue';
+import DateRangeFilter from '@/components/DateRangeFilter.vue';
+import FilterSearch from '@/components/FilterSearch.vue';
 import InputError from '@/components/InputError.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { useListFilters } from '@/composables/useListFilters';
+import { adminDateTime } from '@/lib/adminDate';
+import { rowControl } from '@/lib/filterStyles';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useAdminAccess } from '@/composables/useAdminAccess';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { Check, Coins, FileText, Pencil, Plus, Search, Trash2 } from '@lucide/vue';
+import { Check, Coins, FileText, Pencil, Plus, Trash2 } from '@lucide/vue';
 import { computed, reactive, ref } from 'vue';
 
 interface Settings {
@@ -40,7 +47,7 @@ interface Row {
     description: string;
     amount_paid: number | null;
     invoice: { number: string; web_url: string } | null;
-    created_label: string | null;
+    created_at: string | null;
     employer: { id: number | null; name: string | null; phone: string | null };
     by: string | null;
 }
@@ -49,16 +56,20 @@ const props = defineProps<{
     settings: Settings;
     packs: Pack[];
     stats: { revenue: number; recharges: number; credits_spent: number; outstanding: number };
-    ledger: { data: Row[]; links: { url: string | null; label: string; active: boolean }[] };
-    filters: { q?: string; type?: string };
+    ledger: { data: Row[]; links: { url: string | null; label: string; active: boolean }[]; total?: number };
+    filters: Record<string, string | null>;
     types: { value: string; label: string }[];
 }>();
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'AI Credits', href: '/admin/ai-credits' }] } });
 
+const { canManage } = useAdminAccess();
+
 const inr = (v: number) => '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const num = (v: number) => v.toLocaleString('en-IN');
 
+// The rate and limits read as facts; Edit opens them in a popup, starting from what is saved.
+const settingsOpen = ref(false);
 const settingsForm = useForm({
     enabled: props.settings.enabled,
     per_minute: props.settings.per_minute,
@@ -66,7 +77,19 @@ const settingsForm = useForm({
     low_alert: props.settings.low_alert,
     welcome: props.settings.welcome,
 });
-const saveSettings = () => settingsForm.patch('/admin/ai-credits/settings', { preserveScroll: true });
+const openSettings = () => {
+    settingsForm.clearErrors();
+    Object.assign(settingsForm, {
+        enabled: props.settings.enabled,
+        per_minute: props.settings.per_minute,
+        min_balance: props.settings.min_balance,
+        low_alert: props.settings.low_alert,
+        welcome: props.settings.welcome,
+    });
+    settingsOpen.value = true;
+};
+const saveSettings = () =>
+    settingsForm.patch('/admin/ai-credits/settings', { preserveScroll: true, onSuccess: () => (settingsOpen.value = false) });
 
 const drafts = reactive<Record<number, { name: string; price: number; credits: number; bonus_credits: number; is_active: boolean; is_popular: boolean; sort_order: number }>>(
     Object.fromEntries(
@@ -118,9 +141,8 @@ const submitAdjust = () =>
         },
     });
 
-const q = ref(props.filters.q ?? '');
-const type = ref(props.filters.type ?? '');
-const search = () => router.get('/admin/ai-credits', { q: q.value || undefined, type: type.value || undefined }, { preserveScroll: true, preserveState: true, replace: true });
+const all = ['q', 'type', 'from', 'to'] as const;
+const { form: filter, countOf, clear } = useListFilters('/admin/ai-credits', all, props.filters);
 
 const input = 'w-full rounded-xl border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40';
 const label = 'mb-1 block text-xs font-medium text-muted-foreground';
@@ -152,49 +174,33 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
             </div>
         </section>
 
-        <!-- Settings -->
+        <!-- Rate and limits -->
         <section class="rounded-2xl border bg-card p-5 shadow-sm">
-            <h2 class="border-b pb-3 font-semibold">Rate & limits</h2>
-            <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                    <label :class="label">Credits per minute of calling</label>
-                    <input v-model.number="settingsForm.per_minute" type="number" min="1" :class="input" />
-                    <InputError :message="settingsForm.errors.per_minute" />
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="font-semibold">Rate & limits</h2>
+                    <span
+                        class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset"
+                        :class="settings.enabled ? 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300' : 'bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300'"
+                    >
+                        {{ settings.enabled ? 'AI calls use credits' : 'AI calls are free now' }}
+                    </span>
                 </div>
-                <div>
-                    <label :class="label">Minimum to switch AI calls on for a job</label>
-                    <input v-model.number="settingsForm.min_balance" type="number" min="0" :class="input" />
-                    <InputError :message="settingsForm.errors.min_balance" />
-                </div>
-                <div>
-                    <label :class="label">Low-balance alert below</label>
-                    <input v-model.number="settingsForm.low_alert" type="number" min="0" :class="input" />
-                    <InputError :message="settingsForm.errors.low_alert" />
-                </div>
-                <div>
-                    <label :class="label">Welcome credits for each employer (0 = off)</label>
-                    <input v-model.number="settingsForm.welcome" type="number" min="0" :class="input" />
-                    <InputError :message="settingsForm.errors.welcome" />
-                </div>
-            </div>
-            <p class="mt-3 text-xs text-muted-foreground">
-                Calls are charged per started minute, and only when the karigar picks up. While a call is on the line it holds
-                {{ settings.max_call_minutes }} minutes' worth ({{ settings.max_call_minutes * settingsForm.per_minute }} credits), its longest possible run, so an employer can never go below zero.
-                Welcome credits reach each employer once, the first time they open their credits or the job form.
-            </p>
-            <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-                <label class="flex items-center gap-2 text-sm">
-                    <input v-model="settingsForm.enabled" type="checkbox" class="size-4 rounded border-input text-orange-600 focus:ring-orange-500/40" />
-                    Charge credits for AI calls <span class="text-xs text-muted-foreground">(off = every AI call is free)</span>
-                </label>
                 <button
-                    :disabled="settingsForm.processing"
-                    class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 active:scale-95 disabled:opacity-50"
-                    @click="saveSettings"
+                    v-if="canManage"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-sm font-semibold transition hover:bg-muted"
+                    @click="openSettings"
                 >
-                    <Check class="size-4" /> Save
+                    <Pencil class="size-4" /> Edit
                 </button>
             </div>
+            <dl class="mt-4 grid grid-cols-2 gap-4 text-sm lg:grid-cols-4">
+                <div><dt class="text-xs text-muted-foreground">One minute of calling</dt><dd class="font-semibold">{{ num(settings.per_minute) }} {{ settings.per_minute === 1 ? 'credit' : 'credits' }}</dd></div>
+                <div><dt class="text-xs text-muted-foreground">Needed to switch AI calls on for a job</dt><dd class="font-semibold">{{ num(settings.min_balance) }} credits</dd></div>
+                <div><dt class="text-xs text-muted-foreground">Low-balance alert</dt><dd class="font-semibold">Below {{ num(settings.low_alert) }} credits</dd></div>
+                <div><dt class="text-xs text-muted-foreground">Welcome credits, once per employer</dt><dd class="font-semibold">{{ settings.welcome ? `${num(settings.welcome)} credits` : 'Off' }}</dd></div>
+            </dl>
         </section>
 
         <!-- Packs: the list first; Edit and Add pack open a dialog. -->
@@ -202,6 +208,7 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <h2 class="font-semibold">Packs</h2>
                 <button
+                    v-if="canManage"
                     type="button"
                     class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
                     @click="packOpen = true"
@@ -234,6 +241,7 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
                     <div class="mt-5 flex items-center justify-between gap-3 border-t pt-4">
                         <span class="text-xs text-muted-foreground">Sold {{ p.sold }}</span>
                         <button
+                            v-if="canManage"
                             type="button"
                             class="inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-sm font-semibold transition hover:bg-muted"
                             @click="openPack(p)"
@@ -254,7 +262,9 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
             <div class="flex flex-wrap items-end justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-3">
                     <h2 class="font-semibold">Ledger</h2>
+                    <span class="rounded-full bg-orange-500/10 px-2.5 py-0.5 text-xs font-semibold text-orange-700 tabular-nums dark:text-orange-300">Total {{ num(ledger.total ?? 0) }}</span>
                     <button
+                        v-if="canManage"
                         type="button"
                         class="inline-flex items-center gap-1.5 rounded-xl border bg-card px-3 py-1.5 text-sm font-medium transition hover:bg-muted"
                         @click="adjustOpen = true"
@@ -262,17 +272,16 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
                         <Plus class="size-4" /> Add or take credits
                     </button>
                 </div>
-                <form class="flex flex-wrap items-center gap-2" @submit.prevent="search">
-                    <div class="relative">
-                        <Search class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                        <input v-model="q" placeholder="Employer, phone, email" class="w-56 rounded-xl border bg-background py-2 pr-3 pl-9 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
-                    </div>
-                    <select v-model="type" class="rounded-xl border bg-background px-3 py-2 text-sm" @change="search">
-                        <option value="">All types</option>
-                        <option v-for="t in types" :key="t.value" :value="t.value">{{ t.label }}</option>
-                    </select>
-                </form>
             </div>
+
+            <AdminFilterBar :active="countOf(all)" @clear="clear">
+                <FilterSearch v-model="filter.q" placeholder="Employer, company, phone or email…" />
+                <select v-model="filter.type" aria-label="Type" :class="rowControl">
+                    <option value="">All types</option>
+                    <option v-for="t in types" :key="t.value" :value="t.value">{{ t.label }}</option>
+                </select>
+                <DateRangeFilter v-model:from="filter.from" v-model:to="filter.to" label="Made" />
+            </AdminFilterBar>
 
             <div class="overflow-x-auto rounded-2xl border bg-card shadow-sm">
                 <table class="w-full min-w-[760px] text-sm">
@@ -287,7 +296,7 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
                     </thead>
                     <tbody>
                         <tr v-for="row in ledger.data" :key="row.id" class="border-b last:border-b-0">
-                            <td class="px-4 py-3 text-xs whitespace-nowrap text-muted-foreground">{{ row.created_label }}</td>
+                            <td class="px-4 py-3 text-xs whitespace-nowrap text-muted-foreground">{{ adminDateTime(row.created_at, '') }}</td>
                             <td class="px-4 py-3">
                                 <div class="font-medium">{{ row.employer.name }}</div>
                                 <div class="text-xs text-muted-foreground">{{ row.employer.phone }}</div>
@@ -314,6 +323,56 @@ const label = 'mb-1 block text-xs font-medium text-muted-foreground';
 
             <AdminPager :paginator="ledger" noun="ledger entries" />
         </section>
+
+        <!-- Edit the rate and limits -->
+        <Dialog :open="settingsOpen" @update:open="(open: boolean) => { if (!open) settingsOpen = false; }">
+            <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>Rate & limits</DialogTitle>
+                    <DialogDescription>A change applies to the next call.</DialogDescription>
+                </DialogHeader>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label :class="label">Credits per minute of calling</label>
+                        <input v-model.number="settingsForm.per_minute" type="number" min="1" :class="input" />
+                        <InputError :message="settingsForm.errors.per_minute" />
+                    </div>
+                    <div>
+                        <label :class="label">Minimum to switch AI calls on for a job</label>
+                        <input v-model.number="settingsForm.min_balance" type="number" min="0" :class="input" />
+                        <InputError :message="settingsForm.errors.min_balance" />
+                    </div>
+                    <div>
+                        <label :class="label">Low-balance alert below</label>
+                        <input v-model.number="settingsForm.low_alert" type="number" min="0" :class="input" />
+                        <InputError :message="settingsForm.errors.low_alert" />
+                    </div>
+                    <div>
+                        <label :class="label">Welcome credits for each employer (0 = off)</label>
+                        <input v-model.number="settingsForm.welcome" type="number" min="0" :class="input" />
+                        <InputError :message="settingsForm.errors.welcome" />
+                    </div>
+                </div>
+                <p class="mt-3 text-xs text-muted-foreground">
+                    Calls are charged per started minute, and only when the karigar picks up. While a call is on the line it holds
+                    {{ settings.max_call_minutes }} minutes' worth ({{ settings.max_call_minutes * settingsForm.per_minute }} credits), its longest possible run, so an employer can never go below zero.
+                    Welcome credits reach each employer once, the first time they open their credits or the job form.
+                </p>
+                <div class="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+                    <label class="flex items-center gap-2 text-sm">
+                        <input v-model="settingsForm.enabled" type="checkbox" class="size-4 rounded border-input text-orange-600 focus:ring-orange-500/40" />
+                        Charge credits for AI calls <span class="text-xs text-muted-foreground">(off = every AI call is free)</span>
+                    </label>
+                    <button
+                        :disabled="settingsForm.processing"
+                        class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 active:scale-95 disabled:opacity-50"
+                        @click="saveSettings"
+                    >
+                        <Check class="size-4" /> Save
+                    </button>
+                </div>
+            </DialogContent>
+        </Dialog>
 
         <!-- Edit one pack -->
         <Dialog :open="editingPackId !== null" @update:open="(open: boolean) => { if (!open) editingPackId = null; }">

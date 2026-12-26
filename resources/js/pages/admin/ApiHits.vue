@@ -3,6 +3,7 @@ import { Head, router } from '@inertiajs/vue3';
 import { Activity, AlertTriangle, CheckCircle2, RefreshCw, Search, X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { adminDateTime as time } from '@/lib/adminDate';
 
 interface Filters {
     range: number;
@@ -53,7 +54,7 @@ const props = defineProps<{
 }>();
 
 defineOptions({
-    layout: { breadcrumbs: [{ title: 'Admin — API Hits', href: '/admin/api-hits' }] },
+    layout: { breadcrumbs: [{ title: 'API Hits', href: '/admin/api-hits' }] },
 });
 
 const term = ref(props.filters.q ?? '');
@@ -97,8 +98,6 @@ const who = (caller: Caller) => {
 
 const path = (route: string) => route.replace(/^api\/v1\//, '');
 
-const time = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-
 const number = (n: number) => n.toLocaleString('en-IN');
 
 const calls = (n: number) => `${number(n)} ${n === 1 ? 'call' : 'calls'}`;
@@ -114,7 +113,7 @@ const tiles = computed(() => [
 </script>
 
 <template>
-    <Head title="Admin — API Hits" />
+    <Head title="API Hits" />
 
     <div class="flex w-full flex-col gap-6 p-4 md:p-6 lg:p-8">
         <PageHeader

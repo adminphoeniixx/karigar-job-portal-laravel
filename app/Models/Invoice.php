@@ -28,6 +28,8 @@ use Illuminate\Support\Facades\DB;
  * @property string $plan_name
  * @property Carbon|null $period_start
  * @property Carbon|null $period_end
+ * @property Carbon|null $sent_at When it was last sent to the employer; null on invoices older than 26 Dec 2026.
+ * @property string|null $emailed_to Null when it went to the app only: the employer has no email address.
  */
 class Invoice extends Model
 {
@@ -36,7 +38,7 @@ class Invoice extends Model
         'issued_at', 'razorpay_payment_id', 'plan_name', 'period_start', 'period_end',
         'discount_amount', 'subtotal_amount', 'gst_percent', 'gst_amount',
         'cgst_amount', 'sgst_amount', 'igst_amount', 'total_amount',
-        'place_of_supply', 'seller_gstin', 'sac_code', 'buyer',
+        'place_of_supply', 'seller_gstin', 'sac_code', 'buyer', 'sent_at', 'emailed_to',
     ];
 
     protected function casts(): array
@@ -54,6 +56,7 @@ class Invoice extends Model
             'igst_amount' => 'decimal:2',
             'total_amount' => 'decimal:2',
             'buyer' => 'array',
+            'sent_at' => 'datetime',
         ];
     }
 

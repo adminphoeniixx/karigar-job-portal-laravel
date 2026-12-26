@@ -4,6 +4,7 @@ import { Check, EyeOff, Pencil, Plus, Search, Sparkles, Tags, Trash2, X } from '
 import { computed, reactive, ref, watch } from 'vue';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import PageHeader from '@/components/PageHeader.vue';
+import { useAdminAccess } from '@/composables/useAdminAccess';
 import SkillTagInput from '@/components/SkillTagInput.vue';
 
 interface Category {
@@ -56,6 +57,8 @@ const hits = (c: Category) => {
     if (!q || c.name.toLowerCase().includes(q)) return [];
     return [...(c.job_titles ?? []), ...(c.skills ?? [])].filter((v) => v.toLowerCase().includes(q)).slice(0, 4);
 };
+
+const { canManage } = useAdminAccess();
 
 // ── Add / Edit popup ───────────────────────────────────────────────
 // The name, its job titles (the sub-categories employers pick from on the
@@ -164,7 +167,7 @@ const addCustom = (t: CustomTitle) => {
     <Head title="Categories" />
 
     <div class="flex w-full flex-col gap-6 p-4 md:p-6 lg:p-8">
-        <PageHeader :icon="Tags" title="Job Categories" description="The master list employers pick from when posting jobs" />
+        <PageHeader :icon="Tags" title="Job Categories" description="The master list employers pick from when posting jobs" :count="categories.length" />
 
         <!-- Search, filter, add (QA 17 Dec 2026) -->
         <div class="flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-sm md:flex-row md:items-center">
@@ -191,6 +194,7 @@ const addCustom = (t: CustomTitle) => {
                 </button>
             </div>
             <button
+                v-if="canManage"
                 type="button"
                 class="inline-flex h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-primary px-5 text-sm font-semibold text-white transition hover:opacity-90 active:scale-95"
                 @click="openAdd"
@@ -218,6 +222,7 @@ const addCustom = (t: CustomTitle) => {
                         <input
                             v-model="drafts[t.id].title"
                             maxlength="60"
+                            :readonly="!canManage"
                             :aria-label="`Job title: ${t.title}`"
                             class="w-full rounded-lg border bg-background px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-orange-500/40"
                         />
@@ -225,7 +230,7 @@ const addCustom = (t: CustomTitle) => {
                             {{ plural(t.employers, 'employer') }} · {{ plural(t.jobs, 'job') }} · last {{ t.last_used }}<template v-if="t.category"> · posted under {{ t.category }}</template>
                         </p>
                     </div>
-                    <div class="flex shrink-0 items-center gap-2">
+                    <div v-if="canManage" class="flex shrink-0 flex-wrap items-center gap-2">
                         <select
                             v-model="drafts[t.id].categoryId"
                             :aria-label="`Category for ${t.title}`"
@@ -256,7 +261,7 @@ const addCustom = (t: CustomTitle) => {
         <!-- List -->
         <div class="overflow-hidden rounded-2xl border bg-card shadow-sm">
             <div v-for="c in filtered" :key="c.id" class="flex flex-col gap-2 border-b px-5 py-3.5 last:border-0 md:flex-row md:items-center md:justify-between">
-                <button type="button" class="min-w-0 flex-1 text-left" @click="openEdit(c)">
+                <button type="button" class="min-w-0 flex-1 text-left" :disabled="!canManage" @click="openEdit(c)">
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="font-medium">{{ c.name }}</span>
                         <span
@@ -274,7 +279,7 @@ const addCustom = (t: CustomTitle) => {
                     </div>
                     <p v-if="hits(c).length" class="mt-1 text-[11px] text-orange-600 dark:text-orange-300">Matches: {{ hits(c).join(', ') }}</p>
                 </button>
-                <div class="flex shrink-0 items-center gap-1">
+                <div v-if="canManage" class="flex shrink-0 items-center gap-1">
                     <button
                         class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
                         @click="openEdit(c)"
@@ -300,7 +305,7 @@ const addCustom = (t: CustomTitle) => {
             </div>
             <div v-else-if="filtered.length === 0" class="px-5 py-12 text-center text-sm text-muted-foreground">
                 Nothing matches "{{ search }}".
-                <button type="button" class="ml-1 font-semibold text-primary hover:underline" @click="openAdd">Add it as a category</button>
+                <button v-if="canManage" type="button" class="ml-1 font-semibold text-primary hover:underline" @click="openAdd">Add it as a category</button>
             </div>
         </div>
 

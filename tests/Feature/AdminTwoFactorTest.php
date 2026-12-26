@@ -89,7 +89,7 @@ it('keeps the numbers on the dashboard closed as well', function () {
 
 it('answers a background request with a refusal, not a page', function () {
     $this->actingAs(adminWithoutTwoFactor())
-        ->getJson(route('admin.push-notifications.workers'))
+        ->getJson(route('admin.push-notifications.people'))
         ->assertForbidden()
         ->assertJson(['code' => 'two_factor_required']);
 });

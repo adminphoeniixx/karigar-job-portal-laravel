@@ -8,6 +8,7 @@ use App\Enums\UserRole;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\VerificationCall;
+use App\Services\Screening\CallPreferences;
 use App\Services\Screening\ScreeningResult;
 use App\Services\Screening\ScreeningService;
 use App\Services\Screening\VoiceAgent;
@@ -115,6 +116,115 @@ class VerificationCalls
         $since = Setting::get(self::SINCE_KEY);
 
         return filled($since) ? CarbonImmutable::parse($since) : null;
+    }
+
+    /**
+     * When the calls go, in plain words, for the admin pages. The text reads
+     * on from "The call goes".
+     *
+     * @return array{on: bool, when: string, text: string}
+     */
+    public static function rule(): array
+    {
+        $settings = self::settings();
+        [$start, $end] = CallPreferences::defaults()->window();
+
+        $when = match ($settings['timing']) {
+            'instant' => 'right after sign-up',
+            'next_day' => 'the day after sign-up at '.self::clock($settings['next_day_at']),
+            default => $settings['delay_minutes'] === 0 ? 'right after sign-up' : self::span($settings['delay_minutes']).' after sign-up',
+        };
+
+        $text = "The call goes {$when}, between ".self::clock($start).' and '.self::clock($end).'. ';
+        $text .= $settings['attempts'] === 1
+            ? 'It is tried once.'
+            : 'If nobody picks up, it goes again after '.self::span($settings['retry_minutes']).", up to {$settings['attempts']} tries in all.";
+        $text .= ' After a rejected KYC the same time is counted from the rejection.';
+
+        return ['on' => self::autoEnabled(), 'when' => $when, 'text' => $text];
+    }
+
+    /** "14:30" as "2:30 PM". */
+    private static function clock(string $time): string
+    {
+        return CarbonImmutable::createFromFormat('H:i', $time)->format('g:i A');
+    }
+
+    /** Minutes as the largest whole unit: "2 days", "1 hour", "90 minutes". */
+    private static function span(int $minutes): string
+    {
+        [$count, $unit] = match (true) {
+            $minutes % 1440 === 0 => [intdiv($minutes, 1440), 'day'],
+            $minutes % 60 === 0 => [intdiv($minutes, 60), 'hour'],
+            default => [$minutes, 'minute'],
+        };
+
+        return $count.' '.$unit.($count === 1 ? '' : 's');
+    }
+
+    /**
+     * The next KYC call to this account, for the admin to read: when it goes,
+     * or why none is coming. Mirrors {@see dueForAutoCall()} for one account.
+     *
+     * Reads kyc, workerProfile, teamMembership and latestVerificationCall, so
+     * a list should load them first.
+     *
+     * @return array{state: string, at: ?CarbonImmutable, label: string}
+     */
+    public function nextCallFor(User $user): array
+    {
+        $last = $user->latestVerificationCall;
+        $since = self::since();
+
+        $state = match (true) {
+            self::stateFor($user) === null => 'not_needed',
+            $last?->status === ScreeningCallStatus::Scheduled => 'booked',
+            $last !== null && ! $last->status->isFinished() => 'ringing',
+            (bool) $user->workerProfile?->screening_calls_opted_out => 'opted_out',
+            $this->phoneFor($user) === null => 'no_phone',
+            ! self::autoEnabled() => 'off',
+            ! $this->agent->configured() => 'not_configured',
+            $since === null || $user->created_at < $since => 'by_hand',
+            $last !== null && $this->rungSinceAnchor($user, $last) => 'done',
+            default => 'planned',
+        };
+
+        $at = match ($state) {
+            'booked' => $last->scheduled_at?->toImmutable(),
+            'planned' => $this->screening->nextCallableTime($this->plannedAt($user)->max(CarbonImmutable::now())),
+            default => null,
+        };
+
+        $time = $at?->setTimezone(config('app.display_timezone'))->format('d M Y, h:i A');
+
+        return ['state' => $state, 'at' => $at, 'label' => match ($state) {
+            'booked' => __('Call booked for :time', ['time' => $time]),
+            'planned' => __('Call goes on :time', ['time' => $time]),
+            'ringing' => __('On the line now'),
+            'opted_out' => __('No call: this karigar turned AI calls off'),
+            'no_phone' => __('No call: no phone number'),
+            'off' => __('No call: automatic calls are off'),
+            'not_configured' => __('No call: no voice provider is set up'),
+            'by_hand' => __('No automatic call: signed up before calls were turned on'),
+            'done' => $last->status === ScreeningCallStatus::Cancelled
+                ? __('The booked call was cancelled, no more calls planned')
+                : __('Already called, no more calls planned'),
+            default => match ($user->kyc?->status) {
+                KycStatus::Verified => __('No call needed: KYC is verified'),
+                KycStatus::Pending => __('No call needed: KYC is sent'),
+                default => __('No call: KYC is switched off for this account'),
+            },
+        }];
+    }
+
+    /** Whether the sweep has nothing left to do: rung since sign-up, or since the rejection. */
+    private function rungSinceAnchor(User $user, VerificationCall $last): bool
+    {
+        if ($user->kyc?->status !== KycStatus::Rejected) {
+            return true;
+        }
+
+        return $user->kyc->reviewed_at !== null && $last->created_at >= $user->kyc->reviewed_at;
     }
 
     /**

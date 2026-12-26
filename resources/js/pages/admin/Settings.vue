@@ -3,6 +3,7 @@ import { Head, router, useForm } from '@inertiajs/vue3';
 import { Building2, Check, Layers, Receipt, Settings as SettingsIcon, Smartphone } from '@lucide/vue';
 import { computed, reactive } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { useAdminAccess } from '@/composables/useAdminAccess';
 
 type AppName = 'worker' | 'employer';
 type Platform = 'android' | 'ios';
@@ -259,6 +260,8 @@ const saveBilling = () => {
 // ── Mobile apps: update check + maintenance ─────────────────────────
 const appNames: AppName[] = ['worker', 'employer'];
 const platforms: Platform[] = ['android', 'ios'];
+const { canManage } = useAdminAccess();
+
 const appLabel = (app: AppName) => (app === 'worker' ? 'Karigar app' : 'Employer app');
 const apps = useForm({
     versions: JSON.parse(JSON.stringify(props.apps.versions)) as Record<AppName, Record<Platform, AppVersion>>,
@@ -306,6 +309,9 @@ const sellerState = computed(() => STATE_CODES[billing.seller_gstin.trim().slice
             title="Settings"
             description="App-wide feature toggles, and GST on what we sell."
         />
+
+        <!-- Every field and Save button below is off for a role that may only view this page. -->
+        <fieldset :disabled="!canManage" class="contents">
 
         <section class="flex flex-col gap-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -651,7 +657,7 @@ const sellerState = computed(() => STATE_CODES[billing.seller_gstin.trim().slice
                         Update message (optional)
                         <input v-model="apps.settings[app].update_message" placeholder="New: apply with one tap, faster job feed." :class="inputClass" />
                         <span v-if="appErrors[`settings.${app}.update_message`]" class="mt-1 block text-xs text-rose-600">{{ appErrors[`settings.${app}.update_message`] }}</span>
-                        <span v-else class="mt-1 block text-xs font-normal text-muted-foreground">Shown with the update prompt in the {{ app }} app.</span>
+                        <span v-else class="mt-1 block text-xs font-normal text-muted-foreground">Shown with the update prompt in the {{ appLabel(app) }}.</span>
                     </label>
 
                     <div class="mt-4 border-t pt-4">
@@ -660,8 +666,8 @@ const sellerState = computed(() => STATE_CODES[billing.seller_gstin.trim().slice
                             Maintenance mode
                         </label>
                         <p class="mt-1 text-xs text-muted-foreground">
-                            While on, the {{ app }} app shows a maintenance screen and its requests are refused. The
-                            {{ app === 'worker' ? 'employer' : 'worker' }} app, this website and the admin panel keep working.
+                            While on, the {{ appLabel(app) }} shows a maintenance screen and its requests are refused. The
+                            {{ appLabel(app === 'worker' ? 'employer' : 'worker') }}, this website and the admin panel keep working.
                         </p>
                         <div class="mt-3 grid gap-3 sm:grid-cols-2">
                             <label class="text-sm font-medium sm:col-span-2">
@@ -688,5 +694,6 @@ const sellerState = computed(() => STATE_CODES[billing.seller_gstin.trim().slice
                 </button>
             </div>
         </div>
+        </fieldset>
     </div>
 </template>

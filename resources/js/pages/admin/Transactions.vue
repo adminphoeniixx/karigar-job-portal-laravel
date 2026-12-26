@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { FileText, Receipt, Search } from '@lucide/vue';
+import { Bell, FileText, Mail, Receipt, Send } from '@lucide/vue';
 import { ref } from 'vue';
+import AdminFilterBar from '@/components/AdminFilterBar.vue';
 import AdminPager from '@/components/AdminPager.vue';
+import DateCell from '@/components/DateCell.vue';
+import DateRangeFilter from '@/components/DateRangeFilter.vue';
+import FilterSearch from '@/components/FilterSearch.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import { useAdminAccess } from '@/composables/useAdminAccess';
+import { useListFilters } from '@/composables/useListFilters';
+import { rowControl } from '@/lib/filterStyles';
 
 interface PaymentRow {
     id: number;
@@ -16,6 +23,10 @@ interface PaymentRow {
     total: number;
     payment_id: string | null;
     pdf: string;
+    // When it last went to the employer, and the address when it went by email.
+    sent_at: string | null;
+    emailed_to: string | null;
+    can_send: boolean;
 }
 
 interface Paginated<T> {
@@ -29,30 +40,24 @@ interface Paginated<T> {
 }
 
 const props = defineProps<{
-    filters: { q: string | null; from: string | null; to: string | null };
+    filters: Record<string, string | null>;
+    plans: string[];
     totals: { count: number; paid: number; gst: number };
     invoices: Paginated<PaymentRow>;
 }>();
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Transactions', href: '/admin/transactions' }] } });
 
-const search = ref(props.filters.q ?? '');
-const from = ref(props.filters.from ?? '');
-const to = ref(props.filters.to ?? '');
+const { canManage } = useAdminAccess();
 
-const apply = () => {
-    const params = Object.fromEntries(
-        Object.entries({ q: search.value.trim(), from: from.value, to: to.value }).filter(([, value]) => value),
-    );
+const all = ['q', 'plan', 'sent', 'from', 'to'] as const;
+const { form, countOf, clear } = useListFilters('/admin/transactions', all, props.filters);
 
-    router.get('/admin/transactions', params, { preserveState: true, preserveScroll: true, replace: true });
-};
-
-const clear = () => {
-    search.value = '';
-    from.value = '';
-    to.value = '';
-    router.get('/admin/transactions', {}, { preserveState: true, replace: true });
+const sending = ref<number | null>(null);
+const sendAgain = (row: PaymentRow) => {
+    if (!window.confirm(`Send invoice ${row.number} to ${row.employer.name}${row.sent_at ? ' again' : ''}?`)) return;
+    sending.value = row.id;
+    router.post(`/admin/transactions/${row.id}/send`, {}, { preserveScroll: true, onFinish: () => (sending.value = null) });
 };
 
 const inr = (value: number) => '₹' + value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -65,7 +70,8 @@ const inr = (value: number) => '₹' + value.toLocaleString('en-IN', { minimumFr
         <PageHeader
             :icon="Receipt"
             title="Transactions"
-            description="Every payment an employer made, one invoice each. The invoice opens as the PDF the employer was emailed."
+            description="Every payment an employer made, one invoice each, and whether the invoice reached them. It goes to the employer by itself when the payment lands."
+            :count="invoices.total"
         />
 
         <div class="grid gap-4 sm:grid-cols-3">
@@ -83,69 +89,89 @@ const inr = (value: number) => '₹' + value.toLocaleString('en-IN', { minimumFr
             </div>
         </div>
 
-        <form class="flex flex-wrap items-end gap-3 rounded-2xl border bg-card p-4 shadow-sm" @submit.prevent="apply">
-            <div class="relative">
-                <Search class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <input
-                    v-model="search"
-                    type="search"
-                    placeholder="Invoice no., payment id, employer"
-                    class="w-72 rounded-xl border bg-background py-2 pr-3 pl-9 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40"
-                />
-            </div>
-            <label class="flex flex-col gap-1 text-xs text-muted-foreground">
-                From
-                <input v-model="from" type="date" class="rounded-xl border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
-            </label>
-            <label class="flex flex-col gap-1 text-xs text-muted-foreground">
-                To
-                <input v-model="to" type="date" class="rounded-xl border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
-            </label>
-            <button type="submit" class="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90">Apply</button>
-            <button type="button" class="rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-muted" @click="clear">Clear</button>
-        </form>
+        <AdminFilterBar :active="countOf(all)" @clear="clear">
+            <FilterSearch v-model="form.q" placeholder="Invoice no., payment id, employer or phone…" />
+            <select v-model="form.plan" aria-label="Plan" :class="rowControl">
+                <option value="">All plans</option>
+                <option v-for="p in plans" :key="p" :value="p">{{ p }}</option>
+            </select>
+            <select v-model="form.sent" aria-label="Sent to employer" :class="rowControl">
+                <option value="">Sent or not</option>
+                <option value="email">Emailed to the employer</option>
+                <option value="app">App notification only</option>
+                <option value="unknown">No record</option>
+            </select>
+            <DateRangeFilter v-model:from="form.from" v-model:to="form.to" label="Paid" />
+        </AdminFilterBar>
 
         <div class="overflow-hidden rounded-2xl border bg-card shadow-sm">
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="bg-muted/40 text-xs tracking-wide text-muted-foreground uppercase">
                         <tr>
-                            <th class="px-4 py-3 font-medium">Invoice</th>
-                            <th class="px-4 py-3 font-medium">Issued</th>
-                            <th class="px-4 py-3 font-medium">Employer</th>
-                            <th class="px-4 py-3 font-medium">Plan</th>
-                            <th class="px-4 py-3 text-right font-medium">Before GST</th>
-                            <th class="px-4 py-3 text-right font-medium">GST</th>
-                            <th class="px-4 py-3 text-right font-medium">Paid</th>
-                            <th class="px-4 py-3 font-medium">Payment id</th>
-                            <th class="px-4 py-3 text-right font-medium">PDF</th>
+                            <th class="px-3 py-3 font-medium">Invoice</th>
+                            <th class="px-3 py-3 font-medium">Issued</th>
+                            <th class="px-3 py-3 font-medium">Employer</th>
+                            <th class="px-3 py-3 font-medium">Plan</th>
+                            <th class="px-3 py-3 text-right font-medium">Paid</th>
+                            <th class="px-3 py-3 font-medium">Sent to employer</th>
+                            <th class="px-3 py-3 text-right font-medium">Invoice</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y">
                         <tr v-for="row in invoices.data" :key="row.id" class="transition hover:bg-muted/30">
-                            <td class="px-4 py-3 font-mono text-xs whitespace-nowrap">{{ row.number }}</td>
-                            <td class="px-4 py-3 whitespace-nowrap text-muted-foreground">{{ row.issued ?? '—' }}</td>
-                            <td class="px-4 py-3">
+                            <td class="px-3 py-3 font-mono text-xs">
+                                <div class="whitespace-nowrap">{{ row.number }}</div>
+                                <div v-if="row.payment_id" class="mt-0.5 text-[11px] break-all text-muted-foreground" title="Razorpay payment id">{{ row.payment_id }}</div>
+                            </td>
+                            <td class="px-3 py-3 text-muted-foreground"><DateCell :value="row.issued" /></td>
+                            <td class="px-3 py-3">
                                 <div class="font-medium">{{ row.employer.name }}</div>
                                 <div class="text-xs text-muted-foreground">{{ row.employer.contact ?? '—' }}</div>
                             </td>
-                            <td class="px-4 py-3">{{ row.plan }}</td>
-                            <td class="px-4 py-3 text-right tabular-nums">{{ inr(row.taxable) }}</td>
-                            <td class="px-4 py-3 text-right tabular-nums">{{ inr(row.gst) }}</td>
-                            <td class="px-4 py-3 text-right font-medium tabular-nums">{{ inr(row.total) }}</td>
-                            <td class="px-4 py-3 font-mono text-[11px] text-muted-foreground">{{ row.payment_id ?? '—' }}</td>
-                            <td class="px-4 py-3 text-right">
-                                <a
-                                    :href="row.pdf"
-                                    target="_blank"
-                                    class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition hover:bg-muted"
-                                >
-                                    <FileText class="size-3.5" /> Invoice
-                                </a>
+                            <td class="px-3 py-3">{{ row.plan }}</td>
+                            <td class="px-3 py-3 text-right whitespace-nowrap tabular-nums">
+                                <div class="font-medium">{{ inr(row.total) }}</div>
+                                <div class="text-xs text-muted-foreground">{{ inr(row.taxable) }} + {{ inr(row.gst) }} GST</div>
+                            </td>
+                            <td class="px-3 py-3 text-xs">
+                                <template v-if="row.sent_at">
+                                    <div class="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
+                                        <Mail v-if="row.emailed_to" class="size-3.5 shrink-0" />
+                                        <Bell v-else class="size-3.5 shrink-0" />
+                                        {{ row.emailed_to ? 'Emailed' : 'App notification only' }}
+                                    </div>
+                                    <div class="break-all">{{ row.emailed_to ?? 'No email went out' }}</div>
+                                    <div class="text-muted-foreground">{{ row.sent_at }}</div>
+                                </template>
+                                <template v-else>
+                                    <div class="font-medium text-amber-700 dark:text-amber-300">No record</div>
+                                    <div class="text-muted-foreground">Made before sending was tracked</div>
+                                </template>
+                            </td>
+                            <td class="px-3 py-3">
+                                <div class="flex flex-col items-end gap-1.5">
+                                    <a
+                                        :href="row.pdf"
+                                        target="_blank"
+                                        class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition hover:bg-muted"
+                                    >
+                                        <FileText class="size-3.5" /> Open PDF
+                                    </a>
+                                    <button
+                                        v-if="canManage && row.can_send"
+                                        type="button"
+                                        :disabled="sending === row.id"
+                                        class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition hover:bg-muted disabled:opacity-50"
+                                        @click="sendAgain(row)"
+                                    >
+                                        <Send class="size-3.5" /> {{ row.sent_at ? 'Send again' : 'Send' }}
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                         <tr v-if="invoices.data.length === 0">
-                            <td colspan="9" class="px-5 py-14 text-center text-muted-foreground">No payments match these filters.</td>
+                            <td colspan="7" class="px-5 py-14 text-center text-muted-foreground">No payments match these filters.</td>
                         </tr>
                     </tbody>
                 </table>

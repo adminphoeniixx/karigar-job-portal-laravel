@@ -9,6 +9,7 @@ use App\Models\JobApplication;
 use App\Models\JobListing;
 use App\Models\ScreeningCall;
 use App\Models\User;
+use App\Support\Csv;
 use App\Support\LocalTime;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -188,7 +189,7 @@ class ReportController extends Controller
             $end = min($cursor->endOfMonth()->utc(), CarbonImmutable::instance($to));
 
             $months[] = [
-                'label' => $cursor->format('M y'),
+                'label' => $cursor->format('M Y'),
                 'jobs' => $this->jobQuery($filters, $start, $end)->count(),
                 'workers' => $this->userQuery('worker', $filters, $start, $end)->count(),
                 'employers' => $this->userQuery('employer', $filters, $start, $end)->count(),
@@ -214,11 +215,11 @@ class ReportController extends Controller
         $this->jobQuery($filters, $from, $to)->with('employer:id,name')->orderBy('id')
             ->chunk(500, function ($jobs) use ($out) {
                 foreach ($jobs as $j) {
-                    fputcsv($out, [
+                    fputcsv($out, Csv::row([
                         $j->id, $j->title, $j->category, $j->city, $j->state,
                         $j->status->value, $j->vacancies, $j->employer?->name,
-                        $j->created_at?->timezone(LocalTime::zone())->format('Y-m-d'),
-                    ]);
+                        $j->created_at?->timezone(LocalTime::zone())->format('Y-m-d H:i'),
+                    ]));
                 }
             });
     }
@@ -239,11 +240,12 @@ class ReportController extends Controller
             ->orderBy('id')
             ->chunk(500, function ($users) use ($out, $relation, $zone) {
                 foreach ($users as $u) {
-                    fputcsv($out, [
-                        $u->id, $u->name, $u->phone, $u->email,
+                    fputcsv($out, Csv::row([
+                        // A phone sign-up has a placeholder address, not an email.
+                        $u->id, $u->name, $u->phone, $u->contactEmail(),
                         $u->{$relation}?->city, $u->{$relation}?->state,
-                        $u->created_at?->timezone($zone)->format('Y-m-d'),
-                    ]);
+                        $u->created_at?->timezone($zone)->format('Y-m-d H:i'),
+                    ]));
                 }
             });
     }
@@ -261,14 +263,14 @@ class ReportController extends Controller
             ->orderBy('id')
             ->chunk(500, function ($invoices) use ($out) {
                 foreach ($invoices as $i) {
-                    fputcsv($out, [
-                        $i->number, $i->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d'),
+                    fputcsv($out, Csv::row([
+                        $i->number, $i->issued_at->timezone(config('app.display_timezone'))->format('Y-m-d H:i'),
                         // A deleted account's invoice carries the buyer it was made out to.
                         $i->employer?->employerProfile?->company_name ?: ($i->employer?->name ?? $i->buyer['name'] ?? null),
                         $i->employer?->employerProfile?->gstin ?? $i->buyer['gstin'] ?? null,
                         $i->plan_name, $i->cycle > 1 ? 'Renewal' : 'First payment', $i->place_of_supply,
                         $i->subtotal_amount, $i->cgst_amount, $i->sgst_amount, $i->igst_amount, $i->gst_amount, $i->total_amount,
-                    ]);
+                    ]));
                 }
             });
     }

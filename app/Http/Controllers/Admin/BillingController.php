@@ -5,11 +5,17 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\SubscriptionStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Invoice;
+use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\Billing\InvoiceDocument;
+use App\Support\AdminList;
+use App\Support\AdminSearch;
+use App\Support\Csv;
+use App\Support\DayRange;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
@@ -20,7 +26,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /**
  * Admin → Billing (26 Dec 2026): every subscription, every payment (one invoice
  * each), the GST list by Indian financial year, and the GST register as CSV for
- * the accountant. Read-only: nothing here changes a payment or an invoice.
+ * the accountant. Nothing here changes a payment or an invoice; the one action is
+ * sending an invoice to its employer again.
  */
 class BillingController extends Controller
 {
@@ -28,23 +35,28 @@ class BillingController extends Controller
     {
         $status = $this->enumValue($request->query('status'), SubscriptionStatus::class);
         $q = $this->search($request);
+        $plan = ctype_digit((string) $request->query('plan')) ? (int) $request->query('plan') : null;
+        $started = DayRange::fromRequest($request);
 
         $subscriptions = Subscription::query()
             ->with(['employer:id,name,phone,email', 'employer.employerProfile', 'plan:id,name'])
             ->withCount('invoices')
             ->withSum('invoices as paid_total', 'total_amount')
             ->when($status, fn (Builder $query) => $query->where('status', $status))
-            ->when($q, fn (Builder $query) => $query->whereHas('employer', fn (Builder $e) => $this->matchesEmployer($e, $q)))
+            ->when($plan, fn (Builder $query) => $query->where('plan_id', $plan))
+            ->when($q, fn (Builder $query) => $query->whereHas('employer', fn (Builder $e) => AdminSearch::accounts($e, $q)))
+            ->tap(fn (Builder $query) => $started->apply($query, 'starts_at'))
             // Checkouts never paid have no start date; NULLS LAST keeps them off the first page.
             ->orderByRaw('starts_at DESC NULLS LAST')
             ->latest('id')
-            ->paginate(50)
+            ->paginate(AdminList::perPage())
             ->withQueryString()
             ->through(fn (Subscription $s) => [
                 'id' => $s->id,
                 'employer' => $this->employer($s->employer),
                 'plan' => $s->plan?->name ?? '—',
                 'status' => $s->status->value,
+                'status_label' => $s->status->label(),
                 'started' => $this->stamp($s->starts_at),
                 'ends' => $this->stamp($s->ends_at),
                 // Renewals add invoices but leave the subscription's own total alone, so sum the invoices.
@@ -55,10 +67,11 @@ class BillingController extends Controller
         $counts = Subscription::query()->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status');
 
         return Inertia::render('admin/Subscriptions', [
-            'filters' => ['status' => $status, 'q' => $q],
+            'filters' => ['status' => $status, 'q' => $q, 'plan' => $plan, ...$started->toArray()],
+            'plans' => Plan::query()->orderBy('type')->orderBy('id')->get(['id', 'name']),
             'statuses' => array_map(fn (SubscriptionStatus $case) => [
                 'value' => $case->value,
-                'label' => ucfirst($case->value),
+                'label' => $case->label(),
                 'count' => (int) ($counts[$case->value] ?? 0),
             ], SubscriptionStatus::cases()),
             'total' => (int) $counts->sum(),
@@ -69,16 +82,21 @@ class BillingController extends Controller
     public function transactions(Request $request): Response
     {
         $q = $this->search($request);
-        $from = $this->day($request->query('from'));
-        $to = $this->day($request->query('to'));
+        $issued = DayRange::fromRequest($request);
+        $plan = is_string($request->query('plan')) ? $request->query('plan') : '';
+        $sent = in_array($request->query('sent'), ['email', 'app', 'unknown'], true) ? $request->query('sent') : null;
 
-        $base = Invoice::query()
-            ->when($from, fn (Builder $query) => $query->where('issued_at', '>=', $this->startOf($from)))
-            ->when($to, fn (Builder $query) => $query->where('issued_at', '<=', $this->endOf($to)))
+        $base = $issued->apply(Invoice::query(), 'issued_at')
+            ->when($plan !== '', fn (Builder $query) => $query->where('plan_name', $plan))
+            ->when($sent, fn (Builder $query) => match ($sent) {
+                'email' => $query->whereNotNull('emailed_to'),
+                'app' => $query->whereNotNull('sent_at')->whereNull('emailed_to'),
+                default => $query->whereNull('sent_at'),
+            })
             ->when($q, fn (Builder $query) => $query->where(fn (Builder $w) => $w
-                ->whereRaw('LOWER(number) LIKE ?', [$this->like($q)])
-                ->orWhereRaw('LOWER(razorpay_payment_id) LIKE ?', [$this->like($q)])
-                ->orWhereHas('employer', fn (Builder $e) => $this->matchesEmployer($e, $q))));
+                ->whereRaw('LOWER(number) LIKE ?', [AdminSearch::like($q)])
+                ->orWhereRaw('LOWER(razorpay_payment_id) LIKE ?', [AdminSearch::like($q)])
+                ->orWhereHas('employer', fn (Builder $e) => AdminSearch::accounts($e, $q))));
 
         $sums = (clone $base)
             ->selectRaw('COUNT(*) as n, COALESCE(SUM(total_amount), 0) as paid, COALESCE(SUM(gst_amount), 0) as gst')
@@ -88,7 +106,7 @@ class BillingController extends Controller
             ->with(['employer:id,name,phone,email', 'employer.employerProfile'])
             ->latest('issued_at')
             ->latest('id')
-            ->paginate(50)
+            ->paginate(AdminList::perPage())
             ->withQueryString()
             ->through(fn (Invoice $i) => [
                 'id' => $i->id,
@@ -101,10 +119,15 @@ class BillingController extends Controller
                 'total' => (float) $i->total_amount,
                 'payment_id' => $i->razorpay_payment_id,
                 'pdf' => route('admin.transactions.pdf', $i),
+                'sent_at' => $this->stamp($i->sent_at),
+                'emailed_to' => $i->emailed_to,
+                // Deleted accounts keep their invoices, but there is nobody left to send one to.
+                'can_send' => $i->employer !== null,
             ]);
 
         return Inertia::render('admin/Transactions', [
-            'filters' => ['q' => $q, 'from' => $from, 'to' => $to],
+            'filters' => ['q' => $q, 'plan' => $plan, 'sent' => $sent, ...$issued->toArray()],
+            'plans' => Invoice::query()->distinct()->orderBy('plan_name')->pluck('plan_name'),
             'totals' => [
                 'count' => (int) ($sums->n ?? 0),
                 'paid' => round((float) ($sums->paid ?? 0), 2),
@@ -186,7 +209,7 @@ class BillingController extends Controller
                         $buyer = $this->buyerOf($i);
 
                         // Missing splits stay blank rather than 0, so old invoices do not look like they had none.
-                        fputcsv($out, array_map($this->cell(...), [
+                        fputcsv($out, Csv::row([
                             $i->number,
                             $i->issued_at->timezone($zone)->format('d-m-Y H:i'),
                             $buyer['name'],
@@ -210,6 +233,25 @@ class BillingController extends Controller
     }
 
     /**
+     * Send an invoice to its employer again: the email when they have an address, and
+     * the notification in the app and on the website.
+     */
+    public function sendInvoice(Invoice $invoice): RedirectResponse
+    {
+        $employer = $invoice->employer;
+
+        if ($employer === null) {
+            return back()->with('toast', ['type' => 'error', 'message' => __('This account was deleted, so there is nobody to send it to.')]);
+        }
+
+        InvoiceDocument::for($invoice)->send(withCopy: false);
+
+        return back()->with('toast', ['type' => 'success', 'message' => $invoice->emailed_to !== null
+            ? __('Invoice :number sent to :email.', ['number' => $invoice->number, 'email' => $invoice->emailed_to])
+            : __('Invoice :number sent as an app notification. No email went out.', ['number' => $invoice->number])]);
+    }
+
+    /**
      * @param  class-string<\BackedEnum>  $enum
      */
     private function enumValue(mixed $value, string $enum): ?string
@@ -223,49 +265,6 @@ class BillingController extends Controller
         $term = is_string($term) ? trim($term) : '';
 
         return $term === '' ? null : $term;
-    }
-
-    /**
-     * A "Y-m-d" date the admin picked, or null when blank or malformed.
-     */
-    private function day(mixed $value): ?string
-    {
-        if (! is_string($value) || ! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $match)) {
-            return null;
-        }
-
-        // Checked as a real calendar day, so 2026-13-45 is ignored instead of breaking the page.
-        return checkdate((int) $match[2], (int) $match[3], (int) $match[1]) ? $value : null;
-    }
-
-    /**
-     * The start and end of a picked Indian calendar day, as UTC instants.
-     */
-    private function startOf(string $day): Carbon
-    {
-        return Carbon::parse($day, config('app.display_timezone'))->startOfDay()->utc();
-    }
-
-    private function endOf(string $day): Carbon
-    {
-        return Carbon::parse($day, config('app.display_timezone'))->endOfDay()->utc();
-    }
-
-    /**
-     * A case-insensitive "contains" pattern. LOWER(...) LIKE runs on Postgres and on the
-     * SQLite test database alike, where ILIKE does not.
-     */
-    private function like(string $term): string
-    {
-        return '%'.mb_strtolower($term).'%';
-    }
-
-    private function matchesEmployer(Builder $query, string $term): void
-    {
-        $query->where(fn (Builder $w) => $w
-            ->whereRaw('LOWER(name) LIKE ?', [$this->like($term)])
-            ->orWhereRaw('LOWER(email) LIKE ?', [$this->like($term)])
-            ->orWhereRaw('LOWER(phone) LIKE ?', [$this->like($term)]));
     }
 
     /**
@@ -296,16 +295,6 @@ class BillingController extends Controller
             'contact' => $buyer['phone'] ?? $employer?->phone ?? $buyer['email'] ?? $employer?->email,
             'gstin' => $buyer['gstin'] ?? $profile?->gstin,
         ];
-    }
-
-    /**
-     * Spreadsheets run a text cell that starts with = + - @ as a formula, so a leading quote keeps it text.
-     */
-    private function cell(mixed $value): mixed
-    {
-        return is_string($value) && $value !== '' && str_contains("=+-@\t\r", $value[0])
-            ? "'".$value
-            : $value;
     }
 
     private function stamp(?CarbonInterface $at): ?string

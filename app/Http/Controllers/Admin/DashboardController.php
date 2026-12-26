@@ -113,11 +113,12 @@ class DashboardController extends Controller
     }
 
     /**
-     * Sign-ups by state, with the cities inside each state, for karigars and employers.
-     * Each account is counted once, from its profile location; an account with no
-     * location is shown as "Not given" so the totals add up to every account.
+     * Sign-ups by state, with the cities inside each state, for karigars and employers,
+     * and the jobs posted there. Each account is counted once, from its profile
+     * location, and each job from its own; one with no location is shown as "Not
+     * given", so the totals add up. `total` is accounts only.
      *
-     * @return array<int, array{state: string, karigars: int, employers: int, total: int, cities: array<int, array{city: string, karigars: int, employers: int, total: int}>}>
+     * @return array<int, array{state: string, karigars: int, employers: int, total: int, jobs: int, cities: array<int, array{city: string, karigars: int, employers: int, total: int, jobs: int}>}>
      */
     private function signupsByLocation(): array
     {
@@ -143,6 +144,17 @@ class DashboardController extends Controller
             );
         }
 
+        $jobState = "COALESCE(NULLIF(state, ''), 'Not given')";
+        $jobCity = "COALESCE(NULLIF(city, ''), 'Not given')";
+
+        $rows = $rows->merge(
+            JobListing::query()->toBase()
+                ->selectRaw("$jobState as job_state, $jobCity as job_city, count(*) as total")
+                ->groupByRaw("$jobState, $jobCity")
+                ->get()
+                ->map(fn ($row) => ['state' => (string) $row->job_state, 'city' => (string) $row->job_city, 'group' => 'jobs', 'total' => (int) $row->total])
+        );
+
         return $rows
             ->groupBy('state')
             ->map(function ($stateRows, $state) {
@@ -152,9 +164,10 @@ class DashboardController extends Controller
                         'city' => (string) $city,
                         'karigars' => (int) $cityRows->where('group', 'karigars')->sum('total'),
                         'employers' => (int) $cityRows->where('group', 'employers')->sum('total'),
-                        'total' => (int) $cityRows->sum('total'),
+                        'total' => (int) $cityRows->where('group', '!=', 'jobs')->sum('total'),
+                        'jobs' => (int) $cityRows->where('group', 'jobs')->sum('total'),
                     ])
-                    ->sortByDesc('total')
+                    ->sortBy([['total', 'desc'], ['jobs', 'desc']])
                     ->values();
 
                 return [
@@ -162,10 +175,11 @@ class DashboardController extends Controller
                     'karigars' => (int) $cities->sum('karigars'),
                     'employers' => (int) $cities->sum('employers'),
                     'total' => (int) $cities->sum('total'),
+                    'jobs' => (int) $cities->sum('jobs'),
                     'cities' => $cities->all(),
                 ];
             })
-            ->sortByDesc('total')
+            ->sortBy([['total', 'desc'], ['jobs', 'desc']])
             ->values()
             ->all();
     }

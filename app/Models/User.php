@@ -6,10 +6,12 @@ namespace App\Models;
 use App\Enums\KycStatus;
 use App\Enums\UserRole;
 use App\Support\AdminAccess;
+use App\Support\EmployerSetup;
 use App\Support\Verification;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -117,6 +119,25 @@ class User extends Authenticatable implements PasskeyUser
     public function contactEmail(): ?string
     {
         return str_ends_with((string) $this->email, '@phone.karigar') ? null : $this->email;
+    }
+
+    /**
+     * What to call them in an email: their own name, or their company, "Karigar" or
+     * "Employer" when all they have is the name the system made up ("Karigar 0873").
+     */
+    public function greetingName(): string
+    {
+        return EmployerSetup::isPlaceholderName($this->name)
+            ? ($this->employerProfile?->company_name ?: $this->role->label())
+            : $this->name;
+    }
+
+    /**
+     * Accounts with an email of their own, not the placeholder an OTP sign-up gets.
+     */
+    public function scopeWithRealEmail(Builder $query): void
+    {
+        $query->whereNotNull('email')->where('email', 'not like', '%@phone.karigar');
     }
 
     public function isEmployer(): bool

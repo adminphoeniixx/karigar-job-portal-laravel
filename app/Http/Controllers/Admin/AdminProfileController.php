@@ -10,6 +10,7 @@ use App\Models\JobApplication;
 use App\Models\JobListing;
 use App\Models\KycCheck;
 use App\Models\KycDocument;
+use App\Models\Plan;
 use App\Models\Review;
 use App\Models\ScreeningCall;
 use App\Models\Subscription;
@@ -17,6 +18,8 @@ use App\Models\TeamMember;
 use App\Models\User;
 use App\Models\VerificationCall;
 use App\Models\WorkerContactUnlock;
+use App\Services\AiCredits;
+use App\Services\Verification\VerificationCalls;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -39,6 +42,8 @@ class AdminProfileController extends Controller
         'gst' => 'GST certificate',
         'address_proof' => 'Address proof',
     ];
+
+    public function __construct(private VerificationCalls $verificationCalls) {}
 
     public function karigar(Request $request, User $user): Response
     {
@@ -158,6 +163,7 @@ class AdminProfileController extends Controller
                 'screening_calls_opted_out' => (bool) $profile->screening_calls_opted_out,
             ],
             'kyc' => $this->kyc($user, $request),
+            'kyc_call' => $this->kycCall($user),
             'applications' => $applications,
             'reviews' => $reviews,
             'calls' => $calls,
@@ -190,6 +196,8 @@ class AdminProfileController extends Controller
 
         $subscriptions = Subscription::query()
             ->with('plan:id,name')
+            // What was really paid: a checkout left half way has no invoice.
+            ->withSum('invoices as paid_total', 'total_amount')
             ->where('employer_id', $user->id)
             ->latest()
             ->limit(20)
@@ -197,9 +205,10 @@ class AdminProfileController extends Controller
             ->map(fn (Subscription $sub) => [
                 'plan' => $sub->plan?->name,
                 'status' => $this->value($sub->status),
+                'status_label' => $sub->status->label(),
                 'starts_at' => $this->iso($sub->starts_at),
                 'ends_at' => $this->iso($sub->ends_at),
-                'total_amount' => (float) $sub->total_amount,
+                'paid' => round((float) $sub->paid_total, 2),
             ]);
 
         $invoices = Invoice::query()
@@ -272,7 +281,15 @@ class AdminProfileController extends Controller
                 'at' => $this->iso($review->created_at),
             ]);
 
-        $active = $user->activeSubscription();
+        // One job plan and one database plan can run side by side.
+        $plans = collect([$user->activeSubscription(), $user->activeSubscription(Plan::TYPE_DATABASE)])
+            ->filter()
+            ->map(fn (Subscription $sub) => [
+                'name' => $sub->plan?->name,
+                'kind' => $sub->plan?->isDatabase() ? 'Database plan' : 'Job plan',
+                'ends_at' => $this->iso($sub->ends_at),
+            ])
+            ->values();
 
         return Inertia::render('admin/Profile', [
             'kind' => 'employer',
@@ -296,16 +313,14 @@ class AdminProfileController extends Controller
                 'state' => $profile->state,
                 'about' => $profile->about,
                 'contact_phone' => $profile->phone,
-                'credit_balance' => (int) $profile->credit_balance,
+                'ai_credit_balance' => AiCredits::for($user)->balance(),
                 'contact_quota_bonus' => (int) $profile->contact_quota_bonus,
                 'contact_quota_total' => $user->contactDatabaseQuota(),
                 'free_post_used_at' => $this->iso($profile->free_post_used_at),
             ],
-            'plan' => [
-                'active' => $active?->plan?->name,
-                'ends_at' => $this->iso($active?->ends_at),
-            ],
+            'plans' => $plans,
             'kyc' => $this->kyc($user, $request),
+            'kyc_call' => $this->kycCall($user),
             'team' => $team,
             'subscriptions' => $subscriptions,
             'invoices' => $invoices,
@@ -389,6 +404,22 @@ class AdminProfileController extends Controller
             'can_see_documents' => $canSeeDocuments,
             'documents' => $documents,
             'checks' => $checks,
+        ];
+    }
+
+    /**
+     * When the AI rings this account about its KYC, and the rule behind it. Null
+     * once the KYC is sent or verified, since no call is due then.
+     *
+     * @return array{label: string, rule: string}|null
+     */
+    private function kycCall(User $user): ?array
+    {
+        $next = $this->verificationCalls->nextCallFor($user);
+
+        return $next['state'] === 'not_needed' ? null : [
+            'label' => $next['label'],
+            'rule' => VerificationCalls::rule()['text'],
         ];
     }
 
