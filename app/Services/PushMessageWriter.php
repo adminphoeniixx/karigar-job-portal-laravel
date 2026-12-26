@@ -38,7 +38,7 @@ class PushMessageWriter
 
     /** @var array<string, string> How each choice is described to the model. */
     private const LANGUAGES = [
-        'hinglish' => 'Hinglish — Hindi written in Latin script, mixed with the English words Indian workers actually use (job, site, salary, apply). This is the default and what most karigars read most comfortably.',
+        'hinglish' => 'Hinglish — Hindi written in Latin script, mixed with the English words Indian karigars actually use (job, site, salary, apply). This is the default and what most karigars read most comfortably.',
         'hindi' => 'Hindi, in Devanagari script.',
         'english' => 'Simple English, short words only.',
     ];

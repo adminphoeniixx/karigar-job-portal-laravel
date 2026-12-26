@@ -16,16 +16,21 @@ server does not need a redeploy. Nobody's AI credits are charged.
 ## When
 
 - **Admin → AI Verification Calls → "AI call"**: any account in the list, any time. Outside
-  10 AM–7 PM IST the call is booked for the next morning.
-- **Automatic** (Admin → Settings → "AI verification calls", default **off**): accounts that sign
-  up **after the switch is turned on** and are still not verified 24 hours later get one call. An
-  account whose KYC is rejected is called 24 hours after the rejection, once per rejection. Accounts
-  made before the switch went on (including the seeded demo accounts with made-up numbers) are never
-  rung automatically. Turning the switch off and on again restarts that clock.
-- A missed or busy call is tried again after 90 minutes, up to 3 tries (`screening.max_attempts`,
-  `screening.retry_after_minutes`).
-- Just before dialling, the account is checked again. If it has verified or sent its KYC since the
-  call was booked, the call is cancelled (`nothing_to_explain`).
+  10 AM–7 PM IST the call waits for the next opening inside those hours.
+- **Automatic** (the switch on the same page, default **off**): accounts that sign up **after the
+  switch is turned on** and are still not verified are called at the time the admin picks:
+  - **Right away**: on the next sweep (every five minutes), still inside calling hours.
+  - **After a delay**: a set number of minutes, hours or days after sign-up (default 1440 = 24 hours).
+  - **At a set time the next day**: a clock time in IST (default 10:00).
+- An account whose KYC is **rejected** gets the same timing, counted from the rejection, once per
+  rejection. Accounts made before the switch went on (including the seeded demo accounts with
+  made-up numbers) are never rung automatically. Turning the switch off and on again restarts the clock.
+- A missed or busy call is tried again after a gap (default 90 minutes, between 15 and 1440) and up
+  to a set number of tries (default 3, between 1 and 5). Both are set on the same page; the defaults
+  come from `screening.retry_after_minutes` and `screening.max_attempts`.
+- The page shows how many people were called, how many calls are booked, ringing, picked up, not
+  picked up and failed, and the result and transcript of every call. A booked call that has not
+  dialled yet can be cancelled there.
 
 `verification-calls:run` (every five minutes, in the scheduler) books the automatic calls and dials
 every booked call whose time has come. **Production needs the scheduler running.**

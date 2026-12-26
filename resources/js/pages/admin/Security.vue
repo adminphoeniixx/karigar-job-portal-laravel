@@ -114,7 +114,7 @@ return `${e.user.name} (${e.user.role})`;
     return 'Not signed in';
 };
 
-const appLabel = (app: string | null) => (app === 'worker' ? 'Worker app' : app === 'employer' ? 'Employer app' : 'Website');
+const appLabel = (app: string | null) => (app === 'worker' ? 'Karigar app' : app === 'employer' ? 'Employer app' : 'Website');
 
 const path = (route: string | null) => (route ?? '').replace(/ api\/v1\//, ' ');
 

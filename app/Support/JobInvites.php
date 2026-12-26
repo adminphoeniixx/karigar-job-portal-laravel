@@ -61,7 +61,7 @@ class JobInvites
     {
         return match ($result) {
             self::SENT => __('Invite sent to :name.', ['name' => $worker->name]),
-            self::ALREADY => __('This worker has already been invited.'),
+            self::ALREADY => __('This karigar has already been invited.'),
             self::JOB_NOT_HIRING => __('This job is not taking applications, so nobody can be invited to it.'),
             default => __('This karigar is not available for work right now.'),
         };

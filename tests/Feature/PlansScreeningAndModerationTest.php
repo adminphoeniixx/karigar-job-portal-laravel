@@ -175,7 +175,7 @@ it('invites the best database karigars, and books a call when one applies', func
 // ───────────────────────── Job safety check ─────────────────────────
 
 it('holds a job that asks karigars for money, spending nothing', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $this->actingAs($this->employer, 'sanctum')->postJson('/api/v1/employer/jobs', [
         'title' => 'Packing helper', 'description' => 'Pay registration fee of Rs 500 first, then join.',
@@ -221,7 +221,7 @@ it('pulls a live job back when its words are changed to something harmful', func
 });
 
 it('puts a held job live when an admin approves it, or tells the employer why not', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
     $this->job->update(['status' => JobStatus::Draft, 'published_at' => null, 'moderation_status' => 'pending', 'moderation_reasons' => ['x']]);
     $second = $this->employer->jobListings()->create([
         'title' => 'Spa girls needed', 'description' => '…', 'status' => JobStatus::Draft, 'vacancies' => 1,

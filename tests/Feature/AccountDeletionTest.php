@@ -309,7 +309,7 @@ it('lets an admin delete an account, stopping its plan too', function () {
     $razorpay = deletionRazorpay();
     $plan = giveJobPlan($this->employer);
     $plan->update(['razorpay_subscription_id' => 'sub_admin']);
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $this->actingAs($admin)
         ->delete(route('admin.users.destroy', $this->employer))

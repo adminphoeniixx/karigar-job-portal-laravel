@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { Activity, Bookmark, BriefcaseBusiness, Building2, ChartColumn, ClipboardCheck, Coins, CreditCard, Crown, FileText, Gauge, HardHat, Layers, LayoutGrid, LifeBuoy, Mail, MessageSquare, PhoneCall, Plus, Search, Send, Settings, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Star, Tags, TicketPercent, UserRound, Users, UsersRound } from '@lucide/vue';
+import { Activity, Bookmark, BriefcaseBusiness, Building2, ChartColumn, ClipboardCheck, Coins, CreditCard, Crown, FileText, Gauge, HardHat, KeyRound, Layers, LayoutGrid, LifeBuoy, Mail, MessageSquare, PhoneCall, Plus, Search, Send, Settings, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Star, Tags, TicketPercent, UserCog, UserRound, Users, UsersRound } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppLogo from '@/components/AppLogo.vue';
@@ -18,6 +18,17 @@ import {
 import { dashboard } from '@/routes';
 import type { NavItem } from '@/types';
 
+// Admin entries name the section they belong to; see adminAccess in HandleInertiaRequests.
+type AdminNavItem = NavItem & { section?: string };
+
+const adminAccess = computed(() => page.props.adminAccess as { super: boolean; sections: Record<string, string> } | null);
+const mayOpen = (section?: string) => {
+    if (!section) return true;
+    const access = adminAccess.value;
+
+    return access !== null && (access.super || access.sections[section] !== undefined);
+};
+
 const { t } = useI18n();
 const page = usePage();
 const role = computed(() => page.props.auth.user?.role ?? 'worker');
@@ -25,7 +36,7 @@ const employerPlan = computed(() => (page.props.employerPlan as string | null | 
 const teamRole = computed(() => (page.props.auth as { teamRole?: string | null }).teamRole ?? 'owner');
 const chatUnread = computed(() => (page.props.chatUnread as number | undefined) ?? 0);
 
-const navByRole = computed((): Record<string, NavItem[]> => ({
+const navByRole = computed((): Record<string, AdminNavItem[]> => ({
     worker: [
         { title: t('nav.dashboard'), href: dashboard().url, icon: LayoutGrid },
         { title: t('nav.browseJobs'), href: '/worker/jobs', icon: Search },
@@ -58,24 +69,26 @@ const navByRole = computed((): Record<string, NavItem[]> => ({
     ],
     admin: [
         { title: 'Dashboard', href: dashboard().url, icon: LayoutGrid },
-        { title: 'Overview', href: '/admin/overview', icon: Gauge },
-        { title: 'Reports', href: '/admin/reports', icon: ChartColumn },
-        { title: 'Employers', href: '/admin/employers', icon: Building2 },
-        { title: 'Karigars', href: '/admin/karigars', icon: HardHat },
-        { title: 'Users', href: '/admin/users', icon: Users },
-        { title: 'Job Moderation', href: '/admin/jobs', icon: BriefcaseBusiness },
-        { title: 'Escrows', href: '/admin/escrows', icon: ShieldCheck },
-        { title: 'KYC Review', href: '/admin/kyc', icon: ClipboardCheck },
-        { title: 'AI Verification Calls', href: '/admin/verification-calls', icon: PhoneCall },
-        { title: 'Categories', href: '/admin/categories', icon: Tags },
-        { title: 'Plans & Limits', href: '/admin/plans', icon: Layers },
-        { title: 'AI Credits', href: '/admin/ai-credits', icon: Coins },
-        { title: 'Coupons', href: '/admin/coupons', icon: TicketPercent },
-        { title: 'Email Templates', href: '/admin/email-templates', icon: Mail },
-        { title: 'Push Notifications', href: '/admin/push-notifications', icon: Send },
-        { title: 'API Hits', href: '/admin/api-hits', icon: Activity },
-        { title: 'Security', href: '/admin/security', icon: ShieldAlert },
-        { title: 'Settings', href: '/admin/settings', icon: Settings },
+        { title: 'Overview', href: '/admin/overview', icon: Gauge, section: 'overview' },
+        { title: 'Reports', href: '/admin/reports', icon: ChartColumn, section: 'reports' },
+        { title: 'Employers', href: '/admin/employers', icon: Building2, section: 'directory' },
+        { title: 'Karigars', href: '/admin/karigars', icon: HardHat, section: 'directory' },
+        { title: 'Users', href: '/admin/users', icon: Users, section: 'users' },
+        { title: 'Job Moderation', href: '/admin/jobs', icon: BriefcaseBusiness, section: 'jobs' },
+        { title: 'Escrows', href: '/admin/escrows', icon: ShieldCheck, section: 'escrows' },
+        { title: 'KYC Review', href: '/admin/kyc', icon: ClipboardCheck, section: 'kyc' },
+        { title: 'AI Verification Calls', href: '/admin/verification-calls', icon: PhoneCall, section: 'verification_calls' },
+        { title: 'Categories', href: '/admin/categories', icon: Tags, section: 'categories' },
+        { title: 'Plans & Limits', href: '/admin/plans', icon: Layers, section: 'plans' },
+        { title: 'AI Credits', href: '/admin/ai-credits', icon: Coins, section: 'ai_credits' },
+        { title: 'Coupons', href: '/admin/coupons', icon: TicketPercent, section: 'coupons' },
+        { title: 'Email Templates', href: '/admin/email-templates', icon: Mail, section: 'email_templates' },
+        { title: 'Push Notifications', href: '/admin/push-notifications', icon: Send, section: 'push' },
+        { title: 'API Hits', href: '/admin/api-hits', icon: Activity, section: 'api_hits' },
+        { title: 'Security', href: '/admin/security', icon: ShieldAlert, section: 'security' },
+        { title: 'Admin team', href: '/admin/team', icon: UserCog, section: 'admins' },
+        { title: 'Roles & permissions', href: '/admin/roles', icon: KeyRound, section: 'admins' },
+        { title: 'Settings', href: '/admin/settings', icon: Settings, section: 'settings' },
     ],
 }));
 
@@ -85,6 +98,10 @@ const verificationEnabled = computed(
 
 const mainNavItems = computed(() => {
     let items = navByRole.value[role.value] ?? navByRole.value.worker;
+
+    if (role.value === 'admin') {
+        items = items.filter((i) => mayOpen(i.section));
+    }
 
     // Verification switched off in admin settings — drop the KYC entries.
     if (!verificationEnabled.value) {

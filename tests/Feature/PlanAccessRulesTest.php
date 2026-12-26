@@ -398,7 +398,7 @@ it('lists both kinds of plan and both current subscriptions in the app', functio
 });
 
 it('saves the batch sizes from the admin settings page', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $this->actingAs($admin)->patch('/admin/settings', [
         'first_post_free_enabled' => true, 'kyc_verification_enabled' => true,

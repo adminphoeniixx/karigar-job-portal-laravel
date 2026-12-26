@@ -172,7 +172,7 @@ class JobModerator
             'Perks: '.$list($job['perks'] ?? []),
             'Wage: '.trim(($job['wage_min'] ?? '').' - '.($job['wage_max'] ?? '').' '.($job['wage_type'] ?? '')),
             ! empty($job['requires_worker_fee'])
-                ? 'Worker pays a joining fee of ₹'.($job['worker_fee_amount'] ?? '?').(filled($job['worker_fee_purpose'] ?? null) ? ' for '.$job['worker_fee_purpose'] : '')
+                ? 'Karigar pays a joining fee of ₹'.($job['worker_fee_amount'] ?? '?').(filled($job['worker_fee_purpose'] ?? null) ? ' for '.$job['worker_fee_purpose'] : '')
                     .(filled($job['worker_fee_receiver'] ?? null) ? ', paid to: '.$job['worker_fee_receiver'] : '')
                     .(filled($job['worker_fee_note'] ?? null) ? '. Reason given: '.$job['worker_fee_note'] : '')
                 : null,

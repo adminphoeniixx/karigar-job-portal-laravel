@@ -117,7 +117,7 @@ it('never double-shortlists an already shortlisted applicant', function () {
 });
 
 it('exposes both settings to the admin settings screen', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $this->actingAs($admin)->get('/admin/settings')
         ->assertOk()
@@ -127,7 +127,7 @@ it('exposes both settings to the admin settings screen', function () {
 });
 
 it('lets an admin switch auto-shortlist on and set the threshold', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $this->actingAs($admin)->patch('/admin/settings', [
         'first_post_free_enabled' => true,
@@ -144,7 +144,7 @@ it('lets an admin switch auto-shortlist on and set the threshold', function () {
 });
 
 it('rejects a threshold outside the allowed range', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $this->actingAs($admin)->patch('/admin/settings', [
         'first_post_free_enabled' => true,

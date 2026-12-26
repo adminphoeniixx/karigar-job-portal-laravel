@@ -122,7 +122,7 @@ it('suggests the chosen category skills and the employer own perks', function ()
 });
 
 it('lets the admin edit a category skills', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
     $category = Category::create(['name' => 'Weaving', 'slug' => 'weaving', 'is_active' => true, 'sort_order' => 1, 'skills' => ['Dyeing']]);
     Category::cachedSkillsMap();
 

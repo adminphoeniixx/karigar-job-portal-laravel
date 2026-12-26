@@ -15,6 +15,7 @@ yarn-error.log
 /vendor
 .env
 .env.backup
+.env.backup*
 .phpstorm.meta.php
 _ide_helper_models.php
 _ide_helper.php
@@ -40,3 +41,15 @@ frankenphp
 /app-mockup
 /.claude
 /tests
+
+# Local-only data, never needed in the image (checked before the 26 Dec 2026 push):
+# SQLite files, local KYC/resume test files (production keeps these on the private Bunny disk),
+# and framework cache/session files that can hold user data.
+/karigar_test
+/database/database.sqlite
+/storage/app/private/kyc
+/storage/app/private/resume-photos
+/storage/app/private/resumes
+/storage/framework/sessions
+/storage/framework/cache
+/storage/framework/testing

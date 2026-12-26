@@ -27,7 +27,7 @@ beforeEach(function () {
     Setting::set('kyc_verification_enabled', '1');
     Setting::set('worker_verification_enabled', '1');
 
-    $this->admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $this->admin = superAdmin();
 });
 
 function unverifiedKarigar(array $attributes = []): User
@@ -198,7 +198,7 @@ it('cancels a booked call when the account verified meanwhile', function () {
         ->and($call->failure_reason)->toBe('nothing_to_explain');
 });
 
-it('rings automatically only accounts made after the switch, a day after sign-up', function () {
+it('rings automatically only accounts made after the switch, at the planned time', function () {
     switchVerificationCallsOn('-3 days');
 
     $before = unverifiedKarigar(['created_at' => now()->subDays(5)]);
@@ -207,13 +207,20 @@ it('rings automatically only accounts made after the switch, a day after sign-up
     $sent = unverifiedKarigar(['phone' => '9876500055', 'created_at' => now()->subDays(2)]);
     $sent->kyc()->create(['aadhaar_number' => '123412341234', 'status' => KycStatus::Pending]);
 
-    expect(app(VerificationCalls::class)->run())->toBe(['booked' => 1, 'placed' => 0])
-        ->and(VerificationCall::sole()->user_id)->toBe($new->id)
-        ->and(VerificationCall::sole()->source)->toBe('auto');
+    // $new's day (the default delay) has passed, so it rings now. $tooSoon's is
+    // still about 21 hours away: booked for then, not dialled.
+    expect(app(VerificationCalls::class)->run())->toBe(['booked' => 2, 'placed' => 0])
+        ->and(VerificationCall::where('user_id', $new->id)->sole()->source)->toBe('auto');
 
-    // Once is enough: the next sweep leaves them alone.
-    app(VerificationCalls::class)->run();
-    expect(VerificationCall::count())->toBe(1);
+    $later = VerificationCall::where('user_id', $tooSoon->id)->sole();
+    expect($later->status)->toBe(ScreeningCallStatus::Scheduled)
+        ->and($later->scheduled_at->between(now()->addHours(20), now()->addHours(22)))->toBeTrue()
+        ->and(VerificationCall::where('user_id', $before->id)->exists())->toBeFalse()
+        ->and(VerificationCall::where('user_id', $sent->id)->exists())->toBeFalse();
+
+    // Once is enough: the next sweep books nobody again.
+    expect(app(VerificationCalls::class)->run()['booked'])->toBe(0)
+        ->and(VerificationCall::count())->toBe(2);
 });
 
 it('rings a rejected account a day after the rejection, once', function () {
@@ -244,15 +251,13 @@ it('rings nobody automatically while the switch is off', function () {
 });
 
 it('starts the clock when the admin switches automatic calls on', function () {
-    $this->actingAs($this->admin)->patch('/admin/settings', [
-        'first_post_free_enabled' => true,
-        'kyc_verification_enabled' => true,
-        'ai_auto_shortlist_enabled' => false,
-        'ai_auto_shortlist_threshold' => 75,
-        'ai_auto_reject_enabled' => false,
-        'ai_auto_reject_below' => 20,
-        'ai_screening_call_enabled' => false,
-        'ai_verification_call_enabled' => true,
+    $this->actingAs($this->admin)->patch('/admin/verification-calls/settings', [
+        'enabled' => true,
+        'timing' => 'delay',
+        'delay_minutes' => 1440,
+        'next_day_at' => '10:00',
+        'attempts' => 3,
+        'retry_minutes' => 90,
     ])->assertSessionHasNoErrors();
 
     expect(VerificationCalls::autoEnabled())->toBeTrue()
@@ -300,4 +305,88 @@ it('finds an account by the karigar profile phone, and says why a match is not l
             ->has('notListed', 1)
             ->where('notListed.0.name', 'Already Done')
             ->where('notListed.0.reason', 'KYC already verified.'));
+});
+
+it('saves the timing and retry rules, and refuses a nonsense time', function () {
+    $this->actingAs($this->admin)->patch('/admin/verification-calls/settings', [
+        'enabled' => true, 'timing' => 'delay', 'delay_minutes' => 120, 'next_day_at' => '10:00', 'attempts' => 2, 'retry_minutes' => 60,
+    ])->assertSessionHasNoErrors();
+
+    expect(VerificationCalls::settings())->toMatchArray(['timing' => 'delay', 'delay_minutes' => 120, 'attempts' => 2, 'retry_minutes' => 60]);
+
+    $this->actingAs($this->admin)->patch('/admin/verification-calls/settings', [
+        'enabled' => true, 'timing' => 'next_day', 'next_day_at' => '25:99', 'attempts' => 2, 'retry_minutes' => 60,
+    ])->assertSessionHasErrors('next_day_at');
+});
+
+it('rings straight away when the timing is right after sign-up', function () {
+    VerificationCalls::saveSettings(['timing' => 'instant', 'delay_minutes' => 1440, 'next_day_at' => '10:00', 'attempts' => 3, 'retry_minutes' => 90]);
+    switchVerificationCallsOn('-1 day');
+    unverifiedKarigar(['created_at' => now()->subMinutes(2)]);
+
+    expect(app(VerificationCalls::class)->run())->toBe(['booked' => 1, 'placed' => 0])
+        ->and(VerificationCall::sole()->status)->toBe(ScreeningCallStatus::Dialing);
+});
+
+it('books the first call for the set time the next day', function () {
+    VerificationCalls::saveSettings(['timing' => 'next_day', 'delay_minutes' => 1440, 'next_day_at' => '10:30', 'attempts' => 3, 'retry_minutes' => 90]);
+    switchVerificationCallsOn('-1 day');
+    unverifiedKarigar(['created_at' => now()->subHours(2)]);
+
+    app(VerificationCalls::class)->run();
+
+    $call = VerificationCall::sole();
+    expect($call->status)->toBe(ScreeningCallStatus::Scheduled)
+        ->and($call->scheduled_at->isFuture())->toBeTrue()
+        ->and($call->scheduled_at->setTimezone('Asia/Kolkata')->format('H:i'))->toBe('10:30');
+});
+
+it('lets the admin cancel a booked call, but not one already on the line', function () {
+    $worker = unverifiedKarigar();
+    $booked = VerificationCall::create([
+        'user_id' => $worker->id, 'kyc_state' => 'not_started', 'source' => 'auto', 'provider' => 'stub',
+        'status' => ScreeningCallStatus::Scheduled, 'attempt' => 1, 'scheduled_at' => now()->addHours(5),
+    ]);
+    $ringing = VerificationCall::create([
+        'user_id' => $worker->id, 'kyc_state' => 'not_started', 'source' => 'auto', 'provider' => 'stub',
+        'status' => ScreeningCallStatus::Dialing, 'attempt' => 1,
+    ]);
+
+    $this->actingAs($this->admin)->post("/admin/verification-calls/calls/{$booked->id}/cancel")->assertSessionHas('toast');
+    $this->actingAs($this->admin)->post("/admin/verification-calls/calls/{$ringing->id}/cancel")->assertSessionHas('toast');
+
+    expect($booked->fresh()->status)->toBe(ScreeningCallStatus::Cancelled)
+        ->and($booked->fresh()->failure_reason)->toBe('cancelled_by_admin')
+        ->and($ringing->fresh()->status)->toBe(ScreeningCallStatus::Dialing);
+
+    // A cancelled call is not booked again by the sweep.
+    switchVerificationCallsOn('-1 day');
+    expect(app(VerificationCalls::class)->run()['booked'])->toBe(0);
+});
+
+it('shows how many were called and what came of the calls', function () {
+    $this->withoutVite();
+    $first = unverifiedKarigar(['name' => 'Ramesh Kumar']);
+    $second = unverifiedKarigar(['phone' => '9876500077', 'name' => 'Sunita Devi']);
+    VerificationCall::create([
+        'user_id' => $first->id, 'kyc_state' => 'not_started', 'source' => 'auto', 'provider' => 'stub',
+        'status' => ScreeningCallStatus::Completed, 'outcome' => 'will_verify', 'summary' => 'Will do it today', 'attempt' => 1,
+    ]);
+    VerificationCall::create([
+        'user_id' => $second->id, 'kyc_state' => 'not_started', 'source' => 'auto', 'provider' => 'stub',
+        'status' => ScreeningCallStatus::NoAnswer, 'attempt' => 1,
+    ]);
+
+    $this->actingAs($this->admin)->get('/admin/verification-calls?tab=calls')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('summary.people', 2)
+            ->where('summary.calls', 2)
+            ->where('summary.picked_up', 1)
+            ->where('summary.not_picked', 1)
+            ->where('summary.outcomes.will_verify', 1)
+            ->has('calls.data', 2));
+
+    $this->actingAs($this->admin)->get('/admin/verification-calls?tab=calls&result=not_picked')
+        ->assertInertia(fn ($page) => $page->has('calls.data', 1)->where('calls.data.0.user.name', 'Sunita Devi'));
 });

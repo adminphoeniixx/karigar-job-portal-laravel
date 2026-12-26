@@ -94,7 +94,7 @@ it('prunes events older than the keep period', function () {
 });
 
 it('shows admins the events, counts and protections', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin]);
+    $admin = superAdmin();
     SecurityLog::record(SecurityLog::OTP_LOCKED, ['wrong_codes' => 8], '9876501234');
     SecurityLog::record(SecurityLog::RATE_LIMITED);
     SecurityLog::record(SecurityLog::RATE_LIMITED);

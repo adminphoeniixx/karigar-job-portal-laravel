@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureActiveAccount;
 use App\Http\Middleware\EnsureActiveSubscription;
+use App\Http\Middleware\EnsureAdminAccess;
 use App\Http\Middleware\EnsureApplicantVisible;
 use App\Http\Middleware\EnsureEmployerSetup;
 use App\Http\Middleware\EnsureKycEnabled;
@@ -68,6 +69,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'role' => EnsureRole::class,
+            'admin.access' => EnsureAdminAccess::class,
             'subscription' => EnsureActiveSubscription::class,
             'kyc.enabled' => EnsureKycEnabled::class,
             'applicant.visible' => EnsureApplicantVisible::class,

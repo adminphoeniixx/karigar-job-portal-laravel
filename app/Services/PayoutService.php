@@ -43,11 +43,11 @@ class PayoutService
         }
 
         if (empty($profile->payout_upi)) {
-            throw new RuntimeException('Worker has not added a payout UPI id.');
+            throw new RuntimeException('Karigar has not added a payout UPI id.');
         }
 
         $contact = $this->api()->contact->create([
-            'name' => $profile->user?->name ?? 'Worker',
+            'name' => $profile->user?->name ?? 'Karigar',
             'type' => 'employee',
             'reference_id' => 'worker_'.$profile->user_id,
         ]);
@@ -71,7 +71,7 @@ class PayoutService
         $profile = $escrow->worker?->workerProfile;
 
         if ($profile === null) {
-            throw new RuntimeException('Worker profile not found.');
+            throw new RuntimeException('Karigar profile not found.');
         }
 
         $fundAccountId = $this->ensureFundAccount($profile);

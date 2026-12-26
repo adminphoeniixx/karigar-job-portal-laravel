@@ -184,7 +184,7 @@ it('takes PAN as the ID in place of a missing Aadhaar', function () {
 });
 
 it('shows the admin the kind of residence proof and its file, and keeps it on a resubmission', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
     $this->actingAs($this->employer, 'sanctum')->post('/api/v1/employer/kyc', suIndividualKyc(), ['Accept' => 'application/json'])->assertCreated();
     $kyc = KycDocument::first();
 

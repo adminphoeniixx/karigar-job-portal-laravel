@@ -49,7 +49,7 @@ class DummyWorkerSeeder extends Seeder
             ->map(fn ($e) => (int) filter_var($e, FILTER_SANITIZE_NUMBER_INT))
             ->flip();
 
-        $this->command?->info("Target {$target} dummy workers (already have {$existing->count()}). Seeding the rest…");
+        $this->command?->info("Target {$target} dummy karigars (already have {$existing->count()}). Seeding the rest…");
 
         for ($start = 1; $start <= $target; $start += 100) {
             $end = min($start + 99, $target);
@@ -115,7 +115,7 @@ class DummyWorkerSeeder extends Seeder
         }
 
         $count = User::where('email', 'like', '%@'.self::DOMAIN)->count();
-        $this->command?->info("Done. Total dummy workers: {$count}. Reindexing Typesense next.");
+        $this->command?->info("Done. Total dummy karigars: {$count}. Reindexing Typesense next.");
 
         // Keep the Typesense index in sync so they show in the directory.
         WorkerProfile::whereHas('user', fn ($q) => $q->where('email', 'like', '%@'.self::DOMAIN))

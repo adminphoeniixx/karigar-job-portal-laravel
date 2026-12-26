@@ -54,6 +54,8 @@ class HandleInertiaRequests extends Middleware
                 'user' => $user,
                 'teamRole' => $user?->isEmployer() ? $user->teamRole() : null,
             ],
+            // What an admin may open (26 Dec 2026): the sidebar hides the rest.
+            'adminAccess' => fn () => $user?->isAdmin() ? $user->adminAccess() : null,
             'notifications' => $user ? [
                 'unread' => $user->unreadNotifications()->count(),
                 'items' => $user->notifications()->latest()->limit(8)->get()->map(fn ($n) => [

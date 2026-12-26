@@ -87,7 +87,7 @@ class ScreeningController extends Controller
         return response()->json([
             'message' => $callableAt->isFuture()
                 ? __('Call queued for :time.', ['time' => $callableAt->format('d M, g:i A')])
-                : __('Calling the worker now.'),
+                : __('Calling the karigar now.'),
             'calling_at' => $callableAt->toIso8601String(),
         ], 202);
     }
@@ -154,7 +154,7 @@ class ScreeningController extends Controller
         $application->loadMissing('worker.workerProfile', 'worker.kyc', 'job:id,title');
 
         return response()->json([
-            'message' => __('Interview confirmed — the worker has been notified.'),
+            'message' => __('Interview confirmed — the karigar has been notified.'),
             'applicant' => new ApplicantResource($application),
             'call' => new ScreeningCallResource($call->refresh()),
         ]);

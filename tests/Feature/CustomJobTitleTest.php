@@ -15,7 +15,7 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     config(['scout.driver' => null]);
 
-    $this->admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $this->admin = superAdmin();
     $this->employer = User::factory()->create(['role' => UserRole::Employer->value]);
     $this->tailoring = Category::create(['name' => 'Tailoring', 'is_active' => true, 'job_titles' => ['Tailor', 'Darzi']]);
     $this->embroidery = Category::create(['name' => 'Kadhai / Embroidery', 'is_active' => true, 'job_titles' => ['Embroidery Karigar']]);

@@ -23,7 +23,7 @@ function pushDraftResponse(array $variations): array
 beforeEach(function () {
     config(['services.ai.key' => null, 'scout.driver' => null]);
 
-    $this->admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $this->admin = superAdmin();
 });
 
 it('drafts notification copy from an idea', function () {

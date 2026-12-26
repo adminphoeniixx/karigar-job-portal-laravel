@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\SubscriptionStatus;
+use App\Enums\UserRole;
+use App\Models\AdminRole;
 use App\Models\AiCreditEntry;
 use App\Models\Plan;
 use App\Models\Subscription;
@@ -81,4 +83,17 @@ function giveJobPlan(User $employer): Subscription
 function giveCredits(User $employer, int $credits = 1000): void
 {
     AiCredits::for($employer)->record(AiCreditEntry::TYPE_ADMIN_CREDIT, $credits, 'Test credits');
+}
+
+/**
+ * An admin holding the super admin role, for tests that are not about roles.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function superAdmin(array $attributes = []): User
+{
+    return User::factory()->create(array_merge([
+        'role' => UserRole::Admin,
+        'admin_role_id' => AdminRole::superRole()->id,
+    ], $attributes));
 }

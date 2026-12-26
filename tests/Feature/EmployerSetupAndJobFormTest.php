@@ -297,7 +297,7 @@ it('answers the web job form too, with a 422 instead of a redirect', function ()
 
 it('lets the admin edit a category\'s job titles', function () {
     craftCategories();
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
     $tailoring = Category::where('name', 'Tailoring')->first();
 
     $this->actingAs($admin)

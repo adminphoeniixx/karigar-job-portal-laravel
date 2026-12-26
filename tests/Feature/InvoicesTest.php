@@ -206,7 +206,7 @@ it('takes the invoice email in the app checkout too, and lists it on the plans s
 });
 
 it('counts renewals in the admin revenue report', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
     $subscription = openSubscription($this->employer, $this->plan);
     $subscription->activateWithInvoice('pay_1');
     $subscription->renew(cycle: 2, paymentId: 'pay_2');

@@ -40,7 +40,7 @@ class EmailTemplateSeeder extends Seeder
                 'subject' => 'Your job “{{ job_title }}” is now live',
                 'body_html' => <<<'HTML'
 <p>Hi {{ employer_name }},</p>
-<p>Your job <strong>“{{ job_title }}”</strong> in {{ job_location }} has been posted successfully and is now live for {{ app_name }} workers to see.</p>
+<p>Your job <strong>“{{ job_title }}”</strong> in {{ job_location }} has been posted successfully and is now live for {{ app_name }} karigars to see.</p>
 <p>We’ll notify you as soon as candidates start applying.</p>
 <p style="margin-top:24px;">
   <a href="{{ action_url }}" style="display:inline-block;background:#0d9488;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">View my job</a>
@@ -52,7 +52,7 @@ HTML,
             [
                 'key' => 'application_received',
                 'name' => 'New application received (to employer)',
-                'description' => 'Sent to the employer when a worker applies to one of their jobs.',
+                'description' => 'Sent to the employer when a karigar applies to one of their jobs.',
                 'subject' => 'New application for “{{ job_title }}”',
                 'body_html' => <<<'HTML'
 <p>Hi {{ employer_name }},</p>
@@ -68,8 +68,8 @@ HTML,
             ],
             [
                 'key' => 'application_submitted',
-                'name' => 'Application submitted (to worker)',
-                'description' => 'Confirmation sent to the worker right after they apply to a job.',
+                'name' => 'Application submitted (to karigar)',
+                'description' => 'Confirmation sent to the karigar right after they apply to a job.',
                 'subject' => 'Your application for “{{ job_title }}” was submitted',
                 'body_html' => <<<'HTML'
 <p>Hi {{ worker_name }},</p>
@@ -84,8 +84,8 @@ HTML,
             ],
             [
                 'key' => 'application_accepted',
-                'name' => 'Application accepted (to worker)',
-                'description' => 'Sent to the worker when an employer accepts their application.',
+                'name' => 'Application accepted (to karigar)',
+                'description' => 'Sent to the karigar when an employer accepts their application.',
                 'subject' => 'Good news! You were accepted for “{{ job_title }}”',
                 'body_html' => <<<'HTML'
 <p>Hi {{ worker_name }},</p>
@@ -100,8 +100,8 @@ HTML,
             ],
             [
                 'key' => 'application_shortlisted',
-                'name' => 'Application shortlisted (to worker)',
-                'description' => 'Sent to the worker when an employer shortlists their application.',
+                'name' => 'Application shortlisted (to karigar)',
+                'description' => 'Sent to the karigar when an employer shortlists their application.',
                 'subject' => 'You’ve been shortlisted for “{{ job_title }}”!',
                 'body_html' => <<<'HTML'
 <p>Hi {{ worker_name }},</p>
@@ -116,8 +116,8 @@ HTML,
             ],
             [
                 'key' => 'application_rejected',
-                'name' => 'Application rejected (to worker)',
-                'description' => 'Sent to the worker when an employer rejects their application.',
+                'name' => 'Application rejected (to karigar)',
+                'description' => 'Sent to the karigar when an employer rejects their application.',
                 'subject' => 'Update on your application for “{{ job_title }}”',
                 'body_html' => <<<'HTML'
 <p>Hi {{ worker_name }},</p>
@@ -132,8 +132,8 @@ HTML,
             ],
             [
                 'key' => 'interview_scheduled',
-                'name' => 'Interview scheduled (to worker)',
-                'description' => 'Sent to the worker when an employer books an interview, from the applicants screen or after a screening call is confirmed.',
+                'name' => 'Interview scheduled (to karigar)',
+                'description' => 'Sent to the karigar when an employer books an interview, from the applicants screen or after a screening call is confirmed.',
                 'subject' => 'Interview scheduled for “{{ job_title }}”',
                 'body_html' => <<<'HTML'
 <p>Hi {{ worker_name }},</p>
@@ -152,8 +152,8 @@ HTML,
             ],
             [
                 'key' => 'job_invite',
-                'name' => 'Invited to apply (to worker)',
-                'description' => 'Sent to the worker when an employer personally invites them to apply for a job.',
+                'name' => 'Invited to apply (to karigar)',
+                'description' => 'Sent to the karigar when an employer personally invites them to apply for a job.',
                 'subject' => '{{ employer_name }} invited you to apply for “{{ job_title }}”',
                 'body_html' => <<<'HTML'
 <p>Hi {{ worker_name }},</p>
@@ -169,8 +169,8 @@ HTML,
             ],
             [
                 'key' => 'job_posted_match',
-                'name' => 'New matching job (to worker)',
-                'description' => 'Sent to workers whose skills match a newly posted job. This is the highest-volume template — keep it short.',
+                'name' => 'New matching job (to karigar)',
+                'description' => 'Sent to karigars whose skills match a newly posted job. This is the highest-volume template — keep it short.',
                 'subject' => 'New {{ job_category }} job: “{{ job_title }}”',
                 'body_html' => <<<'HTML'
 <p>Hi {{ worker_name }},</p>
@@ -188,7 +188,7 @@ HTML,
             [
                 'key' => 'chat_message',
                 'name' => 'New chat message',
-                'description' => 'Sent to whichever side of a conversation did not send the message. Goes to workers and employers alike.',
+                'description' => 'Sent to whichever side of a conversation did not send the message. Goes to karigars and employers alike.',
                 'subject' => 'New message from {{ sender_name }}',
                 'body_html' => <<<'HTML'
 <p>Hi {{ recipient_name }},</p>
@@ -205,7 +205,7 @@ HTML,
             [
                 'key' => 'screening_call_completed',
                 'name' => 'Screening call result (to employer)',
-                'description' => 'Sent to the employer after the AI screening call. When the worker suggested an interview time, this is the employer’s cue to confirm it.',
+                'description' => 'Sent to the employer after the AI screening call. When the karigar suggested an interview time, this is the employer’s cue to confirm it.',
                 'subject' => 'Screening call done: {{ worker_name }} for “{{ job_title }}”',
                 'body_html' => <<<'HTML'
 <p>Hi {{ employer_name }},</p>
@@ -215,7 +215,7 @@ HTML,
   <tr><td style="padding:6px 16px 6px 0;color:#6b6b6b;">Suggested time</td><td style="padding:6px 0;font-weight:600;">{{ proposed_interview_at }}</td></tr>
 </table>
 <p style="border-left:3px solid #e5e5e5;padding-left:14px;color:#4a4a4a;">{{ summary }}</p>
-<p>A suggested time is only the worker’s preference — nothing is booked until you confirm it.</p>
+<p>A suggested time is only the karigar’s preference — nothing is booked until you confirm it.</p>
 <p style="margin-top:24px;">
   <a href="{{ action_url }}" style="display:inline-block;background:#f24711;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">Review and confirm</a>
 </p>
@@ -405,8 +405,8 @@ HTML,
             ],
             [
                 'key' => 'interview_reminder',
-                'name' => 'Interview today (to worker)',
-                'description' => 'Sent to the worker on the morning of a booked interview, with the time, the place or the way it is held, and who to ask for.',
+                'name' => 'Interview today (to karigar)',
+                'description' => 'Sent to the karigar on the morning of a booked interview, with the time, the place or the way it is held, and who to ask for.',
                 'subject' => 'Your interview for “{{ job_title }}” is today',
                 'body_html' => <<<'HTML'
 <p>Hi {{ worker_name }},</p>

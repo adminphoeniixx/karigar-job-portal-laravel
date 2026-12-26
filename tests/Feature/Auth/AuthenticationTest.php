@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AdminRole;
 use App\Models\User;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Fortify\Features;
@@ -11,7 +12,7 @@ test('login screen can be rendered', function () {
 });
 
 test('admins can authenticate using the login screen', function () {
-    $user = User::factory()->create(['role' => 'admin']);
+    $user = superAdmin();
 
     $response = $this->post(route('login.store'), [
         'email' => $user->email,
@@ -42,7 +43,7 @@ test('users with two factor enabled are redirected to two factor challenge', fun
         'confirmPassword' => true,
     ]);
 
-    $user = User::factory()->withTwoFactor()->create(['role' => 'admin']);
+    $user = User::factory()->withTwoFactor()->create(['role' => 'admin', 'admin_role_id' => AdminRole::superRole()->id]);
 
     $response = $this->post(route('login'), [
         'email' => $user->email,

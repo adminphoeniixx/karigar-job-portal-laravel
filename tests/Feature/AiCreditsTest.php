@@ -406,7 +406,7 @@ it('gives the admin\'s welcome credits once', function () {
 });
 
 it('lets the admin set the rate, run packs and add or take credits', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
     $this->employer->update(['phone' => '9000000001']);
 
     $this->actingAs($admin)->patch('/admin/ai-credits/settings', [

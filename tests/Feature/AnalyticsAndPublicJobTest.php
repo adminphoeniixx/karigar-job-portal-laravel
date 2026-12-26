@@ -20,7 +20,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     config(['scout.driver' => 'null']);
-    $this->admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $this->admin = superAdmin();
     $this->employer = User::factory()->create(['role' => UserRole::Employer->value]);
 });
 

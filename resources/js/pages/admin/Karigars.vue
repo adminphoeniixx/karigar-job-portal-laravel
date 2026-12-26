@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { HardHat, MapPin, Search, X } from '@lucide/vue';
 import { computed, reactive, watch } from 'vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -118,7 +118,7 @@ const go = (url: string | null) => url && router.get(url, {}, { preserveState: t
                         <tr v-for="w in workers.data" :key="w.id" class="border-t transition hover:bg-muted/30">
                             <td class="px-5 py-3.5">
                                 <div class="flex items-center gap-2 font-medium">
-                                    {{ w.name }}
+                                    <Link :href="`/admin/karigars/${w.id}`" class="text-primary hover:underline">{{ w.name }}</Link>
                                     <span v-if="w.suspended" class="rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-300">Suspended</span>
                                 </div>
                                 <div class="text-xs text-muted-foreground">{{ w.phone ? `+91 ${w.phone}` : w.email }}</div>

@@ -79,7 +79,7 @@ it('restores everything when verification is switched back on', function () {
 });
 
 it('lets an admin toggle verification from settings', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $this->actingAs($admin)->patch('/admin/settings', [
         'first_post_free_enabled' => true,

@@ -41,7 +41,7 @@ class EmployerSetup
      */
     public static function isPlaceholderName(?string $name): bool
     {
-        return $name === null || preg_match('/^(Employer|Worker) \d{4}$/', trim($name)) === 1;
+        return $name === null || preg_match('/^(Employer|Karigar|Worker) \d{4}$/', trim($name)) === 1;
     }
 
     /**

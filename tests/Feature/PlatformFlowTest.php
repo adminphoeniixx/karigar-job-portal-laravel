@@ -21,7 +21,7 @@ beforeEach(function () {
 
     $this->worker = User::factory()->create(['role' => UserRole::Worker->value, 'name' => 'Ramesh Worker']);
     $this->employer = User::factory()->create(['role' => UserRole::Employer->value, 'name' => 'Suresh Employer']);
-    $this->admin = User::factory()->create(['role' => UserRole::Admin->value, 'name' => 'Admin']);
+    $this->admin = superAdmin(['name' => 'Admin']);
 
     $this->plan = Plan::create([
         'name' => 'Pro',

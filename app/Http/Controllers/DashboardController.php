@@ -31,7 +31,7 @@ class DashboardController extends Controller
 
         $payload = match ($user->role) {
             UserRole::Employer => $this->employer($user),
-            UserRole::Admin => $this->admin(),
+            UserRole::Admin => $this->admin($user),
             default => $this->worker($user),
         };
 
@@ -303,24 +303,35 @@ class DashboardController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function admin(): array
+    /**
+     * The admin home: only the numbers and lists this admin's role may open (26 Dec 2026).
+     *
+     * @return array<string, mixed>
+     */
+    private function admin(User $admin): array
     {
-        return [
-            // KYC Review opens on the pending submissions by default.
-            'stats' => [
-                ['label' => 'Pending KYC', 'value' => (string) KycDocument::where('status', 'pending')->count(), 'hint' => 'Needs review', 'tone' => 'amber', 'href' => '/admin/kyc'],
-                ['label' => 'Karigars', 'value' => (string) User::where('role', 'worker')->count(), 'hint' => 'Registered', 'tone' => 'emerald', 'href' => '/admin/karigars'],
-                ['label' => 'Employers', 'value' => (string) User::where('role', 'employer')->count(), 'hint' => 'Registered', 'tone' => 'violet', 'href' => '/admin/employers'],
-            ],
-            'table' => [
-                'title' => 'Pending KYC submissions',
-                'columns' => ['User', 'Role', 'Submitted'],
-                'rows' => KycDocument::with('user:id,name,role')->where('status', 'pending')->latest()->limit(8)->get()->map(fn ($k) => [
-                    $k->user->name ?? '—',
-                    $k->user->role->value ?? '—',
-                    $k->created_at->diffForHumans(),
-                ]),
-            ],
-        ];
+        $stats = [];
+
+        if ($admin->adminCan('kyc')) {
+            $stats[] = ['label' => 'Pending KYC', 'value' => (string) KycDocument::where('status', 'pending')->count(), 'hint' => 'Needs review', 'tone' => 'amber', 'href' => '/admin/kyc'];
+        }
+
+        if ($admin->adminCan('directory')) {
+            $stats[] = ['label' => 'Karigars', 'value' => (string) User::where('role', 'worker')->count(), 'hint' => 'Registered', 'tone' => 'emerald', 'href' => '/admin/karigars'];
+            $stats[] = ['label' => 'Employers', 'value' => (string) User::where('role', 'employer')->count(), 'hint' => 'Registered', 'tone' => 'violet', 'href' => '/admin/employers'];
+        }
+
+        // KYC Review opens on the pending submissions by default.
+        $table = $admin->adminCan('kyc') ? [
+            'title' => 'Pending KYC submissions',
+            'columns' => ['User', 'Role', 'Submitted'],
+            'rows' => KycDocument::with('user:id,name,role')->where('status', 'pending')->latest()->limit(8)->get()->map(fn ($k) => [
+                $k->user->name ?? '—',
+                $k->user->role->value ?? '—',
+                $k->created_at->diffForHumans(),
+            ]),
+        ] : ['title' => '', 'columns' => [], 'rows' => []];
+
+        return ['stats' => $stats, 'table' => $table];
     }
 }

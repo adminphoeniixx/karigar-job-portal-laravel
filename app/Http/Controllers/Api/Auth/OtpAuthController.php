@@ -120,7 +120,7 @@ class OtpAuthController extends Controller
         if (! $user) {
             $isNew = true;
             $user = User::create([
-                'name' => ucfirst($data['role']).' '.substr($data['phone'], -4),
+                'name' => ($data['role'] === 'worker' ? 'Karigar' : ucfirst($data['role'])).' '.substr($data['phone'], -4),
                 'email' => $data['phone'].'@phone.karigar',
                 'phone' => $data['phone'],
                 'password' => Hash::make(Str::random(40)),

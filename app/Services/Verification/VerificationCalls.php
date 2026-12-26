@@ -27,8 +27,10 @@ use Throwable;
  *
  * When: the admin's button, any time (held to calling hours), or the sweep,
  * once the admin switch is on, for accounts that signed up after it was
- * switched on and are still not verified a day later. Older accounts (and so
- * the seeded demo ones with made-up numbers) are only ever rung by hand.
+ * switched on and are still not verified. The sweep's timing is the admin's
+ * choice (see plannedAt()): straight away, after a delay, or at a set time
+ * the next day. Older accounts (and so the seeded demo ones with made-up
+ * numbers) are only ever rung by hand.
  *
  * It uses the screening calls' phone line, agent and webhook; nothing is
  * charged to anyone's AI credits.
@@ -40,8 +42,50 @@ class VerificationCalls
     /** When the switch last went on: only accounts made after it are called by the sweep. */
     public const SINCE_KEY = 'ai_verification_call_enabled_since';
 
-    /** Hours after sign-up (or rejection) before the sweep rings. */
-    public const DELAY_HOURS = 24;
+    /** When the first call goes out: 'instant', 'delay' (a while after the anchor) or 'next_day' (a set time). */
+    public const TIMING_KEY = 'ai_verification_call_timing';
+
+    public const DELAY_KEY = 'ai_verification_call_delay_minutes';
+
+    public const NEXT_DAY_KEY = 'ai_verification_call_next_day_at';
+
+    public const ATTEMPTS_KEY = 'ai_verification_call_attempts';
+
+    public const RETRY_KEY = 'ai_verification_call_retry_minutes';
+
+    public const TIMINGS = ['instant', 'delay', 'next_day'];
+
+    /**
+     * The admin's timing and retry rules (26 Dec 2026). Out-of-range or missing
+     * values fall back to the defaults, so a bad saved value never breaks a sweep.
+     *
+     * @return array{timing: string, delay_minutes: int, next_day_at: string, attempts: int, retry_minutes: int}
+     */
+    public static function settings(): array
+    {
+        $timing = Setting::get(self::TIMING_KEY);
+        $nextDay = (string) Setting::get(self::NEXT_DAY_KEY);
+
+        return [
+            'timing' => in_array($timing, self::TIMINGS, true) ? $timing : 'delay',
+            'delay_minutes' => min(max(Setting::int(self::DELAY_KEY, 1440), 0), 10080),
+            'next_day_at' => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $nextDay) === 1 ? $nextDay : '10:00',
+            'attempts' => min(max(Setting::int(self::ATTEMPTS_KEY, (int) config('screening.max_attempts', 3)), 1), 5),
+            'retry_minutes' => min(max(Setting::int(self::RETRY_KEY, (int) config('screening.retry_after_minutes', 90)), 15), 1440),
+        ];
+    }
+
+    /**
+     * @param  array{timing: string, delay_minutes: int, next_day_at: string, attempts: int, retry_minutes: int}  $settings
+     */
+    public static function saveSettings(array $settings): void
+    {
+        Setting::set(self::TIMING_KEY, $settings['timing']);
+        Setting::set(self::DELAY_KEY, (string) $settings['delay_minutes']);
+        Setting::set(self::NEXT_DAY_KEY, $settings['next_day_at']);
+        Setting::set(self::ATTEMPTS_KEY, (string) $settings['attempts']);
+        Setting::set(self::RETRY_KEY, (string) $settings['retry_minutes']);
+    }
 
     public function __construct(
         private readonly VoiceAgent $agent,
@@ -227,7 +271,9 @@ class VerificationCalls
             'ended_at' => now(),
         ]);
 
-        if ($result->status->isRetryable() && $call->attempt < (int) config('screening.max_attempts', 3)) {
+        $settings = self::settings();
+
+        if ($result->status->isRetryable() && $call->attempt < $settings['attempts']) {
             $user = User::find($call->user_id);
 
             if ($user !== null) {
@@ -235,7 +281,7 @@ class VerificationCalls
                     $user,
                     'retry',
                     attempt: $call->attempt + 1,
-                    at: now()->addMinutes((int) config('screening.retry_after_minutes', 90))->toImmutable(),
+                    at: now()->addMinutes($settings['retry_minutes'])->toImmutable(),
                 );
             }
         }
@@ -244,10 +290,25 @@ class VerificationCalls
     }
 
     /**
-     * Accounts the sweep should ring now: signed up after the switch went on,
-     * a day old, and either never sent KYC and never rung, or turned down at
-     * least a day ago and not rung since. Checked once more by blocker()
-     * before each call.
+     * When the first call to this account should go, from the admin's timing:
+     * straight away, a while after sign-up (or after a rejection), or at a set
+     * time the next day. Calling hours still apply on top (call() moves it).
+     */
+    public function plannedAt(User $user): CarbonImmutable
+    {
+        $settings = self::settings();
+
+        return match ($settings['timing']) {
+            'delay' => $this->anchorFor($user)->addMinutes($settings['delay_minutes']),
+            'next_day' => $this->nextDayAt($this->anchorFor($user), $settings['next_day_at']),
+            default => CarbonImmutable::now(),
+        };
+    }
+
+    /**
+     * Accounts the sweep should book now: signed up after the switch went on,
+     * and either never sent KYC and never rung, or turned down and not rung since
+     * the rejection. Booked once; the call then waits at its planned time.
      *
      * @return Collection<int, User>
      */
@@ -259,20 +320,16 @@ class VerificationCalls
             return collect();
         }
 
-        $cutoff = now()->subHours(self::DELAY_HOURS);
-
         return User::query()
             ->with('kyc', 'workerProfile', 'employerProfile', 'teamMembership')
             ->whereIn('role', [UserRole::Worker->value, UserRole::Employer->value])
             ->where('created_at', '>=', $since)
-            ->where('created_at', '<=', $cutoff)
             ->where(fn (Builder $q) => $q
                 ->where(fn (Builder $q) => $q
                     ->whereDoesntHave('kyc')
                     ->whereDoesntHave('verificationCalls'))
                 ->orWhereHas('kyc', fn (Builder $k) => $k
                     ->where('status', KycStatus::Rejected->value)
-                    ->where('reviewed_at', '<=', $cutoff)
                     ->whereNotExists(fn ($calls) => $calls
                         ->selectRaw('1')
                         ->from('verification_calls')
@@ -286,15 +343,15 @@ class VerificationCalls
     }
 
     /**
-     * Book the sweep's calls, then dial every booked call whose time has
-     * come. What the scheduler runs.
+     * Book the sweep's calls at their planned times, then dial every booked call
+     * whose time has come. What the scheduler runs every five minutes.
      *
      * @return array{booked: int, placed: int}
      */
     public function run(): array
     {
         $booked = $this->dueForAutoCall()
-            ->map(fn (User $user) => $this->call($user, 'auto'))
+            ->map(fn (User $user) => $this->call($user, 'auto', at: $this->plannedAt($user)))
             ->filter()
             ->count();
 
@@ -307,6 +364,45 @@ class VerificationCalls
         $due->each(fn (VerificationCall $call) => $this->place($call));
 
         return ['booked' => $booked, 'placed' => $due->count()];
+    }
+
+    /**
+     * Drop a booked call that has not rung yet. A call already on its way cannot
+     * be stopped here, so this returns false for it.
+     */
+    public function cancel(VerificationCall $call): bool
+    {
+        if ($call->status !== ScreeningCallStatus::Scheduled) {
+            return false;
+        }
+
+        $call->update([
+            'status' => ScreeningCallStatus::Cancelled,
+            'failure_reason' => 'cancelled_by_admin',
+            'ended_at' => now(),
+        ]);
+
+        return true;
+    }
+
+    /** When the sign-up (or the latest rejection) starts the clock. */
+    private function anchorFor(User $user): CarbonImmutable
+    {
+        $kyc = $user->kyc;
+
+        if ($kyc?->status === KycStatus::Rejected) {
+            return CarbonImmutable::parse($kyc->reviewed_at ?? $kyc->updated_at ?? $user->created_at);
+        }
+
+        return CarbonImmutable::parse($user->created_at);
+    }
+
+    /** The given clock time on the day after the anchor, in the display timezone. */
+    private function nextDayAt(CarbonImmutable $anchor, string $time): CarbonImmutable
+    {
+        [$hour, $minute] = array_map('intval', explode(':', $time));
+
+        return $anchor->setTimezone(config('app.display_timezone'))->addDay()->setTime($hour, $minute);
     }
 
     /**

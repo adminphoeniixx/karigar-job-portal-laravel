@@ -35,7 +35,7 @@ it('shows a toast flashed with ->with(toast)', function () {
 });
 
 it('shows ->with(success) and ->with(error) as toasts too', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
     $worker = User::factory()->create(['role' => UserRole::Worker->value, 'name' => 'Ramesh']);
 
     $this->actingAs($admin)->from('/admin/users')->post("/admin/users/{$worker->id}/suspend");
@@ -48,7 +48,7 @@ it('shows ->with(success) and ->with(error) as toasts too', function () {
 
 it('lets an admin take a job down and restore it, but never publish a draft', function () {
     config(['scout.driver' => 'null']);
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
     $employer = User::factory()->create(['role' => UserRole::Employer->value]);
     $job = fn (JobStatus $status) => $employer->jobListings()->create([
         'title' => 'Plumber needed', 'description' => 'Fix pipes', 'status' => $status->value, 'vacancies' => 1,

@@ -193,7 +193,7 @@ class PushNotificationController extends Controller
             'worker' => 'Karigar: '.($c->target['worker_name'] ?? $c->target['worker_id'] ?? '—'),
             'city' => 'City: '.($c->target['city'] ?? '—'),
             'category' => 'Category: '.($c->target['category'] ?? '—'),
-            default => 'All workers',
+            default => 'All karigars',
         };
     }
 }

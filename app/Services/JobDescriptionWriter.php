@@ -83,7 +83,7 @@ class JobDescriptionWriter
         // English work words left in English.
         $writing = $language === 'hi'
             ? 'plain simple Hindi written in Devanagari script, the everyday Hindi a karigar speaks; keep common English work words (machine, design, order) in English'
-            : 'plain simple English a worker can read easily';
+            : 'plain simple English a karigar can read easily';
 
         return <<<TXT
         You write job descriptions for an Indian marketplace of skilled karigars:

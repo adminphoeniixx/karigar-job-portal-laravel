@@ -5,11 +5,13 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\KycStatus;
 use App\Enums\UserRole;
+use App\Support\AdminAccess;
 use App\Support\Verification;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -37,7 +39,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'phone', 'password', 'role', 'locale', 'preferences', 'email_verified_at'])]
+#[Fillable(['name', 'email', 'phone', 'password', 'role', 'admin_role_id', 'locale', 'preferences', 'email_verified_at'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -125,6 +127,77 @@ class User extends Authenticatable implements PasskeyUser
     public function isAdmin(): bool
     {
         return $this->role === UserRole::Admin;
+    }
+
+    /**
+     * The role that decides what an admin account may use (null = no access).
+     *
+     * @return BelongsTo<AdminRole, $this>
+     */
+    public function adminRole(): BelongsTo
+    {
+        return $this->belongsTo(AdminRole::class, 'admin_role_id');
+    }
+
+    /**
+     * How much of one admin section this account may use: none, view or manage.
+     * A suspended admin gets nothing, whatever the role says.
+     */
+    public function adminLevel(string $section): string
+    {
+        if (! $this->isAdmin() || $this->isSuspended()) {
+            return AdminAccess::NONE;
+        }
+
+        return $this->adminRole?->levelFor($section) ?? AdminAccess::NONE;
+    }
+
+    /**
+     * Whether this admin may reach a section at (at least) a level. A null section
+     * means "only the super admin": the pages no section covers.
+     */
+    public function adminCan(?string $section, string $level = AdminAccess::VIEW): bool
+    {
+        if ($section === null) {
+            return $this->isAdmin() && ! $this->isSuspended() && $this->adminRole?->is_super === true;
+        }
+
+        return AdminAccess::rank($this->adminLevel($section)) >= AdminAccess::rank($level);
+    }
+
+    /**
+     * Whether this admin already holds every level in the map, so may hand it out.
+     * Stops an admin from granting access they do not have, and from editing a role
+     * wider than their own. The super admin holds everything.
+     *
+     * @param  array<string, string>  $levels
+     */
+    public function adminHolds(array $levels): bool
+    {
+        foreach ($levels as $section => $level) {
+            if (AdminAccess::rank($this->adminLevel($section)) < AdminAccess::rank($level)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * What the admin panel needs to know about the signed-in admin: the sidebar
+     * and the pages use it to show only what this admin may open.
+     *
+     * @return array{super: bool, role: string|null, sections: array<string, string>}
+     */
+    public function adminAccess(): array
+    {
+        $role = $this->isAdmin() && ! $this->isSuspended() ? $this->adminRole : null;
+
+        return [
+            'super' => $role?->is_super === true,
+            'role' => $role?->name,
+            'sections' => $role?->grantedSections() ?? [],
+        ];
     }
 
     /**

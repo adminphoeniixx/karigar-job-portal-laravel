@@ -87,7 +87,7 @@ it('follows the admin rate, and charges nothing when GST is switched off', funct
 });
 
 it('lets an admin save billing settings and rejects a bad GSTIN', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
     $valid = [
         'gst_enabled' => true, 'gst_percent' => 18, 'seller_name' => 'Phoeniixx Designs Private Limited',
         'seller_address' => 'Phase IV, Gurugram, Haryana 122015', 'seller_gstin' => '06aafcp6967r1zf', 'sac_code' => '998365',
@@ -198,7 +198,7 @@ it('dates the invoice in India time, not UTC', function () {
 });
 
 it('rejects an invoice copy address that is not an email', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $this->actingAs($admin)->patch('/admin/settings/billing', [
         'gst_enabled' => true, 'gst_percent' => 18, 'seller_name' => 'Phoeniixx Designs Pvt Ltd',

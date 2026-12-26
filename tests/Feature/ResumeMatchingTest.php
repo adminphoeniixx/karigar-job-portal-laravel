@@ -487,7 +487,7 @@ it('shortlists rather than rejects when both gates could fire', function () {
 // ---------------------------------------------------------------- admin
 
 it('exposes the auto-reject settings to the admin screen', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $this->actingAs($admin)->get('/admin/settings')
         ->assertOk()
@@ -497,7 +497,7 @@ it('exposes the auto-reject settings to the admin screen', function () {
 });
 
 it('lets an admin set the reject floor but not above the weak ceiling', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $base = [
         'first_post_free_enabled' => true,

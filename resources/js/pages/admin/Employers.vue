@@ -212,7 +212,7 @@ const go = (url: string | null) => url && router.get(url, {}, { preserveState: t
                         <tr v-for="e in employers.data" :key="e.id" class="border-t transition hover:bg-muted/30">
                             <td class="px-5 py-3.5">
                                 <div class="flex items-center gap-2 font-medium">
-                                    {{ e.company || e.name }}
+                                    <Link :href="`/admin/employers/${e.id}`" class="text-primary hover:underline">{{ e.company || e.name }}</Link>
                                     <span v-if="e.suspended" class="rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-300">Suspended</span>
                                 </div>
                                 <div class="text-xs text-muted-foreground">

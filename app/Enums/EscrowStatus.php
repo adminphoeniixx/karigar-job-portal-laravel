@@ -17,7 +17,7 @@ enum EscrowStatus: string
             self::Pending => 'Awaiting payment',
             self::Funded => 'Funds held',
             self::ReleaseRequested => 'Release requested',
-            self::Released => 'Paid to worker',
+            self::Released => 'Paid to karigar',
             self::Refunded => 'Refunded',
             self::Disputed => 'Disputed',
         };

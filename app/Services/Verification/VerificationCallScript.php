@@ -86,7 +86,7 @@ class VerificationCallScript
         $recap = $worker
             ? '"तो याद रखिए। App खोलिए, KYC में जाइए, और DigiLocker से अपना Aadhaar verify कीजिए। बस इतना ही करना है।"'
             : '"तो याद रखिए। App या website पर KYC खोलिए, business का type चुनिए, documents लगाइए और Submit कर दीजिए।"';
-        $who = $worker ? 'a karigar (a skilled worker looking for work)' : 'an employer (someone hiring karigars)';
+        $who = $worker ? 'a karigar (a skilled craftsperson looking for work)' : 'an employer (someone hiring karigars)';
 
         return <<<PROMPT
         You are calling on behalf of {$brand}, an Indian blue-collar hiring platform. The person you are

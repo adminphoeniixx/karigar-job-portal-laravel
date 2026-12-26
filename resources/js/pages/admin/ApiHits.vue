@@ -81,12 +81,12 @@ const rangeLabel: Record<number, string> = { 15: 'Last 15 min', 60: 'Last 1 hour
 
 const apps = [
     { key: null, label: 'All apps' },
-    { key: 'worker', label: 'Worker app' },
+    { key: 'worker', label: 'Karigar app' },
     { key: 'employer', label: 'Employer app' },
     { key: 'other', label: 'Unknown' },
 ] as const;
 
-const appLabel = (app: string) => (app === 'worker' ? 'Worker app' : app === 'employer' ? 'Employer app' : '');
+const appLabel = (app: string) => (app === 'worker' ? 'Karigar app' : app === 'employer' ? 'Employer app' : '');
 
 const who = (caller: Caller) => {
     if (caller.user) return caller.user.name;

@@ -69,7 +69,7 @@ class ChatController extends Controller
 
         if ($participants === null) {
             return response()->json([
-                'message' => __('You can only message workers who applied to your job or whose contact you have unlocked.'),
+                'message' => __('You can only message karigars who applied to your job or whose contact you have unlocked.'),
                 'code' => 'chat_not_allowed',
             ], 422);
         }

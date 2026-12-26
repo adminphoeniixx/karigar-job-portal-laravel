@@ -13,7 +13,7 @@ beforeEach(function () {
     config(['scout.driver' => 'null']);
     $this->freezeTime();
 
-    $this->admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $this->admin = superAdmin();
     $this->worker = User::factory()->create(['role' => UserRole::Worker->value, 'phone' => '9111111111']);
 });
 

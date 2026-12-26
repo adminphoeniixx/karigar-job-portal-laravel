@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminProfileController;
+use App\Http\Controllers\Admin\AdminRoleController;
+use App\Http\Controllers\Admin\AdminTeamController;
 use App\Http\Controllers\Admin\AiCreditController as AdminAiCreditController;
 use App\Http\Controllers\Admin\ApiHitController as AdminApiHitController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
@@ -311,7 +314,7 @@ Route::middleware(['auth'])->group(function () {
 Route::post('razorpay/webhook', [RazorpayWebhookController::class, 'handle'])->name('razorpay.webhook');
 
 // Admin area
-Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
+Route::middleware(['auth', 'role:admin', 'admin.access'])->prefix('admin')->name('admin.')->group(function () {
     // Overview / analytics
     Route::get('overview', [AdminDashboardController::class, 'index'])->name('overview');
 
@@ -320,6 +323,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     // The admin edits an employer's business profile (QA 17 Dec 2026).
     Route::post('employers/{user}/profile', [AdminEmployerProfileController::class, 'update'])->name('employers.profile.update');
     Route::get('karigars', [AdminDirectoryController::class, 'karigars'])->name('karigars.index');
+    // The full profile of one karigar or employer, for admins (26 Dec 2026).
+    Route::get('karigars/{user}', [AdminProfileController::class, 'karigar'])->name('karigars.show');
+    Route::get('employers/{user}', [AdminProfileController::class, 'employer'])->name('employers.show');
 
     // Reports with data filters + CSV export
     Route::get('reports', [AdminReportController::class, 'index'])->name('reports.index');
@@ -348,6 +354,9 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     // AI calls that explain KYC to accounts that have not done it.
     Route::get('verification-calls', [AdminVerificationCallController::class, 'index'])->name('verification-calls.index');
     Route::post('verification-calls/{user}', [AdminVerificationCallController::class, 'store'])->name('verification-calls.store');
+    // Timing and retries for the automatic calls, and cancelling a call that is still booked.
+    Route::patch('verification-calls/settings', [AdminVerificationCallController::class, 'updateSettings'])->name('verification-calls.settings');
+    Route::post('verification-calls/calls/{call}/cancel', [AdminVerificationCallController::class, 'cancel'])->name('verification-calls.cancel');
 
     // Subscription plans & limits (incl. worker-database contact quota)
     Route::get('plans', [AdminPlanController::class, 'index'])->name('plans.index');
@@ -404,6 +413,20 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::patch('settings/website', [AdminSettingController::class, 'updateWebsite'])->name('settings.website');
     Route::patch('settings/billing', [AdminSettingController::class, 'updateBilling'])->name('settings.billing');
     Route::patch('settings/apps', [AdminSettingController::class, 'updateApps'])->name('settings.apps');
+
+    // Admin team: admin accounts, their roles and passwords (26 Dec 2026).
+    Route::get('team', [AdminTeamController::class, 'index'])->name('team.index');
+    Route::post('team', [AdminTeamController::class, 'store'])->name('team.store');
+    Route::patch('team/{user}/role', [AdminTeamController::class, 'updateRole'])->name('team.role');
+    Route::post('team/{user}/reset-link', [AdminTeamController::class, 'resetLink'])->name('team.reset-link');
+    Route::post('team/{user}/suspend', [AdminTeamController::class, 'suspend'])->name('team.suspend');
+    Route::post('team/{user}/unsuspend', [AdminTeamController::class, 'unsuspend'])->name('team.unsuspend');
+
+    // Roles and what each may view or manage.
+    Route::get('roles', [AdminRoleController::class, 'index'])->name('roles.index');
+    Route::post('roles', [AdminRoleController::class, 'store'])->name('roles.store');
+    Route::patch('roles/{role}', [AdminRoleController::class, 'update'])->name('roles.update');
+    Route::delete('roles/{role}', [AdminRoleController::class, 'destroy'])->name('roles.destroy');
 });
 
 require __DIR__.'/settings.php';

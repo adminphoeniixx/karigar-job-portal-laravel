@@ -43,7 +43,7 @@ class RehearseScreeningCall extends Command
         }
 
         if ($application->worker === null || $application->job === null) {
-            $this->error('That application has no worker or no job on it.');
+            $this->error('That application has no karigar or no job on it.');
 
             return self::FAILURE;
         }

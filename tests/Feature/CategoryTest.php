@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Cache;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $this->admin = superAdmin();
     $this->employer = User::factory()->create(['role' => UserRole::Employer->value]);
 });
 

@@ -168,7 +168,7 @@ it('shows the tax invoice to its owner only', function () {
 // ───────────────────────── ADMIN DIRECTORIES + REPORTS ─────────────────────────
 
 it('shows separate employer and karigar directories with location filters', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
     $this->owner->employerProfile()->create(['company_name' => 'Sharma Co', 'city' => 'Jaipur', 'state' => 'Rajasthan']);
 
     $worker = User::factory()->create(['role' => UserRole::Worker->value]);
@@ -190,7 +190,7 @@ it('shows separate employer and karigar directories with location filters', func
 });
 
 it('renders admin reports with filters and exports CSV', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $this->actingAs($admin)->get('/admin/reports?state=Rajasthan')
         ->assertOk()

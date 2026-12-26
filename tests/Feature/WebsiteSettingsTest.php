@@ -10,7 +10,7 @@ use Inertia\Testing\AssertableInertia;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $this->admin = superAdmin();
     $this->valid = [
         'legal_name' => 'Karigar Crafts Private Limited', 'address' => '12 MI Road, Jaipur, Rajasthan 302001',
         'gstin' => '08aafcp6967r1zf', 'email' => 'hello@example.com', 'phone' => '',

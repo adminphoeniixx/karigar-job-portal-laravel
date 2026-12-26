@@ -165,7 +165,7 @@ class AiMatcher
         // An uploaded resume is richer than the profile fields, so hand the model
         // its text too and tell it to prefer the resume where the two disagree.
         if (trim((string) $profile?->resume_text) !== '') {
-            $lines[] = "Resume text (extracted from the worker's uploaded PDF):";
+            $lines[] = "Resume text (extracted from the karigar's uploaded PDF):";
             $lines[] = trim((string) $profile->resume_text);
         }
 

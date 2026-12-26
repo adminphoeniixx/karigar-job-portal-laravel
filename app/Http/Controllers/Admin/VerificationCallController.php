@@ -8,41 +8,53 @@ use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\VerificationCall;
+use App\Services\Screening\CallPreferences;
 use App\Services\Screening\VoiceAgent;
 use App\Services\Verification\VerificationCalls;
 use App\Support\Verification;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Admin → AI Verification Calls: who still has KYC to do, a button to have the
- * AI explain it to them, and how each call went.
+ * Admin → AI Verification Calls: who still has KYC to do, when the AI rings them
+ * (the timing rule), the results so far, and a button to ring someone now.
  */
 class VerificationCallController extends Controller
 {
+    /** The buckets the calls tab can be filtered to. */
+    private const BUCKETS = [
+        'booked' => [ScreeningCallStatus::Scheduled],
+        'ringing' => [ScreeningCallStatus::Queued, ScreeningCallStatus::Dialing, ScreeningCallStatus::InProgress],
+        'picked_up' => [ScreeningCallStatus::Completed],
+        'not_picked' => [ScreeningCallStatus::NoAnswer, ScreeningCallStatus::Busy],
+        'failed' => [ScreeningCallStatus::Failed, ScreeningCallStatus::Cancelled],
+    ];
+
     public function index(Request $request, VoiceAgent $agent): Response
     {
         $tab = $request->query('tab') === 'calls' ? 'calls' : 'accounts';
         $role = in_array($request->query('role'), ['worker', 'employer'], true) ? $request->query('role') : null;
         $search = trim((string) $request->query('q'));
+        $bucket = array_key_exists((string) $request->query('result'), self::BUCKETS) ? (string) $request->query('result') : null;
         $accounts = $tab === 'accounts' ? $this->accounts($role, $search) : null;
 
         return Inertia::render('admin/VerificationCalls', [
             'tab' => $tab,
             'filterRole' => $role ?? 'all',
             'search' => $search,
+            'result' => $bucket ?? 'all',
             'accounts' => $accounts,
             // A search that found nobody to call: say who it did find and why
             // they are not on the list, so a known number never just vanishes.
             'notListed' => $accounts !== null && $search !== '' && $accounts->isEmpty() ? $this->notListed($search) : [],
-            'calls' => $tab === 'calls' ? $this->calls($role, $search) : null,
-            'auto' => [
-                'enabled' => VerificationCalls::autoEnabled(),
-                'since' => VerificationCalls::since()?->toIso8601String(),
-            ],
+            'calls' => $tab === 'calls' ? $this->calls($role, $search, $bucket) : null,
+            'summary' => $this->summary(),
+            'settings' => $this->settings(),
             // The stub "works" but rings nobody: say so on the page.
             'dialling' => $agent->configured() && $agent->name() !== 'stub',
             'verificationEnabled' => Verification::enabled(),
@@ -70,33 +82,120 @@ class VerificationCallController extends Controller
     }
 
     /**
+     * The automatic-call switch and its timing: when the first call goes out, the
+     * wait before a retry, and how many tries in all.
+     */
+    public function updateSettings(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'timing' => ['required', Rule::in(VerificationCalls::TIMINGS)],
+            'delay_minutes' => ['required_if:timing,delay', 'nullable', 'integer', 'min:0', 'max:10080'],
+            'next_day_at' => ['required_if:timing,next_day', 'nullable', 'date_format:H:i'],
+            'attempts' => ['required', 'integer', 'min:1', 'max:5'],
+            'retry_minutes' => ['required', 'integer', 'min:15', 'max:1440'],
+        ]);
+
+        VerificationCalls::saveSettings([
+            'timing' => $data['timing'],
+            'delay_minutes' => (int) ($data['delay_minutes'] ?? 0),
+            'next_day_at' => $data['next_day_at'] ?? '10:00',
+            'attempts' => (int) $data['attempts'],
+            'retry_minutes' => (int) $data['retry_minutes'],
+        ]);
+
+        VerificationCalls::setAutoEnabled((bool) $data['enabled']);
+
+        return back()->with('toast', ['type' => 'success', 'message' => __('Saved. New sign-ups follow this timing from now on.')]);
+    }
+
+    public function cancel(VerificationCall $call, VerificationCalls $calls): RedirectResponse
+    {
+        if (! $calls->cancel($call)) {
+            return back()->with('toast', [
+                'type' => 'error',
+                'message' => __('That call is already on its way, so it cannot be stopped from here.'),
+            ]);
+        }
+
+        return back()->with('toast', ['type' => 'success', 'message' => __('The booked call was cancelled.')]);
+    }
+
+    /**
+     * What happened, in numbers: calls booked and rung, picked up, not picked up,
+     * failed, and what the picked-up calls came to.
+     *
+     * @return array<string, mixed>
+     */
+    private function summary(): array
+    {
+        $byStatus = VerificationCall::query()
+            ->selectRaw('status, count(*) as n')
+            ->groupBy('status')
+            ->pluck('n', 'status');
+
+        $outcomes = VerificationCall::query()
+            ->whereNotNull('outcome')
+            ->selectRaw('outcome, count(*) as n')
+            ->groupBy('outcome')
+            ->pluck('n', 'outcome');
+
+        $nextBooked = VerificationCall::query()
+            ->where('status', ScreeningCallStatus::Scheduled)
+            ->min('scheduled_at');
+
+        return [
+            'calls' => VerificationCall::count(),
+            'people' => VerificationCall::query()->distinct()->count('user_id'),
+            'today' => VerificationCall::query()
+                ->where('created_at', '>=', now()->timezone(config('app.display_timezone'))->startOfDay())
+                ->count(),
+            'booked' => (int) $byStatus->get(ScreeningCallStatus::Scheduled->value, 0),
+            'next_booked_at' => $nextBooked === null ? null : CarbonImmutable::parse($nextBooked)->toIso8601String(),
+            'ringing' => collect(self::BUCKETS['ringing'])->sum(fn (ScreeningCallStatus $s) => (int) $byStatus->get($s->value, 0)),
+            'picked_up' => (int) $byStatus->get(ScreeningCallStatus::Completed->value, 0),
+            'not_picked' => collect(self::BUCKETS['not_picked'])->sum(fn (ScreeningCallStatus $s) => (int) $byStatus->get($s->value, 0)),
+            'failed' => collect(self::BUCKETS['failed'])->sum(fn (ScreeningCallStatus $s) => (int) $byStatus->get($s->value, 0)),
+            'outcomes' => [
+                'will_verify' => (int) $outcomes->get('will_verify', 0),
+                'needs_help' => (int) $outcomes->get('needs_help', 0),
+                'callback_later' => (int) $outcomes->get('callback_later', 0),
+                'not_interested' => (int) $outcomes->get('not_interested', 0),
+                'unclear' => (int) $outcomes->get('unclear', 0),
+            ],
+        ];
+    }
+
+    /**
+     * The saved timing rule, and the hours calls go out in, for the page to show.
+     *
+     * @return array<string, mixed>
+     */
+    private function settings(): array
+    {
+        [$start, $end] = CallPreferences::defaults()->window();
+
+        return [
+            ...VerificationCalls::settings(),
+            'enabled' => VerificationCalls::autoEnabled(),
+            'since' => VerificationCalls::since()?->toIso8601String(),
+            'window' => ['start' => $start, 'end' => $end],
+        ];
+    }
+
+    /**
      * Karigars and employers with KYC still to do: never sent, or turned down.
      * Staff accounts are left out, since only the owner verifies a business.
      */
     private function accounts(?string $role, string $search): mixed
     {
-        $roles = match (true) {
-            ! Verification::enabled() => [],
-            ! Verification::forWorkers() => [UserRole::Employer->value],
-            default => [UserRole::Worker->value, UserRole::Employer->value],
-        };
-
-        if ($role !== null) {
-            $roles = array_values(array_intersect($roles, [$role]));
-        }
-
-        return User::query()
+        return $this->accountsQuery($role, $search)
             ->with([
                 'kyc:id,user_id,status,remarks,reviewed_at',
                 'workerProfile:id,user_id,phone,screening_calls_opted_out',
                 'verificationCalls' => fn ($q) => $q->latest()->limit(1),
             ])
-            ->whereIn('role', $roles === [] ? ['none'] : $roles)
-            ->whereDoesntHave('teamMembership')
-            ->where(fn (Builder $q) => $q
-                ->whereDoesntHave('kyc')
-                ->orWhereHas('kyc', fn (Builder $k) => $k->where('status', KycStatus::Rejected->value)))
-            ->when($search !== '', fn (Builder $q) => $this->matching($q, $search))
+            ->withCount('verificationCalls')
             ->latest()
             ->paginate(25)
             ->withQueryString()
@@ -112,16 +211,42 @@ class VerificationCallController extends Controller
                     'remarks' => $user->kyc?->remarks,
                     'opted_out' => (bool) $user->workerProfile?->screening_calls_opted_out,
                     'signed_up_at' => $user->created_at?->toIso8601String(),
+                    'calls_count' => $user->verification_calls_count,
                     'last_call' => $last ? $this->callRow($last, withUser: false) : null,
                 ];
             });
     }
 
-    private function calls(?string $role, string $search): mixed
+    /**
+     * @return Builder<User>
+     */
+    private function accountsQuery(?string $role, string $search): Builder
+    {
+        $roles = match (true) {
+            ! Verification::enabled() => [],
+            ! Verification::forWorkers() => [UserRole::Employer->value],
+            default => [UserRole::Worker->value, UserRole::Employer->value],
+        };
+
+        if ($role !== null) {
+            $roles = array_values(array_intersect($roles, [$role]));
+        }
+
+        return User::query()
+            ->whereIn('role', $roles === [] ? ['none'] : $roles)
+            ->whereDoesntHave('teamMembership')
+            ->where(fn (Builder $q) => $q
+                ->whereDoesntHave('kyc')
+                ->orWhereHas('kyc', fn (Builder $k) => $k->where('status', KycStatus::Rejected->value)))
+            ->when($search !== '', fn (Builder $q) => $this->matching($q, $search));
+    }
+
+    private function calls(?string $role, string $search, ?string $bucket): mixed
     {
         return VerificationCall::with('user:id,name,phone,role', 'requester:id,name')
             ->when($role, fn (Builder $q) => $q->whereHas('user', fn (Builder $u) => $u->where('role', $role)))
             ->when($search !== '', fn (Builder $q) => $q->whereHas('user', fn (Builder $u) => $this->matching($u, $search)))
+            ->when($bucket, fn (Builder $q) => $q->whereIn('status', self::BUCKETS[$bucket]))
             ->latest()
             ->paginate(25)
             ->withQueryString()
@@ -194,6 +319,9 @@ class VerificationCallController extends Controller
             'failure_reason' => $call->failure_reason,
             'duration_seconds' => $call->duration_seconds,
             'scheduled_at' => $call->scheduled_at?->toIso8601String(),
+            'started_at' => $call->started_at?->toIso8601String(),
+            'ended_at' => $call->ended_at?->toIso8601String(),
+            'can_cancel' => $call->status === ScreeningCallStatus::Scheduled,
             'created_at' => $call->created_at?->toIso8601String(),
             'user' => $withUser && $call->user ? [
                 'id' => $call->user->id,

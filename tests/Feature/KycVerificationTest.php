@@ -244,7 +244,7 @@ it('lets anyone post while the admin has the rule off', function () {
 
 it('shows the admin full PAN and the alternate document, and tells the user the outcome', function () {
     Notification::fake();
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     // A proprietor: their own Aadhaar (here an alternate), PAN and the shop's GST.
     $this->actingAs($this->employer, 'sanctum')->post('/api/v1/employer/kyc', [
@@ -283,7 +283,7 @@ it('shows the admin full PAN and the alternate document, and tells the user the 
 
 it('lets the admin approve a karigar who sent an alternate ID for Aadhaar', function () {
     Notification::fake();
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $this->actingAs($this->worker, 'sanctum')->post('/api/v1/kyc', [
         'aadhaar_missing' => '1',

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AdminRole;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
@@ -20,7 +21,7 @@ test('two factor challenge can be rendered', function () {
         'confirmPassword' => true,
     ]);
 
-    $user = User::factory()->withTwoFactor()->create(['role' => 'admin']);
+    $user = User::factory()->withTwoFactor()->create(['role' => 'admin', 'admin_role_id' => AdminRole::superRole()->id]);
 
     $this->post(route('login'), [
         'email' => $user->email,

@@ -60,7 +60,7 @@ it('sends a new employer to Set up your profile when they did not come from Buy'
 });
 
 it('shows the page text the admin wrote, built-in text where they left a box blank', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $this->actingAs($admin)->put('/admin/plans/page', [
         'headline' => 'Hire karigars without the guesswork.',
@@ -82,7 +82,7 @@ it('shows the page text the admin wrote, built-in text where they left a box bla
 });
 
 it('hides the FAQ when the admin removes every question', function () {
-    $admin = User::factory()->create(['role' => UserRole::Admin->value]);
+    $admin = superAdmin();
 
     $this->actingAs($admin)->put('/admin/plans/page', ['faqs' => []])->assertSessionHasNoErrors();
 
