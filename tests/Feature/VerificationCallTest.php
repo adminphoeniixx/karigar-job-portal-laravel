@@ -7,13 +7,16 @@ use App\Models\ScreeningCall;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\VerificationCall;
+use App\Services\AccountDeletion;
 use App\Services\Verification\VerificationCalls;
 use App\Services\Verification\VerificationCallScript;
 use App\Support\WorkerVerification;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
@@ -726,4 +729,27 @@ it('says so when the AI report fails, and keeps the old one', function () {
     Http::fake(['ai.test/*' => Http::response('down', 500)]);
 
     $this->actingAs($this->admin)->post('/admin/verification-calls/report')->assertSessionHas('toast.type', 'error');
+});
+
+it('keeps the audio of a KYC call for the admin only, and deletes it with the account', function () {
+    Storage::fake('private');
+    $call = finishedKycCall();
+
+    $this->post('/api/v1/webhooks/screening-call/recording', [
+        'call_id' => $call->provider_call_id,
+        'recording' => UploadedFile::fake()->create('call.mp3', 200, 'audio/mpeg'),
+    ], ['X-Screening-Signature' => 'test-secret', 'Accept' => 'application/json'])->assertOk()->assertJsonPath('handled', true);
+
+    $path = $call->refresh()->recording_path;
+    Storage::disk('private')->assertExists($path);
+
+    $url = "/admin/verification-calls/calls/{$call->id}/recording";
+    $this->get($url)->assertRedirect();
+    $this->actingAs($call->user)->get($url)->assertForbidden();
+    $this->actingAs($this->admin)->get($url)->assertOk()->assertHeader('Content-Type', 'audio/mpeg');
+    $this->get('/admin/verification-calls?tab=calls')->assertInertia(fn ($page) => $page->where('calls.data.0.recording_url', url($url)));
+
+    app(AccountDeletion::class)->delete($call->user);
+    Storage::disk('private')->assertMissing($path);
+    expect(is_file(storage_path("app/recording-cache/kyc-{$call->id}.mp3")))->toBeFalse();
 });

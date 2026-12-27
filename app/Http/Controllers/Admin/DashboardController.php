@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\ApplicationStatus;
 use App\Enums\JobStatus;
 use App\Enums\KycStatus;
+use App\Enums\ScreeningCallStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Invoice;
@@ -13,8 +14,11 @@ use App\Models\JobListing;
 use App\Models\KycDocument;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Models\VerificationCall;
 use App\Support\JobModeration;
 use App\Support\LocalTime;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -71,7 +75,18 @@ class DashboardController extends Controller
                 'rejected' => JobApplication::where('status', ApplicationStatus::Rejected->value)->count(),
                 'withdrawn' => JobApplication::where('status', ApplicationStatus::Withdrawn->value)->count(),
             ],
-            'signups' => $this->signupTrend(),
+            'daily' => [
+                'karigars' => $this->daily(User::where('role', UserRole::Worker->value)),
+                'employers' => $this->daily(User::where('role', UserRole::Employer->value)),
+                'jobs' => $this->daily(JobListing::query()),
+                'applications' => $this->daily(JobApplication::query()),
+            ],
+            // KYC calls dialled today and still booked.
+            'calls' => [
+                'today' => VerificationCall::where('started_at', '>=', LocalTime::now()->startOfDay()->utc())->count(),
+                'booked' => VerificationCall::where('status', ScreeningCallStatus::Scheduled)->count(),
+            ],
+            'today' => LocalTime::now()->toDateString(),
             'signupsByLocation' => $this->signupsByLocation(),
             'recentUsers' => User::latest()->limit(8)->get(['id', 'name', 'email', 'phone', 'role', 'created_at', 'suspended_at'])
                 ->map(fn (User $u) => [
@@ -87,29 +102,28 @@ class DashboardController extends Controller
     }
 
     /**
-     * New users per day for the last 14 days, zero-filled. Days are Indian
+     * New rows per day for the last 14 days, zero-filled. Days are Indian
      * days: a signup at 01:00 IST counts for that date.
      *
-     * @return array<int, array{date: string, count: int}>
+     * @param  Builder<covariant Model>  $rows
+     * @return list<array{date: string, count: int}>
      */
-    private function signupTrend(): array
+    private function daily(Builder $rows): array
     {
         $today = LocalTime::now()->startOfDay();
         $day = LocalTime::bucket('created_at', 'day');
 
-        $rows = User::query()->toBase()
+        $counts = $rows->toBase()
             ->where('created_at', '>=', $today->subDays(13)->utc())
             ->selectRaw("$day as day, count(*) as total")
             ->groupByRaw($day)
             ->pluck('total', 'day');
 
-        $series = [];
-        for ($i = 13; $i >= 0; $i--) {
-            $date = $today->subDays($i)->toDateString();
-            $series[] = ['date' => $date, 'count' => (int) ($rows[$date] ?? 0)];
-        }
+        return array_map(function (int $ago) use ($today, $counts): array {
+            $date = $today->subDays($ago)->toDateString();
 
-        return $series;
+            return ['date' => $date, 'count' => (int) ($counts[$date] ?? 0)];
+        }, range(13, 0));
     }
 
     /**

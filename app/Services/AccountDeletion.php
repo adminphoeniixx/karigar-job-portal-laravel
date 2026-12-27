@@ -233,7 +233,7 @@ class AccountDeletion
     /**
      * The account's files, by where they are kept.
      *
-     * @return array{private: list<string>, public: list<string>, recordings: list<array{id: int, path: string}>}
+     * @return array{private: list<string>, public: list<string>, recordings: list<array{id: int, path: string, kyc?: bool}>}
      */
     private function storedFiles(User $user): array
     {
@@ -251,6 +251,11 @@ class AccountDeletion
             ->map(fn (ScreeningCall $call) => ['id' => $call->id, 'path' => $call->recording_path])
             ->values()
             ->all();
+
+        // And the calls about their own KYC.
+        foreach ($user->verificationCalls()->whereNotNull('recording_path')->get(['id', 'recording_path']) as $call) {
+            $recordings[] = ['id' => $call->id, 'path' => $call->recording_path, 'kyc' => true];
+        }
 
         return [
             'private' => array_values(array_filter([

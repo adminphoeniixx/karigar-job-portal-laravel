@@ -27,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $outcome
  * @property string|null $summary
  * @property string|null $transcript
+ * @property string|null $recording_path
  * @property string|null $response positive | neutral | negative
  * @property list<string>|null $problems keys of CallAnalysis::PROBLEMS
  * @property Carbon|null $analysed_at
@@ -58,6 +59,7 @@ class VerificationCall extends Model
         'outcome',
         'summary',
         'transcript',
+        'recording_path',
         'failure_reason',
         'started_at',
         'ended_at',

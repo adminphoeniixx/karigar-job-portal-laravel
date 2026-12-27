@@ -86,6 +86,11 @@ RUN arch="$(uname -m)" \
     && mkdir -p /etc/supercronic \
     && echo "*/1 * * * * php ${ROOT}/artisan schedule:run --no-interaction" > /etc/supercronic/laravel
 
+# Reads the KYC document photos on this server (App\Services\Kyc\DocumentReader).
+RUN apt-get update -qq; \
+    apt-get install -yqq --no-install-recommends tesseract-ocr tesseract-ocr-hin poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN userdel --remove --force www-data \
     && groupadd --force -g ${WWWGROUP} ${USER} \
     && useradd -ms /bin/bash --no-log-init --no-user-group -g ${WWWGROUP} -u ${WWWUSER} ${USER} \

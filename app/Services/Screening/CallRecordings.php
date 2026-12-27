@@ -3,17 +3,19 @@
 namespace App\Services\Screening;
 
 use App\Models\ScreeningCall;
+use App\Models\VerificationCall;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 
 /**
- * The audio of an AI screening call: the agent records both voices, mixes
+ * The audio of an AI screening call or KYC call: the agent records both voices, mixes
  * them to one mono MP3 and uploads it once the call is over.
  *
  * Kept on the 'private' disk (BunnyCDN, same as resumes and KYC): a worker's
  * voice is personal data, so it is only ever streamed through our own
- * controller, behind a short-lived signed link, never as a CDN URL.
+ * controller, never as a CDN URL: a screening call behind a short-lived signed
+ * link, a KYC call inside the admin panel only.
  */
 class CallRecordings
 {
@@ -27,9 +29,9 @@ class CallRecordings
     /**
      * Save (or replace) the call's recording.
      */
-    public function put(ScreeningCall $call, UploadedFile $file): void
+    public function put(ScreeningCall|VerificationCall $call, UploadedFile $file): void
     {
-        $path = self::DIRECTORY.'/'.$call->id.'-'.$call->provider_call_id.'.mp3';
+        $path = self::DIRECTORY.'/'.$this->key($call).'-'.$call->provider_call_id.'.mp3';
 
         Storage::disk(self::DISK)->putFileAs(self::DIRECTORY, $file, basename($path));
 
@@ -62,7 +64,7 @@ class CallRecordings
      * from a server that does not. The copy is only a cache: the container
      * loses it on deploy and the next play fetches it again.
      */
-    public function localCopy(ScreeningCall $call): ?string
+    public function localCopy(ScreeningCall|VerificationCall $call): ?string
     {
         if (blank($call->recording_path)) {
             return null;
@@ -92,7 +94,7 @@ class CallRecordings
         return $cache;
     }
 
-    public function delete(ScreeningCall $call): void
+    public function delete(ScreeningCall|VerificationCall $call): void
     {
         if (filled($call->recording_path)) {
             Storage::disk(self::DISK)->delete($call->recording_path);
@@ -101,15 +103,21 @@ class CallRecordings
         $this->forgetLocalCopy($call);
     }
 
-    private function forgetLocalCopy(ScreeningCall $call): void
+    private function forgetLocalCopy(ScreeningCall|VerificationCall $call): void
     {
         if (is_file($cache = $this->cachePath($call))) {
             unlink($cache);
         }
     }
 
-    private function cachePath(ScreeningCall $call): string
+    private function cachePath(ScreeningCall|VerificationCall $call): string
     {
-        return storage_path('app/recording-cache/'.$call->id.'.mp3');
+        return storage_path('app/recording-cache/'.$this->key($call).'.mp3');
+    }
+
+    /** The two kinds of call count their ids separately. */
+    private function key(ScreeningCall|VerificationCall $call): string
+    {
+        return ($call instanceof VerificationCall ? 'kyc-' : '').$call->id;
     }
 }

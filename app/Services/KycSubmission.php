@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\KycStatus;
 use App\Http\Requests\KycSubmitRequest;
+use App\Jobs\CheckKycPhoto;
 use App\Models\KycCheck;
 use App\Models\KycDocument;
 use App\Models\User;
@@ -22,6 +23,8 @@ use Illuminate\Validation\ValidationException;
  * PAN and GSTIN are looked up through Decentro and an Aadhaar may come from
  * DigiLocker; when all of it checks out the submission is verified on the
  * spot, otherwise it waits for an admin (see KycAutoVerifier).
+ *
+ * Each photo is then read on our own server, in the queue (CheckKycPhoto).
  *
  * Proof files go on the 'private' disk (BunnyCDN storage under private/,
  * read only through the admin controller), never a public CDN link.
@@ -126,6 +129,9 @@ class KycSubmission
         foreach (array_diff($before, self::storedPaths($kyc)) as $path) {
             Storage::disk(self::DISK)->delete($path);
         }
+
+        // The submission is saved; a queue that is down must not lose it.
+        rescue(fn () => CheckKycPhoto::queueFor($kyc));
 
         return $kyc;
     }

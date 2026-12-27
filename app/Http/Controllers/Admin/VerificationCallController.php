@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\VerificationCall;
 use App\Services\Screening\CallPreferences;
+use App\Services\Screening\CallRecordings;
 use App\Services\Screening\VoiceAgent;
 use App\Services\Verification\CallAnalysis;
 use App\Services\Verification\VerificationCalls;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 
 /**
@@ -140,6 +142,15 @@ class VerificationCallController extends Controller
         }
 
         return back()->with('toast', ['type' => 'success', 'message' => __('The booked call was cancelled.')]);
+    }
+
+    /** The call's audio, for the player on the page. Admins only: no link that works outside the panel. */
+    public function recording(VerificationCall $call, CallRecordings $recordings): BinaryFileResponse
+    {
+        $path = $recordings->localCopy($call);
+        abort_if($path === null, 404);
+
+        return response()->file($path, ['Content-Type' => 'audio/mpeg', 'Cache-Control' => 'private, no-store']);
     }
 
     /** Have the AI read the calls together and write what to improve. */
@@ -344,6 +355,7 @@ class VerificationCallController extends Controller
             'language' => $call->language,
             'summary' => $call->summary,
             'transcript' => $call->transcript,
+            'recording_url' => filled($call->recording_path) ? route('admin.verification-calls.recording', $call) : null,
             'response' => $call->response,
             'problems' => array_map(fn (string $key) => CallAnalysis::PROBLEMS[$key] ?? $key, $call->problems ?? []),
             'failure_reason' => $call->failure_reason,

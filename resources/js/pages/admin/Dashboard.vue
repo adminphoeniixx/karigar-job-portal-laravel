@@ -1,52 +1,12 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import {
-    ArrowRight,
-    ArrowUpRight,
-    Ban,
-    Briefcase,
-    ChevronDown,
-    ChevronUp,
-    FileText,
-    Gauge,
-    IndianRupee,
-    ShieldCheck,
-    TrendingUp,
-    Users,
-} from '@lucide/vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import { ArrowRight, Ban, Briefcase, CheckCircle2, ChevronDown, ChevronUp, ShieldCheck } from '@lucide/vue';
 import { computed, ref } from 'vue';
-import PageHeader from '@/components/PageHeader.vue';
 import { adminDateTime } from '@/lib/adminDate';
-import { areaPath, chartPoints, linePath } from '@/lib/chart';
 
-interface Stats {
-    workers: number;
-    employers: number;
-    suspended: number;
-    activeJobs: number;
-    hiringJobs: number;
-    totalJobs: number;
-    applications: number;
-    activeSubscriptions: number;
-    pendingKyc: number;
-    jobsInReview: number;
-    mrr: number;
-    collectedThisMonth: number;
-    collectedLastMonth: number;
-}
-
-interface Deltas {
-    workers: number;
-    employers: number;
-    activeJobs: number;
-    applications: number;
-}
-
-interface Breakdown {
-    pending: number;
-    accepted: number;
-    rejected: number;
-    withdrawn: number;
+interface Day {
+    date: string;
+    count: number;
 }
 
 interface SignupLocation {
@@ -60,121 +20,108 @@ interface SignupLocation {
 }
 
 const props = defineProps<{
-    stats: Stats;
-    deltas: Deltas;
-    applicationBreakdown: Breakdown;
-    signups: { date: string; count: number }[];
+    stats: {
+        workers: number;
+        employers: number;
+        suspended: number;
+        activeJobs: number;
+        hiringJobs: number;
+        totalJobs: number;
+        applications: number;
+        activeSubscriptions: number;
+        pendingKyc: number;
+        jobsInReview: number;
+        mrr: number;
+        collectedThisMonth: number;
+        collectedLastMonth: number;
+    };
+    deltas: { workers: number; employers: number; activeJobs: number; applications: number };
+    applicationBreakdown: { pending: number; accepted: number; rejected: number; withdrawn: number };
+    daily: { karigars: Day[]; employers: Day[]; jobs: Day[]; applications: Day[] };
+    calls: { today: number; booked: number };
+    today: string;
     signupsByLocation: SignupLocation[];
     recentUsers: { id: number; name: string; contact: string; role: string; created_at: string; suspended_at: string | null }[];
 }>();
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Admin Overview', href: '/admin/overview' }] } });
 
-const inr = (n: number) => '₹' + new Intl.NumberFormat('en-IN').format(Math.round(n));
+const page = usePage();
+const firstName = computed(() => ((page.props.auth as { user?: { name?: string } } | undefined)?.user?.name ?? '').split(' ')[0]);
 
-// Which states are open in the sign-ups table (their cities show when open).
+const num = (n: number) => new Intl.NumberFormat('en-IN').format(n);
+const inr = (n: number) => '₹' + num(Math.round(n));
+
+// The dates are plain Indian calendar days; read as local so no browser shifts them.
+const day = (iso: string, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', options);
+const todayCount = (series: Day[]) => series[series.length - 1]?.count ?? 0;
+
+const todayFacts = computed(() => [
+    { label: 'New sign-ups', value: todayCount(props.daily.karigars) + todayCount(props.daily.employers), href: '/admin/users' },
+    { label: 'Jobs posted', value: todayCount(props.daily.jobs), href: '/admin/jobs' },
+    { label: 'Applications', value: todayCount(props.daily.applications), href: null },
+    { label: 'KYC calls made', value: props.calls.today, href: '/admin/verification-calls', note: props.calls.booked ? `${num(props.calls.booked)} booked` : null },
+]);
+
+const figures = computed(() => [
+    { label: 'Karigars', value: props.stats.workers, delta: props.deltas.workers, series: props.daily.karigars, note: null, href: '/admin/karigars' },
+    { label: 'Employers', value: props.stats.employers, delta: props.deltas.employers, series: props.daily.employers, note: null, href: '/admin/employers' },
+    { label: 'Active jobs', value: props.stats.activeJobs, delta: props.deltas.activeJobs, series: props.daily.jobs, note: `${num(props.stats.hiringJobs)} open to apply, ${num(props.stats.totalJobs)} in all`, href: '/admin/jobs' },
+    { label: 'Applications', value: props.stats.applications, delta: props.deltas.applications, series: props.daily.applications, note: null, href: null },
+]);
+
+// A small line of the last 14 days, 100 x 28.
+const spark = (series: Day[]) => {
+    const top = Math.max(1, ...series.map((d) => d.count));
+
+    return series.map((d, i) => `${i ? 'L' : 'M'}${((i / Math.max(1, series.length - 1)) * 100).toFixed(1)} ${(26 - (d.count / top) * 23).toFixed(1)}`).join(' ');
+};
+
+// --- New sign-ups, karigars and employers stacked ---
+const hovered = ref<number | null>(null);
+const days = computed(() => props.daily.karigars.map((d, i) => ({ date: d.date, karigars: d.count, employers: props.daily.employers[i]?.count ?? 0 })));
+const joined = computed(() => days.value.reduce((sum, d) => sum + d.karigars + d.employers, 0));
+// The axis ends on a round number, in whole people.
+const axisTop = computed(() => {
+    const most = Math.max(1, ...days.value.map((d) => d.karigars + d.employers));
+    const unit = 10 ** Math.floor(Math.log10(most));
+
+    return Math.max(2, [1, 2, 4, 6, 8, 10].map((m) => m * unit).find((n) => n >= most) ?? most);
+});
+
+// --- What came of the applications ---
+const outcomes = computed(() => {
+    const b = props.applicationBreakdown;
+    const total = b.pending + b.accepted + b.rejected + b.withdrawn;
+
+    return [
+        { label: 'Waiting', value: b.pending },
+        { label: 'Accepted', value: b.accepted },
+        { label: 'Rejected', value: b.rejected },
+        { label: 'Withdrawn', value: b.withdrawn },
+    ].map((o) => ({ ...o, share: total ? Math.round((o.value / total) * 100) : 0 }));
+});
+
+const waiting = computed(() =>
+    [
+        { label: 'KYC to review', value: props.stats.pendingKyc, href: '/admin/kyc', icon: ShieldCheck },
+        { label: 'Jobs to review', value: props.stats.jobsInReview, href: '/admin/jobs?status=review', icon: Briefcase },
+        { label: 'Suspended accounts', value: props.stats.suspended, href: '/admin/users', icon: Ban },
+    ].filter((w) => w.value > 0),
+);
+
+// Which states are open in the table (their cities show when open).
 const openStates = ref<Set<string>>(new Set());
 // Accounts with no city on their profile are listed too, but are not a city.
 const namedCities = (s: { cities: { city: string }[] }) => s.cities.filter((c) => c.city !== 'Not given').length;
 const toggleState = (state: string) => {
     const next = new Set(openStates.value);
-    if (next.has(state)) {
-        next.delete(state);
-    } else {
+    if (!next.delete(state)) {
         next.add(state);
     }
     openStates.value = next;
 };
 
-// --- Primary KPI tiles, each with a real "new this week" delta ---
-const tiles = computed(() => [
-    { label: 'Karigars', value: props.stats.workers, delta: props.deltas.workers, icon: Users, tone: 'orange' },
-    { label: 'Employers', value: props.stats.employers, delta: props.deltas.employers, icon: Briefcase, tone: 'blue' },
-    { label: 'Active jobs', value: props.stats.activeJobs, delta: props.deltas.activeJobs, sub: `${props.stats.hiringJobs} hiring · ${props.stats.totalJobs} total`, icon: Briefcase, tone: 'green' },
-    { label: 'Applications', value: props.stats.applications, delta: props.deltas.applications, icon: FileText, tone: 'purple' },
-]);
-
-const toneClass: Record<string, string> = {
-    orange: 'bg-orange-500/10 text-orange-600 dark:text-orange-300',
-    green: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
-    blue: 'bg-blue-500/10 text-blue-600 dark:text-blue-300',
-    purple: 'bg-purple-500/10 text-purple-600 dark:text-purple-300',
-};
-
-// --- Signups area chart (14 days) with interactive hover ---
-const CW = 720;
-const CH = 170;
-const PAD = 10;
-const signupCounts = computed(() => props.signups.map((s) => s.count));
-const signupPts = computed(() => chartPoints(signupCounts.value, CW, CH, PAD));
-const signupLine = computed(() => linePath(signupPts.value));
-const signupArea = computed(() => areaPath(signupLine.value, CW, CH, PAD));
-const totalSignups = computed(() => signupCounts.value.reduce((a, b) => a + b, 0));
-// The busiest day, when there was one: an empty fortnight has no peak.
-const peakDay = computed(() => {
-    const peak = Math.max(0, ...signupCounts.value);
-
-    return peak > 0 ? props.signups.find((s) => s.count === peak) : undefined;
-});
-
-const chartWrap = ref<HTMLElement | null>(null);
-const hoverIndex = ref<number | null>(null);
-
-const onChartMove = (e: MouseEvent) => {
-    const el = chartWrap.value;
-    if (!el || props.signups.length < 2) return;
-    const rect = el.getBoundingClientRect();
-    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    hoverIndex.value = Math.round(ratio * (props.signups.length - 1));
-};
-const onChartLeave = () => (hoverIndex.value = null);
-
-// Percentage positions of the active point within the plotting box.
-const hoverLeftPct = computed(() =>
-    hoverIndex.value === null ? 0 : (signupPts.value[hoverIndex.value].x / CW) * 100,
-);
-const hoverTopPct = computed(() =>
-    hoverIndex.value === null ? 0 : (signupPts.value[hoverIndex.value].y / CH) * 100,
-);
-// The dates are plain Indian calendar days; read as local so no browser shifts them.
-const formatDay = (iso: string) =>
-    new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-
-// --- Application funnel composition ---
-const funnelSegments = computed(() => {
-    const b = props.applicationBreakdown;
-    const total = b.pending + b.accepted + b.rejected + b.withdrawn || 1;
-    return [
-        { key: 'accepted', label: 'Accepted', value: b.accepted, color: '#4f6b4a', pct: (b.accepted / total) * 100 },
-        { key: 'pending', label: 'Pending', value: b.pending, color: '#f5a623', pct: (b.pending / total) * 100 },
-        { key: 'rejected', label: 'Rejected', value: b.rejected, color: '#f43f7a', pct: (b.rejected / total) * 100 },
-        { key: 'withdrawn', label: 'Withdrawn', value: b.withdrawn, color: '#94a3b8', pct: (b.withdrawn / total) * 100 },
-    ];
-});
-const funnelTotal = computed(() => funnelSegments.value.reduce((a, s) => a + s.value, 0));
-
-// --- Things needing admin attention ---
-const attention = computed(() => [
-    { label: 'Pending KYC reviews', value: props.stats.pendingKyc, href: '/admin/kyc', icon: ShieldCheck, tone: 'amber' },
-    { label: 'Jobs awaiting review', value: props.stats.jobsInReview, href: '/admin/jobs?status=review', icon: Briefcase, tone: 'amber' },
-    { label: 'Suspended accounts', value: props.stats.suspended, href: '/admin/users', icon: Ban, tone: 'rose' },
-]);
-const attentionTone: Record<string, string> = {
-    amber: 'bg-amber-500/10 text-amber-600 dark:text-amber-300',
-    rose: 'bg-rose-500/10 text-rose-600 dark:text-rose-300',
-};
-
-// --- Recent users ---
-const roleBadge: Record<string, string> = {
-    worker: 'bg-orange-500/10 text-orange-600 dark:text-orange-300',
-    employer: 'bg-blue-500/10 text-blue-600 dark:text-blue-300',
-    admin: 'bg-amber-500/10 text-amber-600 dark:text-amber-300',
-};
-const avatarTone: Record<string, string> = {
-    worker: 'bg-primary',
-    employer: 'bg-gradient-to-br from-blue-500 to-indigo-600',
-    admin: 'bg-gradient-to-br from-amber-500 to-orange-600',
-};
 const initials = (name: string) =>
     name
         .split(' ')
@@ -188,212 +135,152 @@ const initials = (name: string) =>
 <template>
     <Head title="Admin Overview" />
 
-    <div class="flex w-full flex-col gap-5 p-4 md:p-6 lg:p-8">
-        <PageHeader :icon="Gauge" title="Platform Overview" description="Live health of the Super Karigar marketplace" />
+    <div class="overview flex w-full flex-col gap-5 p-4 md:p-6 lg:p-8">
+        <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+            <h1 class="font-display text-2xl font-semibold tracking-tight md:text-3xl">{{ firstName ? `Namaste, ${firstName}` : 'Overview' }}</h1>
+            <p class="text-sm text-muted-foreground">{{ day(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) }}</p>
+        </header>
 
-        <!-- Primary KPI tiles -->
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div
-                v-for="t in tiles"
-                :key="t.label"
-                class="group rounded-2xl border bg-card p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-            >
-                <div class="flex items-center justify-between">
-                    <span class="text-sm font-medium text-muted-foreground">{{ t.label }}</span>
-                    <span class="flex size-9 items-center justify-center rounded-xl" :class="toneClass[t.tone]">
-                        <component :is="t.icon" class="size-4.5" />
-                    </span>
-                </div>
-                <div class="mt-3.5 text-3xl font-bold tabular-nums tracking-tight">
-                    {{ new Intl.NumberFormat('en-IN').format(t.value) }}
-                </div>
-                <div class="mt-1.5 flex items-center gap-2">
-                    <span
-                        v-if="t.delta > 0"
-                        class="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-300"
-                    >
-                        <ArrowUpRight class="size-3" />{{ t.delta }}
-                    </span>
-                    <span class="text-xs text-muted-foreground">
-                        {{ t.delta > 0 ? 'this week' : (t.sub ?? 'no change this week') }}
-                    </span>
-                    <span v-if="t.delta > 0 && t.sub" class="text-xs text-muted-foreground">· {{ t.sub }}</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Signups chart + revenue -->
-        <div class="grid gap-5 lg:grid-cols-3">
-            <!-- Signups area chart -->
-            <div class="rounded-2xl border bg-card p-6 shadow-sm lg:col-span-2">
-                <div class="flex items-start justify-between">
+        <!-- Money and today -->
+        <section class="grid overflow-hidden rounded-xl bg-sidebar text-[hsl(38_40%_94%)] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+            <div class="p-6 md:p-8">
+                <p class="text-sm text-[hsl(32_16%_72%)]">Collected this month, with GST</p>
+                <p class="mt-2 font-display text-5xl font-semibold tracking-tight md:text-6xl">{{ inr(stats.collectedThisMonth) }}</p>
+                <dl class="mt-7 flex flex-wrap gap-x-10 gap-y-4 text-sm">
                     <div>
-                        <h2 class="text-sm font-semibold">New signups</h2>
-                        <p class="text-xs text-muted-foreground">Last 14 days</p>
+                        <dt class="text-[hsl(32_16%_72%)]">Last month</dt>
+                        <dd class="mt-0.5 text-lg font-semibold tabular-nums">{{ inr(stats.collectedLastMonth) }}</dd>
                     </div>
-                    <div class="text-right">
-                        <div class="text-2xl font-bold tabular-nums">{{ totalSignups }}</div>
-                        <div class="text-xs text-muted-foreground">total joined</div>
+                    <div>
+                        <dt class="text-[hsl(32_16%_72%)]">Live plans</dt>
+                        <dd class="mt-0.5 text-lg font-semibold tabular-nums">{{ num(stats.activeSubscriptions) }}</dd>
                     </div>
-                </div>
+                    <div>
+                        <dt class="text-[hsl(32_16%_72%)]">Their value per 30 days, before GST</dt>
+                        <dd class="mt-0.5 text-lg font-semibold tabular-nums">{{ inr(stats.mrr) }}</dd>
+                    </div>
+                </dl>
+            </div>
+            <div class="border-t border-white/10 p-6 md:p-8 lg:border-t-0 lg:border-l">
+                <p class="text-sm text-[hsl(32_16%_72%)]">Today</p>
+                <ul class="mt-3 divide-y divide-white/10">
+                    <li v-for="f in todayFacts" :key="f.label">
+                        <component :is="f.href ? Link : 'div'" :href="f.href ?? undefined" class="group flex items-baseline justify-between gap-4 py-2.5" :class="f.href && 'hover:text-white'">
+                            <span class="text-sm">{{ f.label }} <span v-if="f.note" class="ml-1 text-xs text-[hsl(32_16%_72%)]">{{ f.note }}</span></span>
+                            <span class="text-xl font-semibold tabular-nums">{{ num(f.value) }}</span>
+                        </component>
+                    </li>
+                </ul>
+            </div>
+        </section>
 
-                <div
-                    ref="chartWrap"
-                    class="relative mt-5 select-none"
-                    @mousemove="onChartMove"
-                    @mouseleave="onChartLeave"
-                >
-                    <svg class="w-full" :viewBox="`0 0 ${CW} ${CH}`" fill="none" preserveAspectRatio="none" aria-hidden="true">
-                        <defs>
-                            <linearGradient id="signup-area" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stop-color="#bf3a16" stop-opacity="0.24" />
-                                <stop offset="100%" stop-color="#bf3a16" stop-opacity="0" />
-                            </linearGradient>
-                        </defs>
-                        <line
-                            v-for="g in 3"
-                            :key="g"
-                            x1="0"
-                            :x2="CW"
-                            :y1="(CH / 4) * g"
-                            :y2="(CH / 4) * g"
-                            stroke="currentColor"
-                            class="text-border"
-                            stroke-dasharray="3 7"
-                        />
-                        <path :d="signupArea" fill="url(#signup-area)" />
-                        <path :d="signupLine" stroke="#bf3a16" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+        <!-- Waiting for a decision -->
+        <section class="flex flex-wrap items-center gap-2" aria-label="Waiting for you">
+            <span class="mr-1 text-sm font-medium">Waiting for you</span>
+            <Link
+                v-for="w in waiting"
+                :key="w.label"
+                :href="w.href"
+                class="inline-flex items-center gap-2 rounded-lg border bg-card py-1.5 pr-3 pl-2.5 text-sm transition hover:border-primary hover:text-primary"
+            >
+                <component :is="w.icon" class="size-4 text-primary" />
+                {{ w.label }}
+                <span class="font-semibold tabular-nums">{{ num(w.value) }}</span>
+            </Link>
+            <span v-if="waiting.length === 0" class="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><CheckCircle2 class="size-4 text-emerald-600" /> Nothing. You are all caught up.</span>
+        </section>
+
+        <!-- The four totals, one joined panel -->
+        <section class="grid overflow-hidden rounded-xl border bg-border sm:grid-cols-2 xl:grid-cols-4" style="gap: 1px">
+            <component :is="f.href ? Link : 'div'" v-for="f in figures" :key="f.label" :href="f.href ?? undefined" class="flex flex-col bg-card p-5 transition" :class="f.href && 'hover:bg-accent/40'">
+                <span class="text-sm text-muted-foreground">{{ f.label }}</span>
+                <span class="mt-1.5 flex items-end justify-between gap-4">
+                    <span class="font-display text-3xl font-semibold tracking-tight">{{ num(f.value) }}</span>
+                    <svg viewBox="0 0 100 28" preserveAspectRatio="none" class="h-8 w-24 overflow-visible" fill="none" aria-hidden="true">
+                        <path :d="spark(f.series)" stroke="var(--viz-1)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
                     </svg>
+                </span>
+                <span class="mt-2 text-xs text-muted-foreground">
+                    <span v-if="f.delta > 0" class="font-semibold text-emerald-700 dark:text-emerald-300">+{{ num(f.delta) }} this week</span>
+                    <template v-else>None new this week</template>
+                    <template v-if="f.note"> · {{ f.note }}</template>
+                </span>
+            </component>
+        </section>
 
-                    <!-- Hover crosshair + active point -->
-                    <template v-if="hoverIndex !== null">
-                        <div
-                            class="pointer-events-none absolute top-0 bottom-6 w-px bg-orange-500/40"
-                            :style="{ left: `${hoverLeftPct}%` }"
-                        />
-                        <div
-                            class="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-orange-500 bg-white shadow"
-                            :style="{ left: `${hoverLeftPct}%`, top: `calc(${hoverTopPct}% * 0.92)` }"
-                        />
-                        <div
-                            class="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg border bg-popover px-2.5 py-1.5 text-center shadow-lg"
-                            :style="{ left: `${Math.min(88, Math.max(12, hoverLeftPct))}%`, top: `calc(${hoverTopPct}% * 0.92 - 10px)` }"
-                        >
-                            <div class="text-sm font-bold tabular-nums leading-none">{{ signups[hoverIndex].count }}</div>
-                            <div class="mt-0.5 text-[10px] text-muted-foreground">{{ formatDay(signups[hoverIndex].date) }}</div>
-                        </div>
-                    </template>
-
-                    <!-- X axis: first / mid / last -->
-                    <div class="mt-2 flex justify-between text-[10px] tabular-nums text-muted-foreground">
-                        <span>{{ formatDay(signups[0].date) }}</span>
-                        <span>{{ formatDay(signups[Math.floor(signups.length / 2)].date) }}</span>
-                        <span>{{ formatDay(signups[signups.length - 1].date) }}</span>
+        <div class="grid gap-5 xl:grid-cols-3">
+            <!-- New sign-ups -->
+            <section class="rounded-xl border bg-card p-6 xl:col-span-2">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-semibold">New sign-ups</h2>
+                        <p class="text-sm text-muted-foreground">{{ num(joined) }} in the last 14 days</p>
+                    </div>
+                    <div class="flex gap-4 text-xs text-muted-foreground">
+                        <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] bg-(--viz-1)" /> Karigars</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-[3px] bg-(--viz-2)" /> Employers</span>
                     </div>
                 </div>
-                <p class="mt-3 text-xs text-muted-foreground">
-                    <template v-if="peakDay">Peak day: {{ formatDay(peakDay.date) }}, {{ peakDay.count }} new {{ peakDay.count === 1 ? 'user' : 'users' }}</template>
-                    <template v-else>No one joined in the last 14 days.</template>
-                </p>
-            </div>
 
-            <!-- Revenue hero -->
-            <div class="relative overflow-hidden rounded-2xl bg-primary p-6 text-white shadow-lg shadow-orange-500/25">
-                <div class="absolute -right-8 -top-8 size-32 rounded-full bg-white/10" />
-                <div class="absolute -bottom-10 -left-6 size-28 rounded-full bg-white/10" />
-                <div class="relative">
-                    <div class="flex items-center gap-2 text-sm font-medium text-white/90">
-                        <IndianRupee class="size-4" /> Collected this month
+                <div class="mt-6 flex gap-3" aria-hidden="true">
+                    <div class="flex h-56 w-7 flex-col justify-between text-right text-xs text-muted-foreground tabular-nums">
+                        <span class="-translate-y-1/2">{{ num(axisTop) }}</span><span>{{ num(axisTop / 2) }}</span><span class="translate-y-1/2">0</span>
                     </div>
-                    <div class="mt-3 text-4xl font-bold tracking-tight tabular-nums">{{ inr(stats.collectedThisMonth) }}</div>
-                    <div class="mt-1 inline-flex items-center gap-1 text-xs text-white/80">
-                        <TrendingUp class="size-3.5" /> Incl. GST · last month {{ inr(stats.collectedLastMonth) }}
-                    </div>
-
-                    <div class="mt-5 border-t border-white/20 pt-4">
-                        <div class="text-2xl font-bold tabular-nums">{{ inr(stats.mrr) }}</div>
-                        <div class="text-xs text-white/80">Run-rate per 30 days from live plans, before GST</div>
-                    </div>
-
-                    <div class="mt-4 flex items-center justify-between border-t border-white/20 pt-4">
-                        <div>
-                            <div class="text-2xl font-bold tabular-nums">{{ stats.activeSubscriptions }}</div>
-                            <div class="text-xs text-white/80">Live plans</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="relative h-56" @mouseleave="hovered = null">
+                            <div v-for="line in [0, 50, 100]" :key="line" class="absolute inset-x-0 h-px bg-border" :style="{ top: `${line}%` }" />
+                            <div class="absolute inset-0 flex">
+                                <div v-for="(d, i) in days" :key="d.date" class="relative flex flex-1 items-end justify-center" @mouseenter="hovered = i" @click="hovered = i">
+                                    <div class="flex h-full w-3/5 max-w-6 flex-col justify-end gap-0.5 transition-opacity" :class="hovered !== null && hovered !== i && 'opacity-40'">
+                                        <div v-if="d.employers" class="rounded-t bg-(--viz-2)" :style="{ height: `${(d.employers / axisTop) * 100}%` }" />
+                                        <div v-if="d.karigars" class="bg-(--viz-1)" :class="!d.employers && 'rounded-t'" :style="{ height: `${(d.karigars / axisTop) * 100}%` }" />
+                                    </div>
+                                    <div
+                                        v-if="hovered === i"
+                                        class="pointer-events-none absolute top-0 z-10 w-36 rounded-lg border bg-popover p-2.5 text-xs shadow-md"
+                                        :class="i > days.length / 2 ? 'right-full' : 'left-full'"
+                                    >
+                                        <div class="font-semibold">{{ day(d.date, { weekday: 'short', day: 'numeric', month: 'short' }) }}</div>
+                                        <div class="mt-1 flex justify-between"><span class="text-muted-foreground">Karigars</span><span class="font-semibold tabular-nums">{{ d.karigars }}</span></div>
+                                        <div class="flex justify-between"><span class="text-muted-foreground">Employers</span><span class="font-semibold tabular-nums">{{ d.employers }}</span></div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                        <Link
-                            href="/admin/plans"
-                            class="inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold backdrop-blur transition hover:bg-white/25"
-                        >
-                            Plans <ArrowRight class="size-3.5" />
-                        </Link>
+                        <div class="mt-2 flex text-xs text-muted-foreground">
+                            <span v-for="(d, i) in days" :key="d.date" class="flex-1 text-center whitespace-nowrap"><template v-if="(days.length - 1 - i) % 3 === 0">{{ day(d.date) }}</template></span>
+                        </div>
                     </div>
                 </div>
-            </div>
+                <table class="sr-only">
+                    <caption>New sign-ups per day</caption>
+                    <thead><tr><th>Day</th><th>Karigars</th><th>Employers</th></tr></thead>
+                    <tbody><tr v-for="d in days" :key="d.date"><td>{{ day(d.date) }}</td><td>{{ d.karigars }}</td><td>{{ d.employers }}</td></tr></tbody>
+                </table>
+            </section>
+
+            <!-- What came of the applications -->
+            <section class="flex flex-col rounded-xl border bg-card p-6">
+                <h2 class="text-base font-semibold">Applications</h2>
+                <p class="text-sm text-muted-foreground">{{ stats.applications ? 'Where they stand now' : 'None sent yet' }}</p>
+                <dl class="mt-6 flex flex-1 flex-col justify-around gap-5">
+                    <div v-for="o in outcomes" :key="o.label">
+                        <div class="flex items-baseline justify-between text-sm">
+                            <dt>{{ o.label }}</dt>
+                            <dd class="tabular-nums"><span class="text-base font-semibold">{{ num(o.value) }}</span> <span class="ml-1 inline-block w-9 text-right text-xs text-muted-foreground">{{ o.share }}%</span></dd>
+                        </div>
+                        <div class="mt-1.5 h-1.5 rounded-full bg-muted"><div class="h-full rounded-full bg-(--viz-1)" :style="{ width: `${o.share}%` }" /></div>
+                    </div>
+                </dl>
+            </section>
         </div>
 
-        <!-- Application funnel + needs attention -->
-        <div class="grid gap-5 lg:grid-cols-3">
-            <!-- Application funnel -->
-            <div class="rounded-2xl border bg-card p-6 shadow-sm lg:col-span-2">
-                <div class="flex items-baseline justify-between">
-                    <h2 class="text-sm font-semibold">Applications funnel</h2>
-                    <span class="text-xs text-muted-foreground">{{ funnelTotal }} total</span>
-                </div>
-
-                <div v-if="funnelTotal > 0" class="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-full">
-                    <div
-                        v-for="s in funnelSegments"
-                        :key="s.key"
-                        :style="{ width: `${s.pct}%`, background: s.color }"
-                        class="first:rounded-l-full last:rounded-r-full"
-                        :title="`${s.label}: ${s.value}`"
-                    />
-                </div>
-                <div v-else class="mt-4 rounded-lg bg-muted py-6 text-center text-xs text-muted-foreground">
-                    No applications yet
-                </div>
-
-                <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <div v-for="s in funnelSegments" :key="s.key" class="flex items-center gap-2">
-                        <span class="size-2.5 shrink-0 rounded-full" :style="{ background: s.color }" />
-                        <div class="min-w-0">
-                            <div class="text-lg font-bold tabular-nums leading-none">{{ s.value }}</div>
-                            <div class="truncate text-xs text-muted-foreground">{{ s.label }}</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Needs attention -->
-            <div class="rounded-2xl border bg-card p-6 shadow-sm">
-                <h2 class="text-sm font-semibold">Needs attention</h2>
-                <div class="mt-4 flex flex-col gap-3">
-                    <Link
-                        v-for="a in attention"
-                        :key="a.label"
-                        :href="a.href"
-                        class="flex items-center justify-between gap-3 rounded-xl border p-3 transition hover:bg-muted/50"
-                    >
-                        <div class="flex items-center gap-3">
-                            <span class="flex size-9 items-center justify-center rounded-xl" :class="attentionTone[a.tone]">
-                                <component :is="a.icon" class="size-4.5" />
-                            </span>
-                            <span class="text-sm font-medium">{{ a.label }}</span>
-                        </div>
-                        <div class="flex items-center gap-1.5">
-                            <span class="text-lg font-bold tabular-nums">{{ a.value }}</span>
-                            <ArrowRight class="size-4 text-muted-foreground" />
-                        </div>
-                    </Link>
-                </div>
-            </div>
-        </div>
-
+        <div class="grid gap-5 xl:grid-cols-3">
         <!-- Sign-ups by state and city -->
-        <div class="rounded-2xl border bg-card shadow-sm">
+        <div class="self-start overflow-hidden rounded-xl border bg-card xl:col-span-2">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b px-6 py-4">
-                <h2 class="text-sm font-semibold">Sign-ups and jobs by state and city</h2>
-                <span class="text-xs text-muted-foreground">People by their profile location, job posts by the job’s location</span>
+                <h2 class="text-base font-semibold">Where they are</h2>
+                <span class="text-xs text-muted-foreground">People by profile, jobs by the job’s own location</span>
             </div>
             <div class="grid grid-cols-[minmax(0,1fr)_3.75rem_4rem_2.5rem] sm:grid-cols-[minmax(0,1fr)_3.75rem_4rem_2.75rem_2.75rem] gap-x-3 border-b px-6 py-2 text-xs sm:gap-x-6 font-medium text-muted-foreground">
                 <span>State and city</span>
@@ -441,41 +328,40 @@ const initials = (name: string) =>
             </div>
         </div>
 
-        <!-- Recent signups -->
-        <div class="rounded-2xl border bg-card shadow-sm">
-            <div class="flex items-center justify-between border-b px-6 py-4">
-                <h2 class="text-sm font-semibold">Recent signups</h2>
-                <Link href="/admin/users" class="inline-flex items-center gap-1 text-xs font-medium text-orange-600 hover:underline dark:text-orange-400">
-                    View all users <ArrowRight class="size-3.5" />
-                </Link>
-            </div>
-            <div class="divide-y">
-                <div v-for="u in recentUsers" :key="u.id" class="flex items-center justify-between gap-3 px-6 py-3">
-                    <div class="flex min-w-0 items-center gap-3">
-                        <span
-                            class="flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                            :class="avatarTone[u.role] ?? 'bg-muted-foreground'"
-                        >
-                            {{ initials(u.name) }}
-                        </span>
-                        <div class="min-w-0">
-                            <div class="truncate font-medium">{{ u.name }}</div>
+            <!-- The newest accounts -->
+            <section class="self-start overflow-hidden rounded-xl border bg-card">
+                <div class="flex items-center justify-between border-b px-6 py-4">
+                    <h2 class="text-base font-semibold">Just joined</h2>
+                    <Link href="/admin/users" class="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">All users <ArrowRight class="size-3.5" /></Link>
+                </div>
+                <ul class="divide-y">
+                    <li v-for="u in recentUsers" :key="u.id" class="flex items-center gap-3 px-6 py-3">
+                        <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">{{ initials(u.name) }}</span>
+                        <div class="min-w-0 flex-1">
+                            <div class="truncate text-sm font-medium">{{ u.name }}</div>
                             <div class="truncate text-xs text-muted-foreground">{{ u.contact }}</div>
-                            <div class="text-xs text-muted-foreground sm:hidden">{{ adminDateTime(u.created_at) }}</div>
                         </div>
-                    </div>
-                    <div class="flex shrink-0 items-center gap-2">
-                        <span class="hidden text-xs text-muted-foreground sm:inline">{{ adminDateTime(u.created_at) }}</span>
-                        <span v-if="u.suspended_at" class="rounded-full bg-rose-500/10 px-2 py-0.5 text-xs font-semibold text-rose-600 dark:text-rose-400">
-                            Suspended
-                        </span>
-                        <span class="rounded-full px-2 py-0.5 text-xs font-semibold capitalize" :class="roleBadge[u.role]">{{ u.role === 'worker' ? 'karigar' : u.role }}</span>
-                    </div>
-                </div>
-                <div v-if="recentUsers.length === 0" class="px-6 py-12 text-center text-sm text-muted-foreground">
-                    No signups yet.
-                </div>
-            </div>
+                        <div class="shrink-0 text-right text-xs">
+                            <div class="font-medium capitalize" :class="u.suspended_at && 'text-rose-600 dark:text-rose-400'">{{ u.suspended_at ? 'Suspended' : u.role === 'worker' ? 'Karigar' : u.role }}</div>
+                            <div class="text-muted-foreground">{{ adminDateTime(u.created_at) }}</div>
+                        </div>
+                    </li>
+                </ul>
+                <p v-if="recentUsers.length === 0" class="px-6 py-12 text-center text-sm text-muted-foreground">No one has joined yet.</p>
+            </section>
         </div>
     </div>
 </template>
+
+<style scoped>
+/* Checked for colour-blind separation and contrast on the card, light and dark. */
+.overview {
+    --viz-1: #bf3a16;
+    --viz-2: #257de0;
+}
+
+.dark .overview {
+    --viz-1: #e0633a;
+    --viz-2: #338ced;
+}
+</style>

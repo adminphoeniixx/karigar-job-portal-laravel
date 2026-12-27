@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property bool $has_missing_documents
  * @property array<string, array<string, mixed>>|null $checks
  * @property bool $auto_verified
+ * @property array<string, array{file: string, result: string, checked_at?: string}>|null $photo_checks
  * @property string|null $aadhaar_last4
  * @property KycStatus $status
  * @property int|null $reviewed_by
@@ -38,7 +39,7 @@ class KycDocument extends Model
         'address_proof_type', 'address_proof_doc_path',
         'reviewed_by', 'reviewed_at', 'remarks',
         'business_type', 'missing_documents', 'has_missing_documents',
-        'checks', 'auto_verified', 'aadhaar_last4',
+        'checks', 'auto_verified', 'aadhaar_last4', 'photo_checks',
     ];
 
     /**
@@ -48,7 +49,7 @@ class KycDocument extends Model
      */
     protected $hidden = [
         'pan_number', 'aadhaar_number', 'aadhaar_hash',
-        'pan_doc_path', 'aadhaar_doc_path', 'gst_doc_path', 'address_proof_doc_path', 'missing_documents', 'checks',
+        'pan_doc_path', 'aadhaar_doc_path', 'gst_doc_path', 'address_proof_doc_path', 'missing_documents', 'checks', 'photo_checks',
     ];
 
     /**
@@ -65,6 +66,7 @@ class KycDocument extends Model
             'has_missing_documents' => 'boolean',
             'checks' => 'encrypted:array',
             'auto_verified' => 'boolean',
+            'photo_checks' => 'array',
             'status' => KycStatus::class,
             'reviewed_at' => 'datetime',
         ];
@@ -122,6 +124,56 @@ class KycDocument extends Model
     }
 
     /**
+     * Every document photo on file: `pan` and the like, or `alt-pan` for the ID
+     * sent in its place. With the kind of document it should be and its number.
+     *
+     * @return array<string, array{path: string, document: string, label: string, number: string|null}>
+     */
+    public function photos(): array
+    {
+        $photos = [];
+
+        foreach (KycRequirements::DOCUMENTS as $doc => $about) {
+            if (($path = self::pathFor($this, $doc)) !== null) {
+                $kind = $doc === 'address_proof' ? (string) $this->address_proof_type : $doc;
+                $photos[$doc] = [
+                    'path' => $path,
+                    'document' => $kind,
+                    'label' => $doc === 'address_proof' ? (KycRequirements::ADDRESS_PROOF_TYPES[$kind] ?? $about['label']) : $about['label'],
+                    'number' => match ($doc) {
+                        'aadhaar' => $this->aadhaar_number ?? $this->aadhaar_last4,
+                        'pan' => $this->pan_number,
+                        'gst' => $this->user?->employerProfile?->gstin,
+                        default => null,
+                    },
+                ];
+            }
+        }
+
+        foreach ($this->missing_documents ?? [] as $doc => $alt) {
+            if (($alt['doc_path'] ?? null) !== null) {
+                $photos['alt-'.$doc] = [
+                    'path' => $alt['doc_path'],
+                    'document' => (string) $alt['alt_type'],
+                    'label' => KycRequirements::ALTERNATES[$doc][$alt['alt_type']] ?? (string) $alt['alt_type'],
+                    'number' => $alt['alt_number'] ?? null,
+                ];
+            }
+        }
+
+        return $photos;
+    }
+
+    /** What the photo check said about the file there now; null when it was not checked. */
+    public function photoResult(string $key): ?string
+    {
+        $check = ($this->photo_checks ?? [])[$key] ?? null;
+        $path = $this->photos()[$key]['path'] ?? null;
+
+        return $check !== null && $path !== null && $check['file'] === hash('sha256', $path) ? $check['result'] : null;
+    }
+
+    /**
      * Column holding one document's proof file.
      */
     public static function pathColumn(string $doc): string
@@ -157,6 +209,7 @@ class KycDocument extends Model
                     'proof_type' => $this->address_proof_type,
                     'proof_type_label' => KycRequirements::ADDRESS_PROOF_TYPES[(string) $this->address_proof_type] ?? null,
                     'has_file' => $this->address_proof_doc_path !== null,
+                    ...($forAdmin ? ['photo_check' => $this->photoResult($doc)] : []),
                     'alternate' => null,
                     'check' => null,
                 ];
@@ -168,6 +221,7 @@ class KycDocument extends Model
                 return $entry + [
                     'number' => null,
                     'has_file' => false,
+                    ...($forAdmin ? ['photo_check' => $this->photoResult('alt-'.$doc)] : []),
                     'alternate' => [
                         'type' => $alt['alt_type'],
                         'label' => KycRequirements::ALTERNATES[$doc][$alt['alt_type']] ?? $alt['alt_type'],
@@ -188,6 +242,7 @@ class KycDocument extends Model
             return $entry + [
                 'number' => $number,
                 'has_file' => self::pathFor($this, $doc) !== null,
+                ...($forAdmin ? ['photo_check' => $this->photoResult($doc)] : []),
                 'alternate' => null,
                 'check' => $this->checkSummary($doc, $forAdmin),
             ];

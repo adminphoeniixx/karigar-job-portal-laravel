@@ -97,15 +97,10 @@ class ScreeningWebhookController extends Controller
             return response()->json(['message' => 'A recording file of up to 25 MB is required.'], 422);
         }
 
-        $call = ScreeningCall::where('provider_call_id', (string) $request->input('call_id'))->first();
+        $call = ScreeningCall::where('provider_call_id', (string) $request->input('call_id'))->first()
+            ?? VerificationCall::where('provider_call_id', (string) $request->input('call_id'))->first();
 
-        // Verification calls are not kept as audio: the transcript is enough
-        // for the admin, and there is no employer to play it to.
-        if ($call === null && VerificationCall::where('provider_call_id', (string) $request->input('call_id'))->exists()) {
-            return response()->json(['handled' => false]);
-        }
-
-        // Nor are the one-minute interview reminders.
+        // The one-minute interview reminders are not kept as audio.
         if ($call === null && InterviewReminderCall::where('provider_call_id', (string) $request->input('call_id'))->exists()) {
             return response()->json(['handled' => false]);
         }

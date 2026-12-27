@@ -152,7 +152,7 @@ class LegalDocuments
                     self::list([
                         'Your account — for as long as it is open.',
                         'Identity documents — kept while your account is open so you do not have to submit them twice, and deleted when you close it.',
-                        'Call recordings and transcripts — kept while the application they belong to is live.',
+                        'Call recordings and transcripts — kept while the application they belong to is live. Calls about finishing your KYC are kept while your account is open, and only our own team can listen to them.',
                         'Invoices and payment records — kept as long as tax law requires, even after you leave.',
                     ]),
                     self::paragraph('When you delete your account we remove your personal information. Some things survive in a form that no longer identifies you: reviews you left about someone else, and records we are legally obliged to keep.'),

@@ -56,7 +56,8 @@ post jobs, or just the verified badge), then the steps **one per reply**, checki
   them we never ask for an OTP on the phone. It says verification is free and promises no review time.
 
 Outcomes: `will_verify`, `needs_help`, `not_interested`, `callback_later`, `unclear`, plus an
-English summary and the transcript. Both are shown under "Calls made". The recording is not kept.
+English summary and the transcript. Both are shown under "Calls made". The audio is kept too
+(private Bunny disk, `recording_path`), plays only in the admin panel, and is deleted with the account.
 
 ## Analysis tab
 

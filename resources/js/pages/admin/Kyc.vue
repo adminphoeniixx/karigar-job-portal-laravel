@@ -14,6 +14,8 @@ import { useAdminAccess } from '@/composables/useAdminAccess';
 import { useListFilters } from '@/composables/useListFilters';
 import { adminDateTime } from '@/lib/adminDate';
 
+type PhotoCheck = 'queued' | 'ok' | 'number_unread' | 'wrong_number' | 'wrong_document' | 'unreadable' | 'locked' | 'error';
+
 interface DocSummary {
     type: 'aadhaar' | 'pan' | 'gst' | 'address_proof';
     label: string;
@@ -22,6 +24,8 @@ interface DocSummary {
     missing: boolean;
     number: string | null;
     has_file: boolean;
+    // What our own server read off the photo; null when it was not checked.
+    photo_check: PhotoCheck | null;
     alternate: { type: string; label: string; number: string | null; has_file: boolean; reason: string | null } | null;
     // What Decentro found; null when the number was not checked automatically.
     check: {
@@ -115,9 +119,30 @@ const selectedRows = computed<KycRow[]>(() => props.documents.data.filter((row) 
 // Short names, so a row stays on one line; the full name shows on hover and in the review.
 const docShort: Record<DocSummary['type'], string> = { aadhaar: 'Aadhaar', pan: 'PAN', gst: 'GST', address_proof: 'Address' };
 
+const photoText: Record<PhotoCheck, string> = {
+    queued: 'Photo: waiting to be checked',
+    ok: 'Photo: right document, number matches',
+    number_unread: 'Photo: readable, compare the number yourself',
+    wrong_number: 'Photo: shows a different number',
+    wrong_document: 'Photo: this is another document',
+    unreadable: 'Photo: not this document, or too blurred',
+    locked: 'PDF is locked with a password',
+    error: 'Photo could not be checked',
+};
+const photoWrong = (d: DocSummary) => d.photo_check !== null && ['wrong_number', 'wrong_document', 'unreadable', 'locked'].includes(d.photo_check);
+const photoTone = (d: DocSummary) =>
+    photoWrong(d)
+        ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+        : d.photo_check === 'ok'
+          ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+          : 'bg-muted text-muted-foreground';
+
 // A document chip in the table: green when checked, amber when an alternate is sent,
 // red when no file came in, and blue when a file is there but not checked yet.
 const docTone = (d: DocSummary) => {
+    if (photoWrong(d)) {
+        return 'bg-rose-500/10 text-rose-600 dark:text-rose-300';
+    }
     if (d.missing) {
         return 'bg-amber-500/10 text-amber-700 dark:text-amber-300';
     }
@@ -212,7 +237,7 @@ const docTone = (d: DocSummary) => {
                             </td>
                             <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-1">
-                                    <span v-for="d in row.documents" :key="d.type" class="rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap" :class="docTone(d)" :title="d.label">
+                                    <span v-for="d in row.documents" :key="d.type" class="rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap" :class="docTone(d)" :title="d.photo_check ? `${d.label}. ${photoText[d.photo_check]}` : d.label">
                                         {{ docShort[d.type] ?? d.label }}
                                     </span>
                                 </div>
@@ -309,6 +334,11 @@ const docTone = (d: DocSummary) => {
                             :class="d.missing ? 'border-amber-500/40 bg-amber-500/5' : ''"
                         >
                             <div class="text-xs font-semibold text-muted-foreground uppercase">{{ d.label }}</div>
+                            <div v-if="d.photo_check" class="mt-1.5 flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium" :class="photoTone(d)">
+                                <AlertTriangle v-if="photoWrong(d)" class="size-3.5 shrink-0" />
+                                <CircleCheck v-else-if="d.photo_check === 'ok'" class="size-3.5 shrink-0" />
+                                {{ photoText[d.photo_check] }}
+                            </div>
                             <template v-if="d.missing && d.alternate">
                                 <div class="mt-1 font-medium">Not available → {{ d.alternate.label }}</div>
                                 <div v-if="d.alternate.number" class="font-mono text-xs">{{ d.alternate.number }}</div>

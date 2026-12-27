@@ -30,6 +30,7 @@ type SettingKey =
     | 'employer_verification_required'
     | 'worker_verification_required'
     | 'kyc_auto_verify_enabled'
+    | 'kyc_photo_send_back_enabled'
     | 'ai_job_check_enabled'
     | 'ai_auto_shortlist_enabled'
     | 'ai_auto_reject_enabled'
@@ -71,6 +72,7 @@ const form = reactive({
     employer_verification_required: props.settings.employer_verification_required,
     worker_verification_required: props.settings.worker_verification_required,
     kyc_auto_verify_enabled: props.settings.kyc_auto_verify_enabled,
+    kyc_photo_send_back_enabled: props.settings.kyc_photo_send_back_enabled,
     ai_job_check_enabled: props.settings.ai_job_check_enabled,
     ai_auto_shortlist_enabled: props.settings.ai_auto_shortlist_enabled,
     ai_auto_shortlist_threshold: props.settings.ai_auto_shortlist_threshold,
@@ -136,6 +138,14 @@ const toggles: { key: SettingKey; title: string; description: string }[] = [
             'For employers, a PAN that matches the one in the same DigiLocker is verified with it. If every document checks out and the names ' +
             'match, the user is verified instantly; anything else (other PANs, GSTINs, alternate IDs, ' +
             'Aadhaar typed by hand) still comes to KYC Review. When off, everything waits for you as before.',
+    },
+    {
+        key: 'kyc_photo_send_back_enabled',
+        title: 'Send wrong document photos back',
+        description:
+            'Every document photo is read on our own server; it never goes to an outside company. KYC Review always shows ' +
+            'what was found. When this is on, a photo that is not the document asked for, carries another number, or cannot ' +
+            'be read is turned down by itself, and the person is asked to upload it again. When off, you decide.',
     },
     {
         key: 'ai_job_check_enabled',

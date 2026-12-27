@@ -25,6 +25,7 @@ interface CallRow {
     language: string;
     summary: string | null;
     transcript: string | null;
+    recording_url: string | null;
     response: 'positive' | 'neutral' | 'negative' | null;
     problems: string[];
     failure_reason: string | null;
@@ -635,6 +636,8 @@ const sourceText = (c: CallRow) => {
                         <p v-if="c.summary" class="mt-2 text-sm">{{ c.summary }}</p>
                         <p v-if="c.problems.length" class="mt-1 text-xs text-muted-foreground">Problems: {{ c.problems.join(', ') }}</p>
                         <p v-if="!c.summary && c.failure_reason" class="mt-2 text-sm text-muted-foreground">Why: {{ failureLabel[c.failure_reason] ?? c.failure_reason.replaceAll('_', ' ') }}</p>
+
+                        <audio v-if="c.recording_url" :src="c.recording_url" controls preload="none" class="mt-2 h-10 w-full max-w-md" :aria-label="`Recording of the call with ${c.user?.name ?? 'a deleted account'}`" />
 
                         <div class="mt-2 flex flex-wrap items-center gap-3">
                             <button

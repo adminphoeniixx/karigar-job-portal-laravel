@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\ScreeningCall;
+use App\Models\VerificationCall;
 use App\Services\BunnyCdn;
 use App\Services\Screening\CallRecordings;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -23,7 +24,7 @@ class DeleteStoredFiles implements ShouldQueue
     /**
      * @param  list<string>  $privatePaths
      * @param  list<string>  $publicPaths
-     * @param  list<array{id: int, path: string}>  $recordings
+     * @param  list<array{id: int, path: string, kyc?: bool}>  $recordings
      */
     public function __construct(
         public array $privatePaths,
@@ -45,7 +46,7 @@ class DeleteStoredFiles implements ShouldQueue
 
         foreach ($this->recordings as $recording) {
             // The row is gone; its id and path are all delete() reads.
-            $call = (new ScreeningCall)->forceFill(['id' => $recording['id'], 'recording_path' => $recording['path']]);
+            $call = (($recording['kyc'] ?? false) ? new VerificationCall : new ScreeningCall)->forceFill(['id' => $recording['id'], 'recording_path' => $recording['path']]);
             $this->attempt(fn () => $calls->delete($call));
         }
     }

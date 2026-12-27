@@ -63,9 +63,9 @@ it('puts a signup on the Indian day it happened, not the UTC one', function () {
     $this->actingAs($this->admin)->get('/admin/overview')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('signups.13.date', '2026-11-17')
-            ->where('signups.12', ['date' => '2026-11-16', 'count' => 1])
-            ->where('signups.11.count', 0));
+            ->where('daily.karigars.13.date', '2026-11-17')
+            ->where('daily.karigars.12', ['date' => '2026-11-16', 'count' => 1])
+            ->where('daily.karigars.11.count', 0));
 });
 
 it('filters report signups by state the same way the CSV does', function () {

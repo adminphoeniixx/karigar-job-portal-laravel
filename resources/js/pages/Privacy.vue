@@ -263,7 +263,8 @@ const sections = computed(() => [
                     </li>
                     <li>
                         <strong>Call recordings and transcripts</strong> — kept while the
-                        application they belong to is live.
+                        application they belong to is live. Calls about finishing your KYC are kept
+                        while your account is open, and only our own team can listen to them.
                     </li>
                     <li>
                         <strong>Invoices and payment records</strong> — kept as long as tax law

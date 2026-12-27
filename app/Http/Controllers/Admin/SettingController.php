@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\CheckKycPhoto;
 use App\Jobs\ScoreApplication;
 use App\Models\Plan;
 use App\Models\Setting;
@@ -42,6 +43,7 @@ class SettingController extends Controller
                     (bool) config('services.kyc.worker_required', true),
                 ),
                 'kyc_auto_verify_enabled' => Setting::bool(KycAutoVerifier::ENABLED_KEY, true),
+                CheckKycPhoto::SEND_BACK_KEY => Setting::bool(CheckKycPhoto::SEND_BACK_KEY, false),
                 'ai_job_check_enabled' => JobModerator::enabled(),
                 // Without keys the auto-verify switch does nothing; the page says so.
                 'auto_verify_configured' => DigilockerClient::configured() || DecentroClient::configured(),
@@ -85,6 +87,7 @@ class SettingController extends Controller
             'employer_verification_required' => ['sometimes', 'boolean'],
             'worker_verification_required' => ['sometimes', 'boolean'],
             'kyc_auto_verify_enabled' => ['sometimes', 'boolean'],
+            CheckKycPhoto::SEND_BACK_KEY => ['sometimes', 'boolean'],
             'ai_job_check_enabled' => ['sometimes', 'boolean'],
             'ai_auto_shortlist_enabled' => ['required', 'boolean'],
             // Below 40 the model calls a candidate a "weak" match, so allow the
@@ -108,7 +111,7 @@ class SettingController extends Controller
         if (isset($data['employer_verification_required'])) {
             Setting::set('employer_verification_required', $data['employer_verification_required'] ? '1' : '0');
         }
-        foreach (['worker_verification_required' => WorkerVerification::KEY, 'kyc_auto_verify_enabled' => KycAutoVerifier::ENABLED_KEY, 'ai_job_check_enabled' => JobModerator::ENABLED_KEY] as $field => $key) {
+        foreach (['worker_verification_required' => WorkerVerification::KEY, 'kyc_auto_verify_enabled' => KycAutoVerifier::ENABLED_KEY, CheckKycPhoto::SEND_BACK_KEY => CheckKycPhoto::SEND_BACK_KEY, 'ai_job_check_enabled' => JobModerator::ENABLED_KEY] as $field => $key) {
             if (isset($data[$field])) {
                 Setting::set($key, $data[$field] ? '1' : '0');
             }
