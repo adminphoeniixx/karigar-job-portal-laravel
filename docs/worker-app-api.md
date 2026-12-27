@@ -288,6 +288,9 @@ sees every job. Paused jobs (employer's plan ran out) never appear.
 `feed.location`: `current` (from `lat`/`lng`) | `profile` | `city` | `none`.
 `feed.categories` empty: not filtered by category.
 
+`wage_min` / `wage_max` (rupees a month, optional) narrow the feed and the search to jobs whose salary
+range meets them; a job with no salary is left out.
+
 **Search** (any of `q`, `state`, `city`, `category`, `skill`): the full
 Typesense search across every job, as before; `lat`/`lng`/`radius` filter by
 distance there. No `feed` block, and `distance_km` is `null`.

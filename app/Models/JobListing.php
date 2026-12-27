@@ -754,6 +754,20 @@ class JobListing extends Model
     }
 
     /**
+     * Jobs whose monthly salary range meets the range asked for. A job that
+     * names no salary is left out.
+     *
+     * @param  Builder<JobListing>  $query
+     */
+    public function scopePaying(Builder $query, mixed $from, mixed $to): void
+    {
+        // Bound as integers: SQLite ranks every number below any text.
+        $query
+            ->when(filled($from), fn (Builder $q) => $q->whereRaw('COALESCE(wage_max, wage_min) >= ?', [(int) $from]))
+            ->when(filled($to), fn (Builder $q) => $q->whereRaw('COALESCE(wage_min, wage_max) <= ?', [(int) $to]));
+    }
+
+    /**
      * Filter by approximate radius (km) using the haversine formula.
      *
      * @param  Builder<JobListing>  $query

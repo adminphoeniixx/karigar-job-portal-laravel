@@ -51,6 +51,7 @@ class JobController extends Controller
             isset($filters['lat'], $filters['lng']) ? (float) $filters['lng'] : null,
             (bool) $all,
             isset($filters['radius']) ? (float) $filters['radius'] : null,
+            ['wage_min' => $filters['wage_min'] ?? null, 'wage_max' => $filters['wage_max'] ?? null],
         );
     }
 
@@ -58,8 +59,10 @@ class JobController extends Controller
      * The first page of the karigar's own feed (or of a later page, from
      * `?page=`). Also sent back when the karigar changes where the feed
      * looks (see FeedLocationController), so the app needs no second call.
+     *
+     * @param  array{wage_min?: mixed, wage_max?: mixed}  $salary  per month
      */
-    public static function feed(User $worker, ?float $lat, ?float $lng, bool $all = false, ?float $radius = null): AnonymousResourceCollection
+    public static function feed(User $worker, ?float $lat, ?float $lng, bool $all = false, ?float $radius = null, array $salary = []): AnonymousResourceCollection
     {
         // "Available for work" is off: no feed and no search until it is back
         // on. The app shows `message` with a button to switch it on.
@@ -73,6 +76,7 @@ class JobController extends Controller
         $feed = JobFeed::for($worker, $lat, $lng, $all);
 
         $jobs = $feed->query($radius)
+            ->paying($salary['wage_min'] ?? null, $salary['wage_max'] ?? null)
             ->paginate(15)
             // Next-page links always point at the job list, whichever
             // endpoint sent the page.
@@ -82,6 +86,7 @@ class JobController extends Controller
                 'lng' => $lng,
                 'all' => $all ? 1 : null,
                 'radius' => $radius,
+                ...$salary,
             ], fn ($value) => $value !== null));
 
         return JobResource::collection($jobs)->additional(['feed' => $feed->meta()]);

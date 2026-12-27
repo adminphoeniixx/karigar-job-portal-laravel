@@ -82,6 +82,9 @@ class JobBrowseController extends Controller
             'lat' => ['nullable', 'numeric', 'between:-90,90'],
             'lng' => ['nullable', 'numeric', 'between:-180,180'],
             'radius' => ['nullable', 'numeric', 'min:1', 'max:500'],
+            // Salary range, per month.
+            'wage_min' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
+            'wage_max' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
         ]);
     }
 }

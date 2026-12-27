@@ -11,6 +11,7 @@ use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Support\JobSearch;
 use App\Support\WageConversion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -233,4 +234,33 @@ it('turns stored daily and hourly wages into monthly ones, once', function () {
         // A karigar's daily pay stays daily (QA 7 Dec 2026).
         ->and((float) $this->worker->workerProfile->fresh()->expected_wage)->toBe(700.0)
         ->and($daily->fresh()->wageLabel())->toBe('₹20,800 – ₹26,000 / month');
+});
+
+// ───────────────────────── SALARY RANGE ─────────────────────────
+
+it('narrows the feed to jobs whose monthly salary meets the range', function () {
+    feedJob($this->employer, 'Low', ['wage_min' => 9000, 'wage_max' => 12000, 'wage_type' => 'monthly']);
+    feedJob($this->employer, 'Middle', ['wage_min' => 14000, 'wage_max' => 18000, 'wage_type' => 'monthly']);
+    feedJob($this->employer, 'High', ['wage_min' => 25000, 'wage_type' => 'monthly']);
+    feedJob($this->employer, 'Unsaid');
+    $this->actingAs($this->worker, 'sanctum');
+    $titles = fn (string $query) => feedTitles($this->getJson('/api/v1/jobs?'.$query)->assertOk());
+
+    expect($titles('wage_min=15000'))->toEqualCanonicalizing(['Middle', 'High'])
+        ->and($titles('wage_max=13000'))->toBe(['Low'])
+        ->and($titles('wage_min=13000&wage_max=20000'))->toBe(['Middle'])
+        ->and($titles(''))->toHaveCount(4);
+    // The next page keeps the range.
+    expect($this->getJson('/api/v1/jobs?wage_min=15000')->json('links.first'))->toContain('wage_min=15000');
+    $this->getJson('/api/v1/jobs?wage_min=abc')->assertJsonValidationErrors('wage_min');
+});
+
+it('hands the search only the jobs that pay in the range', function () {
+    feedJob($this->employer, 'Low', ['wage_max' => 12000]);
+    $high = feedJob($this->employer, 'High', ['wage_max' => 20000]);
+    $filter = new ReflectionMethod(JobSearch::class, 'buildFilterBy');
+
+    expect($filter->invoke(null, ['state' => 'Rajasthan', 'wage_min' => 15000]))->toBe("state:=`Rajasthan` && id:[{$high->id}]")
+        ->and($filter->invoke(null, ['wage_min' => 90000]))->toBe('id:[0]')
+        ->and($filter->invoke(null, []))->toBe('');
 });

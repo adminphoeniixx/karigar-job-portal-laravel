@@ -106,6 +106,15 @@ class JobSearch
             $parts[] = sprintf('location:(%F, %F, %F km)', $filters['lat'], $filters['lng'], $filters['radius']);
         }
 
+        if (filled($filters['wage_min'] ?? null) || filled($filters['wage_max'] ?? null)) {
+            // The index only holds the top of a job's salary, so the database
+            // picks the jobs. Capped to fit the search's length limit.
+            $ids = JobListing::query()->active()->hiring()
+                ->paying($filters['wage_min'] ?? null, $filters['wage_max'] ?? null)
+                ->latest()->limit(400)->pluck('id');
+            $parts[] = 'id:['.($ids->isEmpty() ? '0' : $ids->implode(',')).']';
+        }
+
         return implode(' && ', $parts);
     }
 

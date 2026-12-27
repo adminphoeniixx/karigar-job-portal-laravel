@@ -39,6 +39,9 @@ const filters = reactive({
     skill: (props.filters.skill as string) ?? '',
     state: (props.filters.state as string) ?? '',
     city: (props.filters.city as string) ?? '',
+    // Salary a month; a number input gives a number, or '' when empty.
+    wage_min: (props.filters.wage_min ?? '') as string | number,
+    wage_max: (props.filters.wage_max ?? '') as string | number,
 });
 
 const cities = computed(() => citiesFor(filters.state));
@@ -72,9 +75,16 @@ watch(() => filters.q, (val) => {
 });
 watch([() => filters.category, () => filters.skill, () => filters.state, () => filters.city], run);
 
+// The lowest salary above the highest finds nothing: say so instead of searching.
+const wageCrossed = computed(() => filters.wage_min !== '' && filters.wage_max !== '' && Number(filters.wage_min) > Number(filters.wage_max));
+watch([() => filters.wage_min, () => filters.wage_max], () => {
+    if (!wageCrossed.value) debouncedRun();
+});
+
 const hasFilters = computed(() => Object.values(filters).some((v) => v !== ''));
 const clearAll = () => {
     filters.q = filters.category = filters.skill = filters.state = filters.city = '';
+    filters.wage_min = filters.wage_max = '';
     run();
 };
 
@@ -117,8 +127,8 @@ const selectClass = inputClass;
                         <X class="size-3.5" /> {{ t('common.clear') }}
                     </button>
                 </div>
-                <div class="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-5">
-                    <div class="relative lg:col-span-1">
+                <div class="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
+                    <div class="relative lg:col-span-2">
                         <Search class="absolute left-0 top-2.5 size-4 text-muted-foreground" :class="searching && 'animate-pulse text-primary'" />
                         <input v-model="filters.q" :placeholder="t('jobs.filters.search')" :class="inputClass" class="!pl-6" />
                     </div>
@@ -138,7 +148,10 @@ const selectClass = inputClass;
                         <option value="">{{ filters.state ? t('jobs.filters.city') : '—' }}</option>
                         <option v-for="c in cities" :key="c" :value="c">{{ c }}</option>
                     </select>
+                    <input v-model="filters.wage_min" type="number" inputmode="numeric" min="0" step="500" :placeholder="t('jobs.filters.wageMin')" :aria-label="t('jobs.filters.wageMin')" :class="inputClass" />
+                    <input v-model="filters.wage_max" type="number" inputmode="numeric" min="0" step="500" :placeholder="t('jobs.filters.wageMax')" :aria-label="t('jobs.filters.wageMax')" :class="inputClass" />
                 </div>
+                <p v-if="wageCrossed" class="mt-2 text-xs text-rose-600 dark:text-rose-300">{{ t('jobs.filters.wageCrossed') }}</p>
             </div>
 
             <!-- Results: a listings index, one ruled row per job -->

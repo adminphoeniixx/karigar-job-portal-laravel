@@ -160,6 +160,9 @@ const form = reactive({
     skill: (props.filters.skill as string) ?? '',
     state: (props.filters.state as string) ?? '',
     city: (props.filters.city as string) ?? '',
+    // Salary a month; a number input gives a number, or '' when empty.
+    wage_min: (props.filters.wage_min ?? '') as string | number,
+    wage_max: (props.filters.wage_max ?? '') as string | number,
 });
 
 const cities = computed(() => citiesFor(form.state));
@@ -173,7 +176,7 @@ const searching = ref(false);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 const run = () => {
-    const params: Record<string, string> = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== '' && v !== null));
+    const params: Record<string, string | number> = Object.fromEntries(Object.entries(form).filter(([, v]) => v !== '' && v !== null));
     if (props.showingAll) params.all = '1';
     searching.value = true;
     router.get('/worker/jobs', params, {
@@ -197,8 +200,15 @@ watch(() => form.q, (val) => {
 });
 watch([() => form.category, () => form.skill, () => form.state, () => form.city], run);
 
+// The lowest salary above the highest finds nothing: say so instead of searching.
+const wageCrossed = computed(() => form.wage_min !== '' && form.wage_max !== '' && Number(form.wage_min) > Number(form.wage_max));
+watch([() => form.wage_min, () => form.wage_max], () => {
+    if (!wageCrossed.value) debouncedRun();
+});
+
 const clearAll = () => {
     form.q = form.category = form.skill = form.state = form.city = '';
+    form.wage_min = form.wage_max = '';
     run();
 };
 
@@ -234,7 +244,7 @@ const fmtDate = (iso: string | null): string =>
         <template v-else>
         <!-- Filters -->
         <div class="rounded-2xl border bg-card p-4 shadow-sm">
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <!-- Search (instant) -->
                 <div class="relative lg:col-span-2">
                     <Search class="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" :class="searching && 'animate-pulse text-orange-500'" />
@@ -262,7 +272,10 @@ const fmtDate = (iso: string | null): string =>
                     <option value="">{{ form.state ? $t('common.all') + ' — ' + $t('jobs.filters.city') : $t('jobForm.selectStateFirst') }}</option>
                     <option v-for="c in cities" :key="c" :value="c">{{ c }}</option>
                 </select>
+                <input v-model="form.wage_min" type="number" inputmode="numeric" min="0" step="500" :placeholder="$t('jobs.filters.wageMin')" :aria-label="$t('jobs.filters.wageMin')" class="rounded-xl border bg-background px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
+                <input v-model="form.wage_max" type="number" inputmode="numeric" min="0" step="500" :placeholder="$t('jobs.filters.wageMax')" :aria-label="$t('jobs.filters.wageMax')" class="rounded-xl border bg-background px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40" />
             </div>
+            <p v-if="wageCrossed" class="mt-2 text-xs text-rose-600 dark:text-rose-300">{{ $t('jobs.filters.wageCrossed') }}</p>
 
             <div v-if="hasFilters" class="mt-3 flex justify-end">
                 <button class="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition hover:text-foreground" @click="clearAll">
