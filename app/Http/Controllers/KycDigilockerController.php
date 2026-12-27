@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StartGstDigilockerRequest;
 use App\Models\KycCheck;
 use App\Services\Kyc\KycAutoVerifier;
 use Illuminate\Http\RedirectResponse;
@@ -11,7 +12,7 @@ use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Aadhaar through DigiLocker. The website sends the user off to sign in;
+ * Aadhaar, or an employer's GST, through DigiLocker. The website sends the user off to sign in;
  * DigiLocker (via Decentro) sends them back to {@see return()}, which is
  * also where the apps' in-app browser lands — so it works without a session,
  * finding the attempt by the reference in its URL.
@@ -31,6 +32,14 @@ class KycDigilockerController extends Controller
         }
 
         return Inertia::location($url);
+    }
+
+    /** An employer's GST record, fetched from GSTN through the same sign-in. */
+    public function startGst(StartGstDigilockerRequest $request, KycAutoVerifier $verifier): Response
+    {
+        $check = $verifier->startGst($request->user()->employerAccount(), $request->validated('gstin'), $request->validated('business_type'));
+
+        return Inertia::location($check->details['authorization_url']);
     }
 
     /**
@@ -59,7 +68,7 @@ class KycDigilockerController extends Controller
         $check = $verifier->completeDigilocker($check, $this->digilockerError($request));
         $passed = $check->passed();
         $message = $passed
-            ? __('Aadhaar verified through DigiLocker.')
+            ? ($check->document === 'gst' ? __('GST verified through DigiLocker.') : __('Aadhaar verified through DigiLocker.'))
             : ($check->message ?: __('DigiLocker verification did not finish. Try again.'));
 
         $user = $request->user();
@@ -74,6 +83,7 @@ class KycDigilockerController extends Controller
         // which then reads the outcome from the API.
         return response()->view('kyc.digilocker-return', [
             'passed' => $passed,
+            'verifiedTitle' => $check->document === 'gst' ? __('GST verified') : __('Aadhaar verified'),
             'message' => $message,
         ]);
     }

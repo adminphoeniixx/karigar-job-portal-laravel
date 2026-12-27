@@ -47,6 +47,7 @@ class KycController extends Controller
             'verification' => $user->isEmployer() ? EmployerVerification::summary($account) : null,
             'applyVerification' => $user->isWorker() ? WorkerVerification::summary($account) : null,
             'digilocker' => KycAutoVerifier::digilockerSummary($account),
+            'digilockerGst' => $user->isEmployer() ? KycAutoVerifier::gstSummary($account) : null,
             'autoVerify' => KycAutoVerifier::enabled(),
             'reference' => KycRequirements::reference(),
         ]);

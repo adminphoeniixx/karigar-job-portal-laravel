@@ -195,7 +195,9 @@ class ScreeningService
 
     /**
      * Create the call row and dial. Returns null when the application is not
-     * callable — the reason is available from {@see blocker()}.
+     * callable — the reason is available from {@see blocker()}. With another
+     * AI call on the line ({@see CallLine}) it is booked for now instead, and
+     * `screening:place-due` rings it once the line is free.
      */
     public function start(JobApplication $application, int $attempt = 1, ?ScreeningCall $scheduled = null, ?string $source = null, ?User $by = null): ?ScreeningCall
     {
@@ -216,28 +218,44 @@ class ScreeningService
             'source' => $source,
             'scheduled_by' => $by?->id,
         ]);
+        $placed = false;
         // Checked again under a lock on the paying account: two calls placed
         // at the same moment must not both spend the last credits. Once this
         // row is saved as queued it holds its share of the balance.
-        $placed = DB::transaction(function () use ($application, $call, $scheduled, $script) {
-            if (AiCredits::enabled()) {
-                User::whereKey($application->job->employer_id)->lockForUpdate()->first();
+        $free = CallLine::take(function () use (&$placed, $application, $call, $scheduled, $script): void {
+            $placed = DB::transaction(function () use ($application, $call, $scheduled, $script) {
+                if (AiCredits::enabled()) {
+                    User::whereKey($application->job->employer_id)->lockForUpdate()->first();
 
-                if (! $this->creditsFor($application)->canPlaceCall($scheduled)) {
-                    return false;
+                    if (! $this->creditsFor($application)->canPlaceCall($scheduled)) {
+                        return false;
+                    }
                 }
+
+                $call->fill([
+                    'provider' => $this->agent->name(),
+                    'status' => ScreeningCallStatus::Queued,
+                    'language' => $script->language,
+                ])->save();
+
+                unset($this->canPay[$application->job->employer_id]);
+
+                return true;
+            });
+        });
+
+        if (! $free) {
+            // Already booked: it keeps its place in the queue.
+            if ($scheduled === null) {
+                $call->fill([
+                    'provider' => $this->agent->name(),
+                    'status' => ScreeningCallStatus::Scheduled,
+                    'scheduled_at' => now(),
+                ])->save();
             }
 
-            $call->fill([
-                'provider' => $this->agent->name(),
-                'status' => ScreeningCallStatus::Queued,
-                'language' => $script->language,
-            ])->save();
-
-            unset($this->canPay[$application->job->employer_id]);
-
-            return true;
-        });
+            return $call;
+        }
 
         if (! $placed) {
             $this->noteBlocked($application, 'no_credits');

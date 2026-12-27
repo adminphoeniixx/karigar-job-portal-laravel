@@ -25,6 +25,8 @@ interface CallRow {
     language: string;
     summary: string | null;
     transcript: string | null;
+    response: 'positive' | 'neutral' | 'negative' | null;
+    problems: string[];
     failure_reason: string | null;
     duration_seconds: number | null;
     scheduled_at: string | null;
@@ -50,6 +52,17 @@ interface AccountRow {
     next_call: { state: string; label: string };
 }
 
+interface Analysis {
+    rung: number;
+    talked: number;
+    responses: Record<'positive' | 'neutral' | 'negative', number>;
+    problems: { key: string; label: string; count: number }[];
+    people: number;
+    sent_kyc: number;
+    can_report: boolean;
+    report: { overview: string; problems: { title: string; calls: number; fix: string }[]; do_first: string; calls: number; written_at: string } | null;
+}
+
 interface Settings {
     timing: 'instant' | 'delay' | 'next_day';
     delay_minutes: number;
@@ -57,6 +70,7 @@ interface Settings {
     attempts: number;
     retry_minutes: number;
     enabled: boolean;
+    include_older: boolean;
     since: string | null;
     window: { start: string; end: string };
 }
@@ -75,7 +89,7 @@ interface Summary {
 }
 
 const props = defineProps<{
-    tab: 'accounts' | 'calls';
+    tab: 'accounts' | 'calls' | 'analysis';
     filterRole: 'all' | 'worker' | 'employer';
     search: string;
     result: 'all' | 'booked' | 'ringing' | 'picked_up' | 'not_picked' | 'failed';
@@ -84,6 +98,7 @@ const props = defineProps<{
     notListed: { id: number; name: string; phone: string | null; role: string; reason: string }[];
     calls: Paginated<CallRow> | null;
     summary: Summary;
+    analysis: Analysis | null;
     settings: Settings;
     // The saved rule in words: "The call goes 1 day after sign-up, between ..."
     rule: { on: boolean; when: string; text: string };
@@ -138,6 +153,7 @@ const startingUnit = unitFor(props.settings.delay_minutes);
 
 const form = useForm({
     enabled: props.settings.enabled,
+    include_older: props.settings.include_older,
     timing: props.settings.timing,
     delay_value: startingUnit.value,
     delay_unit: startingUnit.unit as 'minutes' | 'hours' | 'days',
@@ -173,6 +189,7 @@ const saveSettings = () => {
     form
         .transform((data) => ({
             enabled: data.enabled,
+            include_older: data.include_older,
             timing: data.timing,
             delay_minutes: Math.round(Number(data.delay_value) * unitMinutes[data.delay_unit]),
             next_day_at: data.next_day_at,
@@ -224,6 +241,7 @@ const failureLabel: Record<string, string> = {
     cancelled_by_admin: 'Cancelled by an admin',
     account_gone: 'Account was deleted',
     opted_out: 'Karigar turned AI calls off',
+    worker_unavailable: 'Karigar is not available for work',
     nothing_to_explain: 'Verified or under review by now',
     no_phone: 'No phone number',
     already_calling: 'Another call was already booked',
@@ -243,6 +261,26 @@ const callText = (call: CallRow) => {
     if (call.outcome) return outcomeLabel[call.outcome] ?? call.outcome;
 
     return statusLabel[call.status] ?? call.status;
+};
+
+const responseLook = {
+    positive: { label: 'Positive', class: 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300' },
+    neutral: { label: 'Neutral', class: 'bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300' },
+    negative: { label: 'Negative', class: 'bg-rose-500/10 text-rose-600 ring-rose-500/20 dark:text-rose-300' },
+} as const;
+
+const responses = ['positive', 'neutral', 'negative'] as const;
+
+const share = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 100) : 0);
+
+const writingReport = ref(false);
+
+const writeReport = () => {
+    router.post('/admin/verification-calls/report', {}, {
+        preserveScroll: true,
+        onStart: () => (writingReport.value = true),
+        onFinish: () => (writingReport.value = false),
+    });
 };
 
 const minutes = (s: number | null) => (s === null ? '' : s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`);
@@ -336,13 +374,16 @@ const sourceText = (c: CallRow) => {
                     </div>
                     <template v-if="settings.enabled">
                         <p class="mt-2 text-sm">{{ rule.text }}</p>
-                        <p v-if="settings.since" class="mt-1 text-xs text-muted-foreground">
-                            This is for accounts that signed up after {{ date(settings.since) }}, when automatic calls were turned on. Press "Call now" for anyone older.
+                        <p v-if="settings.include_older" class="mt-1 text-xs text-muted-foreground">
+                            Accounts that signed up before calls were turned on are booked too, after the new sign-ups.
+                        </p>
+                        <p v-else-if="settings.since" class="mt-1 text-xs text-muted-foreground">
+                            This is for accounts that signed up after {{ date(settings.since) }}, when automatic calls were turned on. Press "Call now" for anyone older, or include them all under Change timing.
                         </p>
                     </template>
                     <template v-else>
                         <p class="mt-2 text-sm">No call goes to anyone by itself. Only "Call now" in the list below rings a person.</p>
-                        <p class="mt-1 text-sm text-muted-foreground">Once turned on: {{ rule.text }} Only people who sign up after that are called.</p>
+                        <p class="mt-1 text-sm text-muted-foreground">Once turned on: {{ rule.text }} {{ settings.include_older ? 'Earlier sign-ups are called too.' : 'Only people who sign up after that are called.' }}</p>
                     </template>
                 </div>
                 <button
@@ -375,6 +416,19 @@ const sourceText = (c: CallRow) => {
                         </span>
                     </label>
 
+                    <label class="flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm" :class="form.include_older ? 'border-emerald-500/40 bg-emerald-500/5' : ''">
+                        <input v-model="form.include_older" type="checkbox" class="mt-0.5 size-4 accent-primary" />
+                        <span>
+                            <span class="font-semibold">Also call earlier sign-ups</span>
+                            <span class="block text-xs text-muted-foreground">Everyone without KYC who signed up before automatic calls were turned on is booked too, one call at a time, 5 minutes apart.</span>
+                        </span>
+                    </label>
+
+                    <p v-if="form.enabled && form.include_older && !settings.include_older" class="flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
+                        <AlertTriangle class="mt-0.5 size-4 shrink-0" />
+                        These are real phone calls. The earlier sign-ups are booked within a minute of saving.
+                    </p>
+
                     <p v-if="form.enabled && !settings.enabled" class="flex items-start gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
                         <AlertTriangle class="mt-0.5 size-4 shrink-0" />
                         These are real phone calls. They start for everyone who signs up from the moment you save.
@@ -385,7 +439,7 @@ const sourceText = (c: CallRow) => {
                             <legend class="mb-1 font-medium">First call</legend>
                             <label class="flex items-center gap-2">
                                 <input v-model="form.timing" type="radio" value="instant" class="accent-primary" />
-                                Right after sign-up <span class="text-xs text-muted-foreground">(within 5 minutes, inside calling hours)</span>
+                                Right after sign-up <span class="text-xs text-muted-foreground">(when the line is free, inside calling hours)</span>
                             </label>
                             <label class="flex flex-wrap items-center gap-2">
                                 <input v-model="form.timing" type="radio" value="delay" class="accent-primary" />
@@ -444,6 +498,7 @@ const sourceText = (c: CallRow) => {
                 v-for="t in [
                     { key: 'accounts', label: 'Need verification' },
                     { key: 'calls', label: 'Every call and its result' },
+                    { key: 'analysis', label: 'Analysis' },
                 ]"
                 :key="t.key"
                 class="rounded-full px-4 py-1.5 text-sm font-medium transition"
@@ -454,7 +509,7 @@ const sourceText = (c: CallRow) => {
             </button>
             <span class="mx-1 h-6 w-px bg-border" />
             <button
-                v-for="r in ['all', 'worker', 'employer'] as const"
+                v-for="r in analysis ? [] : ['all', 'worker', 'employer'] as const"
                 :key="r"
                 class="rounded-full px-4 py-1.5 text-sm font-medium transition"
                 :class="(filter.role || 'all') === r ? 'bg-foreground text-background' : 'border bg-card text-muted-foreground hover:bg-muted'"
@@ -464,7 +519,7 @@ const sourceText = (c: CallRow) => {
             </button>
         </div>
 
-        <AdminFilterBar :active="countOf(['q', 'from', 'to'])" @clear="clearBox">
+        <AdminFilterBar v-if="!analysis" :active="countOf(['q', 'from', 'to'])" @clear="clearBox">
             <FilterSearch v-model="filter.q" placeholder="Name, company, phone or email…" />
             <DateRangeFilter :key="tab" v-model:from="filter.from" v-model:to="filter.to" :label="tab === 'calls' ? 'Called' : 'Signed up'" />
         </AdminFilterBar>
@@ -539,6 +594,9 @@ const sourceText = (c: CallRow) => {
                         { key: 'picked_up', label: 'Picked up' },
                         { key: 'not_picked', label: 'Not picked up' },
                         { key: 'failed', label: 'Failed or cancelled' },
+                        { key: 'positive', label: 'Positive' },
+                        { key: 'neutral', label: 'Neutral' },
+                        { key: 'negative', label: 'Negative' },
                     ]"
                     :key="b.key"
                     class="rounded-full px-3 py-1 text-xs font-medium transition"
@@ -562,6 +620,7 @@ const sourceText = (c: CallRow) => {
                             <span v-else class="font-medium">Deleted account</span>
                             <span v-if="c.user" class="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{{ c.user.role === 'worker' ? 'Karigar' : 'Employer' }}</span>
                             <span class="rounded-full px-2 py-0.5 text-xs ring-1" :class="pill(c)">{{ callText(c) }}</span>
+                            <span v-if="c.response" class="rounded-full px-2 py-0.5 text-xs ring-1" :class="responseLook[c.response].class">{{ responseLook[c.response].label }}</span>
                             <span v-if="c.duration_seconds" class="text-xs text-muted-foreground">talked {{ minutes(c.duration_seconds) }}</span>
                         </div>
 
@@ -574,7 +633,8 @@ const sourceText = (c: CallRow) => {
                         <p v-if="c.user?.phone" class="mt-0.5 text-xs text-muted-foreground">{{ c.user.phone }}</p>
 
                         <p v-if="c.summary" class="mt-2 text-sm">{{ c.summary }}</p>
-                        <p v-else-if="c.failure_reason" class="mt-2 text-sm text-muted-foreground">Why: {{ failureLabel[c.failure_reason] ?? c.failure_reason.replaceAll('_', ' ') }}</p>
+                        <p v-if="c.problems.length" class="mt-1 text-xs text-muted-foreground">Problems: {{ c.problems.join(', ') }}</p>
+                        <p v-if="!c.summary && c.failure_reason" class="mt-2 text-sm text-muted-foreground">Why: {{ failureLabel[c.failure_reason] ?? c.failure_reason.replaceAll('_', ' ') }}</p>
 
                         <div class="mt-2 flex flex-wrap items-center gap-3">
                             <button
@@ -597,6 +657,66 @@ const sourceText = (c: CallRow) => {
                     </li>
                 </ul>
             </div>
+        </template>
+
+        <!-- How the calls went, and what to improve -->
+        <template v-if="analysis">
+            <div v-if="analysis.rung === 0" class="rounded-2xl border bg-card px-5 py-12 text-center text-sm text-muted-foreground">
+                No call has rung yet. Once people are called, this shows who answered well, who did not, and what stops them.
+            </div>
+            <template v-else>
+                <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <div v-for="r in responses" :key="r" class="rounded-2xl border bg-card p-4">
+                        <span class="rounded-full px-2 py-0.5 text-xs ring-1" :class="responseLook[r].class">{{ responseLook[r].label }}</span>
+                        <div class="mt-2 text-2xl font-bold">{{ analysis.responses[r] }}</div>
+                        <div class="mt-0.5 text-xs text-muted-foreground">{{ share(analysis.responses[r], analysis.talked) }}% of {{ analysis.talked }} answered calls</div>
+                    </div>
+                    <div class="rounded-2xl border bg-card p-4">
+                        <div class="text-xs text-muted-foreground">Sent KYC after the call</div>
+                        <div class="mt-2 text-2xl font-bold">{{ analysis.sent_kyc }}</div>
+                        <div class="mt-0.5 text-xs text-muted-foreground">of {{ analysis.people }} people who talked</div>
+                    </div>
+                </div>
+
+                <section class="rounded-2xl border bg-card p-5">
+                    <h2 class="font-semibold">What stops them</h2>
+                    <p v-if="analysis.problems.length === 0" class="mt-2 text-sm text-muted-foreground">No problem has come up in a call yet.</p>
+                    <ul v-else class="mt-3 space-y-3">
+                        <li v-for="p in analysis.problems" :key="p.key" class="text-sm">
+                            <div class="flex justify-between gap-3"><span>{{ p.label }}</span><span class="font-semibold">{{ p.count }}</span></div>
+                            <div class="mt-1 h-2 rounded-full bg-muted"><div class="h-2 rounded-full bg-primary" :style="{ width: `${share(p.count, analysis.problems[0].count)}%` }" /></div>
+                        </li>
+                    </ul>
+                </section>
+
+                <section class="rounded-2xl border bg-card p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="font-semibold">What to improve, by AI</h2>
+                            <p v-if="analysis.report" class="text-xs text-muted-foreground">From {{ analysis.report.calls }} calls, written {{ date(analysis.report.written_at) }}</p>
+                        </div>
+                        <button
+                            v-if="canManage"
+                            :disabled="writingReport || !analysis.can_report"
+                            class="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary/90 disabled:opacity-50"
+                            @click="writeReport"
+                        >
+                            {{ writingReport ? 'Reading the calls…' : analysis.report ? 'Write it again' : 'Write the report' }}
+                        </button>
+                    </div>
+                    <div v-if="analysis.report" class="mt-4 space-y-4 text-sm">
+                        <p>{{ analysis.report.overview }}</p>
+                        <ol class="list-decimal space-y-2 pl-5">
+                            <li v-for="(p, i) in analysis.report.problems" :key="i">
+                                <span class="font-medium">{{ p.title }}</span> <span class="text-muted-foreground">({{ p.calls }} {{ p.calls === 1 ? 'call' : 'calls' }})</span>
+                                <p class="text-muted-foreground">{{ p.fix }}</p>
+                            </li>
+                        </ol>
+                        <p v-if="analysis.report.do_first" class="rounded-xl bg-muted px-3 py-2"><span class="font-semibold">Do first:</span> {{ analysis.report.do_first }}</p>
+                    </div>
+                    <p v-else class="mt-2 text-sm text-muted-foreground">The AI reads the notes of the latest calls and lists the biggest problems with a fix for each.</p>
+                </section>
+            </template>
         </template>
 
         <AdminPager v-if="accounts ?? calls" :paginator="(accounts ?? calls)!" :noun="accounts ? 'accounts' : 'calls'" />

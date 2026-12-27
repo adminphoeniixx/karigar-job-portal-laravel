@@ -6,10 +6,12 @@ use App\Enums\KycStatus;
 use App\Enums\ScreeningCallStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Models\Setting;
 use App\Models\User;
 use App\Models\VerificationCall;
 use App\Services\Screening\CallPreferences;
 use App\Services\Screening\VoiceAgent;
+use App\Services\Verification\CallAnalysis;
 use App\Services\Verification\VerificationCalls;
 use App\Support\AdminList;
 use App\Support\AdminSearch;
@@ -23,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 /**
  * Admin → AI Verification Calls: who still has KYC to do, when the AI rings them
@@ -39,12 +42,12 @@ class VerificationCallController extends Controller
         'failed' => [ScreeningCallStatus::Failed, ScreeningCallStatus::Cancelled],
     ];
 
-    public function index(Request $request, VoiceAgent $agent, VerificationCalls $verificationCalls): Response
+    public function index(Request $request, VoiceAgent $agent, VerificationCalls $verificationCalls, CallAnalysis $analysis): Response
     {
-        $tab = $request->query('tab') === 'calls' ? 'calls' : 'accounts';
+        $tab = in_array($request->query('tab'), ['calls', 'analysis'], true) ? $request->query('tab') : 'accounts';
         $role = in_array($request->query('role'), ['worker', 'employer'], true) ? $request->query('role') : null;
         $search = trim((string) $request->query('q'));
-        $bucket = array_key_exists((string) $request->query('result'), self::BUCKETS) ? (string) $request->query('result') : null;
+        $bucket = in_array($request->query('result'), [...array_keys(self::BUCKETS), ...CallAnalysis::RESPONSES], true) ? (string) $request->query('result') : null;
         $days = DayRange::fromRequest($request);
         $accounts = $tab === 'accounts' ? $this->accounts($verificationCalls, $role, $search, $days) : null;
 
@@ -59,6 +62,7 @@ class VerificationCallController extends Controller
             // they are not on the list, so a known number never just vanishes.
             'notListed' => $accounts !== null && $search !== '' && $accounts->isEmpty() ? $this->notListed($search) : [],
             'calls' => $tab === 'calls' ? $this->calls($role, $search, $bucket, $days) : null,
+            'analysis' => $tab === 'analysis' ? $analysis->summary() : null,
             'summary' => $this->summary(),
             'settings' => $this->settings(),
             'rule' => VerificationCalls::rule(),
@@ -79,11 +83,12 @@ class VerificationCallController extends Controller
             ]);
         }
 
-        $message = $call->status === ScreeningCallStatus::Scheduled
-            ? __('Outside calling hours: the call is booked for :time.', [
+        $message = $call->status === ScreeningCallStatus::Scheduled && ! $call->scheduled_at?->isFuture()
+            ? __('Another AI call is on the line. :name is rung as soon as it ends.', ['name' => $user->name])
+            : ($call->status === ScreeningCallStatus::Scheduled ? __('Outside calling hours: the call is booked for :time.', [
                 'time' => $call->scheduled_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
             ])
-            : __('Calling :name now.', ['name' => $user->name]);
+            : __('Calling :name now.', ['name' => $user->name]));
 
         return back()->with('toast', ['type' => 'success', 'message' => $message]);
     }
@@ -96,6 +101,7 @@ class VerificationCallController extends Controller
     {
         $data = $request->validate([
             'enabled' => ['required', 'boolean'],
+            'include_older' => ['sometimes', 'boolean'],
             'timing' => ['required', Rule::in(VerificationCalls::TIMINGS)],
             'delay_minutes' => ['required_if:timing,delay', 'nullable', 'integer', 'min:0', 'max:10080'],
             'next_day_at' => ['required_if:timing,next_day', 'nullable', 'date_format:H:i'],
@@ -113,8 +119,14 @@ class VerificationCallController extends Controller
 
         VerificationCalls::setAutoEnabled((bool) $data['enabled']);
 
+        if (array_key_exists('include_older', $data)) {
+            Setting::set(VerificationCalls::INCLUDE_OLDER_KEY, $data['include_older'] ? '1' : '0');
+        }
+
         return back()->with('toast', ['type' => 'success', 'message' => $data['enabled']
-            ? __('Saved. Automatic calls are on for new sign-ups.')
+            ? (VerificationCalls::includesOlder()
+                ? __('Saved. Automatic calls are on for new sign-ups and for everyone who signed up earlier.')
+                : __('Saved. Automatic calls are on for new sign-ups.'))
             : __('Saved. Automatic calls are off, so nobody is rung by itself.')]);
     }
 
@@ -128,6 +140,20 @@ class VerificationCallController extends Controller
         }
 
         return back()->with('toast', ['type' => 'success', 'message' => __('The booked call was cancelled.')]);
+    }
+
+    /** Have the AI read the calls together and write what to improve. */
+    public function report(CallAnalysis $analysis): RedirectResponse
+    {
+        try {
+            $analysis->writeReport();
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('toast', ['type' => 'error', 'message' => __('The AI report could not be written. Try again in a minute.')]);
+        }
+
+        return back()->with('toast', ['type' => 'success', 'message' => __('The AI report is ready.')]);
     }
 
     /**
@@ -187,6 +213,7 @@ class VerificationCallController extends Controller
         return [
             ...VerificationCalls::settings(),
             'enabled' => VerificationCalls::autoEnabled(),
+            'include_older' => VerificationCalls::includesOlder(),
             'since' => VerificationCalls::since()?->toIso8601String(),
             'window' => ['start' => $start, 'end' => $end],
         ];
@@ -201,7 +228,7 @@ class VerificationCallController extends Controller
         return $signedUp->apply($this->accountsQuery($role, $search))
             ->with([
                 'kyc:id,user_id,status,remarks,reviewed_at',
-                'workerProfile:id,user_id,phone,screening_calls_opted_out',
+                'workerProfile:id,user_id,phone,available,screening_calls_opted_out',
                 'teamMembership',
                 'latestVerificationCall',
             ])
@@ -260,7 +287,9 @@ class VerificationCallController extends Controller
             ->with('user:id,name,phone,role', 'requester:id,name')
             ->when($role, fn (Builder $q) => $q->whereHas('user', fn (Builder $u) => $u->where('role', $role)))
             ->when($search !== '', fn (Builder $q) => $q->whereHas('user', fn (Builder $u) => AdminSearch::accounts($u, $search)))
-            ->when($bucket, fn (Builder $q) => $q->whereIn('status', self::BUCKETS[$bucket]))
+            ->when($bucket, fn (Builder $q) => isset(self::BUCKETS[$bucket])
+                ? $q->whereIn('status', self::BUCKETS[$bucket])
+                : $q->where('response', $bucket))
             ->latest()
             ->paginate(AdminList::perPage())
             ->withQueryString()
@@ -315,6 +344,8 @@ class VerificationCallController extends Controller
             'language' => $call->language,
             'summary' => $call->summary,
             'transcript' => $call->transcript,
+            'response' => $call->response,
+            'problems' => array_map(fn (string $key) => CallAnalysis::PROBLEMS[$key] ?? $key, $call->problems ?? []),
             'failure_reason' => $call->failure_reason,
             'duration_seconds' => $call->duration_seconds,
             'scheduled_at' => $call->scheduled_at?->toIso8601String(),

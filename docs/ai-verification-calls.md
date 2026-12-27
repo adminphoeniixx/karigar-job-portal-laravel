@@ -19,12 +19,13 @@ server does not need a redeploy. Nobody's AI credits are charged.
   10 AM–7 PM IST the call waits for the next opening inside those hours.
 - **Automatic** (the switch on the same page, default **off**): accounts that sign up **after the
   switch is turned on** and are still not verified are called at the time the admin picks:
-  - **Right away**: on the next sweep (every five minutes), still inside calling hours.
+  - **Right away**: on the next sweep (every minute), still inside calling hours.
   - **After a delay**: a set number of minutes, hours or days after sign-up (default 1440 = 24 hours).
   - **At a set time the next day**: a clock time in IST (default 10:00).
 - An account whose KYC is **rejected** gets the same timing, counted from the rejection, once per
   rejection. Accounts made before the switch went on (including the seeded demo accounts with
-  made-up numbers) are never rung automatically. Turning the switch off and on again restarts the clock.
+  made-up numbers) are not rung automatically, unless **Also call earlier sign-ups** is ticked under
+  Change timing (default **off**): then they are booked too, after the new sign-ups. Turning the switch off and on again restarts the clock.
 - A missed or busy call is tried again after a gap (default 90 minutes, between 15 and 1440) and up
   to a set number of tries (default 3, between 1 and 5). Both are set on the same page; the defaults
   come from `screening.retry_after_minutes` and `screening.max_attempts`.
@@ -32,8 +33,12 @@ server does not need a redeploy. Nobody's AI credits are charged.
   picked up and failed, and the result and transcript of every call. A booked call that has not
   dialled yet can be cancelled there.
 
-`verification-calls:run` (every five minutes, in the scheduler) books the automatic calls and dials
-every booked call whose time has come. **Production needs the scheduler running.**
+Calls go one at a time: a booked call is dialled only when no other AI call is on the line (screening and interview reminder calls use the same number), and
+bookings are kept 5 minutes apart. An admin's "Call now" goes next.
+
+`verification-calls:run` (every minute, in the scheduler) books the automatic calls and dials
+the next booked call whose time has come, one per run, when the line is free (`CallLine`). Employers'
+screening calls and interview reminders that are due go first. **Production needs the scheduler running.**
 
 ## What the agent says
 
@@ -52,6 +57,16 @@ post jobs, or just the verified badge), then the steps **one per reply**, checki
 
 Outcomes: `will_verify`, `needs_help`, `not_interested`, `callback_later`, `unclear`, plus an
 English summary and the transcript. Both are shown under "Calls made". The recording is not kept.
+
+## Analysis tab
+
+- Every answered call gets a **response**: positive, neutral or negative. It is set from the outcome at
+  once; `AnalyseVerificationCall` (queue) then has the AI read the transcript, correct it, and note the
+  problems the person raised, from the fixed list in `CallAnalysis::PROBLEMS`.
+- The tab shows the three counts, what stops people, how many sent their KYC after the call, and an AI
+  report on what to improve, written when an admin presses the button (latest 80 calls).
+- Long digit runs (Aadhaar, OTP, phone) are masked before anything goes to the AI. Names are not.
+- Without an AI key the counts still work from the outcomes; problems and the report do not.
 
 ## Code
 

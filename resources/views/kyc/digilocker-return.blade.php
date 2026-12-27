@@ -5,7 +5,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $passed ? 'Aadhaar verified' : 'Verification not finished' }} · {{ config('app.name') }}</title>
+    <title>{{ $passed ? $verifiedTitle : 'Verification not finished' }} · {{ config('app.name') }}</title>
     <style>
         :root { --bg: hsl(38 36% 95%); --fg: hsl(24 24% 11%); --muted: hsl(24 10% 40%); --primary: hsl(14 79% 42%); --bad: hsl(350 65% 45%); }
         @media (prefers-color-scheme: dark) { :root { --bg: hsl(24 22% 7%); --fg: hsl(36 28% 92%); --muted: hsl(30 10% 65%); --primary: hsl(16 80% 56%); --bad: hsl(350 70% 65%); } }
@@ -23,7 +23,7 @@
 <body>
 <main>
     <div class="mark" aria-hidden="true">{{ $passed ? '✓' : '!' }}</div>
-    <h1>{{ $passed ? 'Aadhaar verified' : 'Verification not finished' }}</h1>
+    <h1>{{ $passed ? $verifiedTitle : 'Verification not finished' }}</h1>
     <p>{{ $message }}</p>
     <p style="margin-top:12px">You can close this page and go back to the Super Karigar app.</p>
     <div class="brand">SUPER कारीगर</div>

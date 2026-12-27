@@ -91,6 +91,20 @@ spot, under the Aadhaar name. The karigar is then verified at once. Any other
 PAN, and every GSTIN, goes to an admin in KYC Review ("Our team will check
 this number."), since Decentro's registry lookup is commented out.
 
+## 3a. GST of an employer (2026-12-27)
+
+Same sign-in, started with a GSTIN: `POST /public/oauth2/1/pull/pulldocument`
+(`orgid=005376`, `doctype=GSTND`, `GSTIN`, `consent=Y`), then
+`GET /public/oauth2/1/xml/{uri}`. A `kyc_checks` row with `document=gst` holds it.
+
+- Passed only when the record holds this GSTIN, a legal name and an Active status.
+- DigiLocker does not publish the layout of this XML, so fields are found by name.
+  When they are not, `details.provider_key` is `record_not_understood` and
+  `details.fields` lists the names seen: add them in `DigilockerClient::readGstRecord()`.
+- `insufficient_scope` means GSTN Details is not allowed for our client yet:
+  tick it for the Authpartner on API Setu.
+- A company PAN cannot come from anyone's DigiLocker, so companies still go to an admin.
+
 ## 4. Code
 
 | File | What |

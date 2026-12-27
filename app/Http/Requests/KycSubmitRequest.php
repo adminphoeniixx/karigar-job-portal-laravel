@@ -131,8 +131,9 @@ class KycSubmitRequest extends FormRequest
             // An Aadhaar already verified through DigiLocker needs no number.
             $aadhaarViaDigilocker = $doc === 'aadhaar' && $this->digilockerAadhaar() !== null;
             // No photo either for what DigiLocker vouches for: that Aadhaar,
-            // or a PAN that is the one DigiLocker holds (approved on the spot).
-            $vouched = $aadhaarViaDigilocker || ($doc === 'pan' && $this->panMatchesDigilocker());
+            // a PAN that is the one DigiLocker holds, or a GSTIN fetched through it.
+            $vouched = $aadhaarViaDigilocker || ($doc === 'pan' && $this->panMatchesDigilocker())
+                || ($doc === 'gst' && $this->gstFromDigilocker());
             // A photo already on file (a resubmission) need not be sent again.
             $hasDoc = $kyc?->{KycDocument::pathColumn($doc)} !== null;
 
@@ -220,6 +221,17 @@ class KycSubmitRequest extends FormRequest
         $pan = $this->digilockerAadhaar()?->details['pan'] ?? null;
 
         return $pan !== null && $pan === $this->input('pan_number');
+    }
+
+    /**
+     * Whether DigiLocker already fetched the GST record of the GSTIN typed.
+     */
+    private function gstFromDigilocker(): bool
+    {
+        $account = $this->account();
+        $gstin = $this->input('gstin');
+
+        return $account !== null && is_string($gstin) && $gstin !== '' && KycAutoVerifier::digilockerGst($account, $gstin) !== null;
     }
 
     private function existing(): ?KycDocument

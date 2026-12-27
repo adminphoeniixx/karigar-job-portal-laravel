@@ -67,6 +67,7 @@ class KycController extends Controller
             'kyc' => $kyc ? new KycResource($kyc) : null,
             'verification' => EmployerVerification::summary($account),
             'digilocker' => KycAutoVerifier::digilockerSummary($account),
+            'digilocker_gst' => KycAutoVerifier::gstSummary($account),
             'auto_verification_enabled' => KycAutoVerifier::enabled(),
         ];
     }

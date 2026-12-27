@@ -55,6 +55,16 @@ const props = defineProps<{
     verification: { required: boolean; can_post_jobs: boolean; message: string | null } | null;
     applyVerification: { required: boolean; can_apply: boolean; message: string | null } | null;
     digilocker: { available: boolean; verified: boolean; name: string | null; masked_aadhaar: string | null };
+    digilockerGst: {
+        available: boolean;
+        consent_text: string;
+        verified: boolean;
+        gstin: string | null;
+        legal_name: string | null;
+        trade_name: string | null;
+        address: string | null;
+        business_type: string | null;
+    } | null;
     autoVerify: boolean;
     reference: {
         business_types: { key: string; label: string; documents: DocKey[] }[];
@@ -70,13 +80,16 @@ defineOptions({
 const isEmployer = props.role === 'employer';
 const editing = ref(false);
 
+// A GST record DigiLocker just fetched fills in what the trip there lost.
+const gst = props.digilockerGst?.verified ? props.digilockerGst : null;
+
 const form = useForm<Record<string, string | boolean | File | null>>({
-    business_type: props.business?.business_type ?? '',
-    legal_name: props.business?.legal_name ?? '',
-    registered_address: props.business?.registered_address ?? '',
+    business_type: props.business?.business_type ?? gst?.business_type ?? '',
+    legal_name: gst?.legal_name ?? props.business?.legal_name ?? '',
+    registered_address: props.business?.registered_address ?? gst?.address ?? '',
     aadhaar_number: '',
     pan_number: props.business?.pan_number ?? '',
-    gstin: props.business?.gstin ?? '',
+    gstin: gst?.gstin ?? props.business?.gstin ?? '',
     address_proof_type: props.kyc?.documents.find((d) => d.type === 'address_proof')?.proof_type ?? '',
     address_proof_doc: null,
     ...Object.fromEntries(
@@ -133,6 +146,16 @@ const startDigilocker = () => {
     openingDigilocker.value = true;
     router.post('/kyc/digilocker', {}, { onFinish: () => (openingDigilocker.value = false) });
 };
+
+// GST through DigiLocker: the typed GSTIN is fetched from GSTN after the same sign-in.
+const gstForm = useForm({ gstin: '', consent: false, business_type: '' });
+const startGst = () =>
+    gstForm
+        .transform((data) => ({ ...data, gstin: form.gstin, business_type: form.business_type }))
+        .post('/kyc/digilocker/gst', { preserveScroll: true });
+const gstVerified = computed(
+    () => !!gst && String(form.gstin).replace(/\s+/g, '').toUpperCase() === gst.gstin,
+);
 
 // A pending submission whose Aadhaar was typed in can still be sped up through DigiLocker.
 const aadhaarAsked = computed(() => !!props.kyc?.documents.some((d) => d.type === 'aadhaar' && !d.missing));
@@ -350,6 +373,16 @@ const submit = () =>
                     </button>
                     <p class="text-center text-xs text-muted-foreground">Instant. Or type your Aadhaar number below and our team will check it.</p>
                 </div>
+                <div
+                    v-if="spec.key === 'gst' && gstVerified"
+                    class="mb-4 flex items-center gap-3 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300"
+                >
+                    <CircleCheck class="size-5 shrink-0" />
+                    <div>
+                        <p class="font-semibold">GST verified through DigiLocker</p>
+                        <p class="text-xs opacity-80">{{ gst?.legal_name }}<template v-if="gst?.trade_name"> · {{ gst.trade_name }}</template></p>
+                    </div>
+                </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label :for="numberField(spec)">Number</Label>
@@ -357,7 +390,7 @@ const submit = () =>
                         <InputError :message="err(numberField(spec))" />
                     </div>
                     <div class="grid gap-2">
-                        <Label>Photo / PDF <span v-if="!isEmployer" class="font-normal text-muted-foreground">(optional)</span></Label>
+                        <Label>Photo / PDF <span v-if="!isEmployer || (spec.key === 'gst' && gstVerified)" class="font-normal text-muted-foreground">(optional)</span></Label>
                         <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed bg-muted/30 px-4 py-2.5 text-xs transition hover:border-orange-500/50">
                             <Upload class="size-4 text-orange-500" />
                             <span class="truncate">{{ fileName(`${spec.key}_doc`) ?? (hasStoredFile(spec.key, false) ? 'On file — upload to replace' : 'Upload image / PDF') }}</span>
@@ -365,6 +398,23 @@ const submit = () =>
                         </label>
                         <InputError :message="err(`${spec.key}_doc`)" />
                     </div>
+                </div>
+                <div v-if="spec.key === 'gst' && digilockerGst?.available && !gstVerified" class="mt-4 grid gap-2">
+                    <label class="flex cursor-pointer items-start gap-2 text-xs text-muted-foreground">
+                        <input v-model="gstForm.consent" type="checkbox" class="mt-0.5 size-4 shrink-0 accent-orange-600" />
+                        {{ digilockerGst.consent_text }}
+                    </label>
+                    <InputError :message="gstForm.errors.consent" />
+                    <button
+                        type="button"
+                        :disabled="gstForm.processing || !form.gstin || !gstForm.consent"
+                        class="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
+                        @click="startGst"
+                    >
+                        <Fingerprint class="size-4" /> Verify GST with DigiLocker
+                    </button>
+                    <InputError :message="gstForm.errors.gstin" />
+                    <p class="text-center text-xs text-muted-foreground">Type your GSTIN above first. No photo is needed after this. Photos you already picked on this page have to be picked again.</p>
                 </div>
                 </template>
 
@@ -409,7 +459,7 @@ const submit = () =>
             >
                 Submit for verification
             </button>
-            <p v-if="autoVerify && specs.some((s) => s.key === 'pan')" class="mt-2 text-xs text-muted-foreground">
+            <p v-if="autoVerify && specs.some((s) => s.key === 'pan') && specs.some((s) => s.key === 'aadhaar')" class="mt-2 text-xs text-muted-foreground">
                 Verify Aadhaar with DigiLocker first: a PAN that matches your DigiLocker is approved the moment you submit.
             </p>
             </div>

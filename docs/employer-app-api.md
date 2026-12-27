@@ -210,7 +210,8 @@ Create/update the business profile — also how the registration wizard finishes
 ```json
 // body (all optional)
 { "name": "Anil Sharma", "email": "anil@sri-sai.in",
-  "company_name": "Sri Sai Constructions",
+  "company_name": "Sri Sai Constructions",    // a name: an email, phone number or link gets a 422
+  "legal_name": "Sri Sai Constructions Pvt Ltd", // 2–150, as on the GST certificate or PAN; fixed once verified
   "hiring_as": "business",                    // business | contractor | individual
   "industry": "Construction & Real Estate",   // industries, or individual_work_types[].name
   "industry_other": "Pest control",           // ≤100, kept only when industry is "Other"
@@ -1183,6 +1184,8 @@ the admin switch, not an error; hide the screens instead of showing "not found".
   `kyc.status: "verified"` and `verification.can_post_jobs: true`. An unknown
   PAN/GSTIN, or a GSTIN that is not Active, is `422` on `pan_number` / `gstin`.
 - Aadhaar (individual / proprietorship) through DigiLocker:
+  GST: `POST /employer/kyc/digilocker/gst` `{ gstin, consent, business_type }`, see
+  [the 2026-12-27 note](app-updates/2026-12-27/employer-gst-through-digilocker.md). Aadhaar:
   `POST /employer/kyc/digilocker` → `{ reference, authorization_url, return_url_prefix, expires_in_minutes }`,
   then `GET /employer/kyc/digilocker/{reference}`. Full flow:
   [`kyc-verification-decentro.md`](kyc-verification-decentro.md).

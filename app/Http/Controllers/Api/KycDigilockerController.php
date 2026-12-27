@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StartGstDigilockerRequest;
 use App\Http\Resources\Api\KycResource;
 use App\Models\KycCheck;
 use App\Models\User;
@@ -37,9 +38,23 @@ class KycDigilockerController extends Controller
             return response()->json(['message' => $check->message, 'code' => 'digilocker_failed'], 422);
         }
 
+        return $this->started($check);
+    }
+
+    /**
+     * An employer's GST record through DigiLocker. Same steps as the Aadhaar:
+     * open the URL, wait for the return URL, then ask {@see status()}.
+     */
+    public function startGst(StartGstDigilockerRequest $request, KycAutoVerifier $verifier): JsonResponse
+    {
+        return $this->started($verifier->startGst($this->account($request), $request->validated('gstin'), $request->validated('business_type')));
+    }
+
+    private function started(KycCheck $check): JsonResponse
+    {
         return response()->json([
             'reference' => $check->reference,
-            'authorization_url' => $url,
+            'authorization_url' => $check->details['authorization_url'],
             'return_url_prefix' => url('/kyc/digilocker/return').'/',
             'expires_in_minutes' => KycCheck::DIGILOCKER_TTL_MINUTES,
         ], 201);
@@ -65,9 +80,15 @@ class KycDigilockerController extends Controller
 
         return response()->json([
             'reference' => $check->reference,
+            'document' => $check->document,
             'status' => $check->status,
             'name' => $check->passed() ? $check->name : null,
             'masked_aadhaar' => $last4 ? 'XXXX XXXX '.$last4 : null,
+            'gst' => $check->document === 'gst' && $check->passed() ? [
+                'gstin' => $check->details['gstin'] ?? null,
+                'trade_name' => $check->details['trade_name'] ?? null,
+                'address' => $check->details['address'] ?? null,
+            ] : null,
             'message' => $check->message,
             'kyc' => $kyc ? new KycResource($kyc) : null,
         ]);

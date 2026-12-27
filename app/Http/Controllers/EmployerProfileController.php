@@ -25,6 +25,8 @@ class EmployerProfileController extends Controller
             // Contact person, industry, size and "usually hiring", as the
             // app's profile edit has them (QA 17 Dec 2026).
             'contactName' => EmployerSetup::isPlaceholderName($request->user()->name) ? '' : $request->user()->name,
+            // Checked against the documents, so it no longer changes here.
+            'legalNameLocked' => filled($profile->legal_name) && $request->user()->employerAccount()->isKycVerified(),
             'options' => EmployerSetup::options(),
         ]);
     }
@@ -38,6 +40,10 @@ class EmployerProfileController extends Controller
         // see on its jobs (QA 17 Dec 2026). Someone hiring for their home has none.
         if ($profile->hiring_as !== 'individual' && $request->exists('company_name') && blank($request->validated('company_name'))) {
             throw ValidationException::withMessages(['company_name' => __('Enter your business or company name.')]);
+        }
+
+        if ($profile->hiring_as !== 'individual' && $request->exists('legal_name') && blank($request->validated('legal_name'))) {
+            throw ValidationException::withMessages(['legal_name' => __('Enter the legal name, as on your GST certificate or PAN card.')]);
         }
 
         $profile->fill($request->safe()->except('logo', 'email', 'finish', 'name'));

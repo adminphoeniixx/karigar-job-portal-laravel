@@ -32,7 +32,9 @@ const props = defineProps<{
     phone: string | null;
     saved: {
         name: string;
+        hiring_as: HiringAs | null;
         company_name: string;
+        legal_name: string;
         industry: string | null;
         industry_other: string;
         company_size: string | null;
@@ -45,6 +47,7 @@ const props = defineProps<{
         latitude: string | number | null;
         longitude: string | number | null;
         gstin: string;
+        pan_number: string;
     };
     options: {
         hiring_as: HiringAs[];
@@ -61,8 +64,9 @@ const { t } = useI18n();
 
 const form = useForm({
     name: props.saved.name,
-    hiring_as: 'business' as HiringAs,
+    hiring_as: (props.saved.hiring_as ?? 'business') as HiringAs,
     company_name: props.saved.company_name,
+    legal_name: props.saved.legal_name,
     industry: props.saved.industry ?? '',
     industry_other: props.saved.industry_other,
     company_size: props.saved.company_size ?? '11–50',
@@ -75,7 +79,7 @@ const form = useForm({
     latitude: props.saved.latitude != null ? String(props.saved.latitude) : '',
     longitude: props.saved.longitude != null ? String(props.saved.longitude) : '',
     gstin: props.saved.gstin,
-    pan_number: '',
+    pan_number: props.saved.pan_number,
     finish: false,
 });
 
@@ -215,6 +219,7 @@ const problemOn = (n: number): string => {
     }
     if (n === 1) {
         if (!isIndividual.value && form.company_name.trim().length < 2) return t('setup.errCompany');
+        if (!isIndividual.value && form.legal_name.trim().length < 2) return t('setup.errLegalName');
         if (!form.industry) return t(isIndividual.value ? 'setup.errWorkType' : 'setup.errIndustry');
         if (isIndividual.value && !form.hiring_frequency) return t('setup.errFrequency');
     }
@@ -255,7 +260,7 @@ const gstPanProblem = (): string => {
 
 // Which step each server error belongs to, to open it there.
 const fieldStep: Record<string, number> = {
-    name: 0, hiring_as: 0, company_name: 1, industry: 1, industry_other: 1, company_size: 1, hiring_frequency: 1,
+    name: 0, hiring_as: 0, company_name: 1, legal_name: 1, industry: 1, industry_other: 1, company_size: 1, hiring_frequency: 1,
     state: 2, city: 2, area: 2, address: 2, latitude: 2, longitude: 2, hiring_categories: 3, gstin: 4, pan_number: 4,
 };
 
@@ -283,6 +288,7 @@ const submit = (verify: boolean) => {
         gstin: taxId(data.gstin),
         pan_number: taxId(data.pan_number),
         company_name: isIndividual.value ? '' : data.company_name.trim(),
+        legal_name: isIndividual.value ? '' : data.legal_name.trim(),
         industry_other: data.industry === 'Other' ? data.industry_other : '',
         company_size: isIndividual.value ? '' : data.company_size,
         hiring_frequency: isIndividual.value ? data.hiring_frequency : '',
@@ -406,6 +412,23 @@ const selectClass =
                         <Label for="company_name">{{ t('setup.companyName') }} <span class="text-rose-600">*</span></Label>
                         <Input id="company_name" v-model="form.company_name" autocomplete="organization" :placeholder="t('setup.companyHint')" autofocus />
                         <InputError :message="form.errors.company_name" />
+                    </div>
+
+                    <div class="mt-5 grid gap-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <Label for="legal_name">{{ t('setup.legalName') }} <span class="text-rose-600">*</span></Label>
+                            <button
+                                v-if="form.company_name.trim() && form.legal_name.trim() !== form.company_name.trim()"
+                                type="button"
+                                class="text-xs font-semibold text-orange-700 underline-offset-2 hover:underline dark:text-orange-300"
+                                @click="form.legal_name = form.company_name.trim()"
+                            >
+                                {{ t('setup.sameAsCompany') }}
+                            </button>
+                        </div>
+                        <Input id="legal_name" v-model="form.legal_name" maxlength="150" />
+                        <p class="text-xs text-muted-foreground">{{ t('setup.legalNameHint') }}</p>
+                        <InputError :message="form.errors.legal_name" />
                     </div>
 
                     <div class="mt-5 grid gap-2">

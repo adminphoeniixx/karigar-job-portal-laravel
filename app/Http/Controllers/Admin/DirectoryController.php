@@ -51,7 +51,7 @@ class DirectoryController extends Controller
             ->whereDoesntHave('teamMembership') // owners only, not staff accounts
             ->with([
                 'employerProfile',
-                'workerProfile:id,user_id,phone,screening_calls_opted_out',
+                'workerProfile:id,user_id,phone,available,screening_calls_opted_out',
                 'kyc:id,user_id,status,reviewed_at',
                 'teamMembership',
                 'latestVerificationCall',
@@ -92,6 +92,7 @@ class DirectoryController extends Controller
                     'email' => str_ends_with((string) $u->email, '@phone.karigar') ? '' : (string) $u->email,
                     'hiring_as' => $u->employerProfile?->hiring_as,
                     'company_name' => $u->employerProfile?->company_name,
+                    'legal_name' => $u->employerProfile?->legal_name,
                     'industry' => $u->employerProfile?->industry,
                     'industry_other' => $u->employerProfile?->industry_other,
                     'company_size' => $u->employerProfile?->company_size,

@@ -26,8 +26,8 @@ use Throwable;
  * to the employer, with the time the karigar asked for instead if they cannot
  * make it.
  *
- * Driven by `interviews:remind` every five minutes: it sends what is due and
- * dials the booked calls whose time has come.
+ * Driven by `interviews:remind` every minute: it sends what is due and dials
+ * the booked calls whose time has come, one at a time ({@see CallLine}).
  */
 class InterviewReminders
 {
@@ -63,8 +63,8 @@ class InterviewReminders
         $placed = 0;
 
         foreach ($this->dueCalls() as $call) {
-            $this->place($call);
-            $placed++;
+            // With the line busy this only drops the calls no longer wanted.
+            $placed += in_array($this->place($call)->status, [ScreeningCallStatus::Cancelled, ScreeningCallStatus::Scheduled], true) ? 0 : 1;
         }
 
         return ['reminded' => $reminded, 'booked' => $booked, 'placed' => $placed];
@@ -215,11 +215,16 @@ class InterviewReminders
 
         $script = InterviewReminderScript::for($application);
 
-        $call->update([
+        $taken = CallLine::take(fn () => $call->update([
             'status' => ScreeningCallStatus::Queued,
             'provider' => $this->agent->name(),
             'language' => $script->language,
-        ]);
+        ]));
+
+        // Somebody is on the line: it stays booked for the next minute's run.
+        if (! $taken) {
+            return $call;
+        }
 
         try {
             $providerCallId = $this->agent->placeScript(

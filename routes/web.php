@@ -162,6 +162,8 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware('kyc.enabled')->group(function () {
         Route::get('kyc', [KycController::class, 'show'])->name('kyc.show');
         Route::post('kyc', [KycController::class, 'store'])->middleware('throttle:20,60,kyc.store')->name('kyc.store');
+        Route::post('kyc/digilocker/gst', [KycDigilockerController::class, 'startGst'])
+            ->middleware('throttle:10,60,kyc.digilocker.gst')->name('kyc.digilocker.gst');
         Route::post('kyc/digilocker', [KycDigilockerController::class, 'start'])
             ->middleware('throttle:10,60,kyc.digilocker.start')->name('kyc.digilocker.start');
     });
@@ -354,6 +356,7 @@ Route::middleware(['auth', 'role:admin', 'admin.two_factor', 'admin.access'])->p
     Route::post('ai-credits/adjust', [AdminAiCreditController::class, 'adjust'])->name('ai-credits.adjust');
     // AI calls that explain KYC to accounts that have not done it.
     Route::get('verification-calls', [AdminVerificationCallController::class, 'index'])->name('verification-calls.index');
+    Route::post('verification-calls/report', [AdminVerificationCallController::class, 'report'])->middleware('throttle:6,1,kyc-call-report')->name('verification-calls.report');
     Route::post('verification-calls/{user}', [AdminVerificationCallController::class, 'store'])->name('verification-calls.store');
     // Timing and retries for the automatic calls, and cancelling a call that is still booked.
     Route::patch('verification-calls/settings', [AdminVerificationCallController::class, 'updateSettings'])->name('verification-calls.settings');

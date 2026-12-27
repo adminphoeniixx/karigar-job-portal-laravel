@@ -36,7 +36,7 @@ class KycController extends Controller
             'user:id,name,email,phone,role,created_at',
             'user.employerProfile',
             'user.kyc:id,user_id,status,reviewed_at',
-            'user.workerProfile:id,user_id,phone,screening_calls_opted_out',
+            'user.workerProfile:id,user_id,phone,available,screening_calls_opted_out',
             'user.teamMembership',
             'user.latestVerificationCall',
         )

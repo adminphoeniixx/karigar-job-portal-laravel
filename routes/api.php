@@ -292,6 +292,8 @@ Route::prefix('v1')->middleware(BlockAppsDuringMaintenance::class)->group(functi
             Route::middleware('kyc.enabled')->group(function () {
                 Route::get('employer/kyc', [EmployerKycController::class, 'show'])->name('api.employer.kyc.show');
                 Route::post('employer/kyc', [EmployerKycController::class, 'store'])->middleware('throttle:20,60,api.employer.kyc.store')->name('api.employer.kyc.store');
+                Route::post('employer/kyc/digilocker/gst', [KycDigilockerController::class, 'startGst'])
+                    ->middleware('throttle:10,60,api.employer.kyc.digilocker.gst')->name('api.employer.kyc.digilocker.gst');
                 Route::post('employer/kyc/digilocker', [KycDigilockerController::class, 'start'])
                     ->middleware('throttle:10,60,api.employer.kyc.digilocker.start')->name('api.employer.kyc.digilocker.start');
                 Route::get('employer/kyc/digilocker/{reference}', [KycDigilockerController::class, 'status'])->name('api.employer.kyc.digilocker.status');

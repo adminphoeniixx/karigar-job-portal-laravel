@@ -14,6 +14,7 @@ import { citiesFor, indianStates } from '@/data/indianLocations';
 
 interface EmployerProfile {
     company_name: string | null;
+    legal_name?: string | null;
     hiring_as?: string | null;
     industry?: string | null;
     industry_other?: string | null;
@@ -34,6 +35,7 @@ const props = defineProps<{
     profile: EmployerProfile;
     email: string | null;
     contactName: string;
+    legalNameLocked: boolean;
     options: {
         industries: string[];
         individual_work_types: { name: string; skills: string[] }[];
@@ -58,6 +60,7 @@ const form = useForm<{
     hiring_categories: string[];
     email: string;
     company_name: string;
+    legal_name?: string;
     gstin: string;
     phone: string;
     address: string;
@@ -75,6 +78,8 @@ const form = useForm<{
     hiring_categories: [...(props.profile.hiring_categories ?? [])],
     email: props.email ?? '',
     company_name: props.profile.company_name ?? '',
+    // Someone hiring for their own home has no business to name.
+    ...(props.profile.hiring_as === 'individual' ? {} : { legal_name: props.profile.legal_name ?? '' }),
     gstin: props.profile.gstin ?? '',
     phone: props.profile.phone ?? '',
     address: props.profile.address ?? '',
@@ -157,6 +162,12 @@ const submit = () =>
                                 <Label for="company_name">{{ $t('profile.companyName') }} <span v-if="profile.hiring_as !== 'individual'" class="text-rose-600">*</span></Label>
                                 <Input id="company_name" v-model="form.company_name" />
                                 <InputError :message="form.errors.company_name" />
+                            </div>
+                            <div v-if="!isIndividual" class="grid gap-2">
+                                <Label for="legal_name">{{ $t('profile.legalName') }} <span class="text-rose-600">*</span></Label>
+                                <Input id="legal_name" v-model="form.legal_name" maxlength="150" :disabled="legalNameLocked" />
+                                <p class="text-xs text-muted-foreground">{{ $t(legalNameLocked ? 'profile.legalNameLocked' : 'profile.legalNameHint') }}</p>
+                                <InputError :message="form.errors.legal_name" />
                             </div>
                             <div class="grid gap-2">
                                 <Label for="email">{{ $t('profile.email') }}</Label>

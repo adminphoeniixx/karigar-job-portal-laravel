@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\BusinessName;
 use App\Rules\SafeUpload;
 use App\Rules\ValidGstin;
 use App\Services\BunnyCdn;
@@ -32,7 +33,8 @@ class EmployerProfileController extends Controller
             'name' => ['required', 'string', 'min:2', 'max:255'],
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'hiring_as' => ['nullable', 'string', Rule::in(ReferenceData::HIRING_AS)],
-            'company_name' => ['required_unless:hiring_as,individual', 'nullable', 'string', 'max:255'],
+            'company_name' => ['required_unless:hiring_as,individual', 'nullable', 'string', 'max:255', new BusinessName],
+            'legal_name' => ['required_unless:hiring_as,individual', 'nullable', 'string', 'min:2', 'max:150', new BusinessName],
             'industry' => ['nullable', 'string', 'max:120'],
             'industry_other' => ['nullable', 'string', 'max:100'],
             'company_size' => ['nullable', 'string', Rule::in(ReferenceData::COMPANY_SIZES)],
@@ -49,6 +51,7 @@ class EmployerProfileController extends Controller
             'remove_logo' => ['nullable', 'boolean'],
         ], [
             'company_name.required_unless' => __('Enter the business or company name.'),
+            'legal_name.required_unless' => __('Enter the legal name, as on the GST certificate or PAN card.'),
         ]);
 
         $user->name = trim($data['name']);
@@ -59,7 +62,9 @@ class EmployerProfileController extends Controller
         $user->save();
 
         $profile = $user->employerProfile()->firstOrCreate([]);
-        $profile->fill(collect($data)->except('name', 'email', 'logo', 'remove_logo')->all());
+        // An individual's legal name is the one on their Aadhaar, from KYC: left as it is.
+        $individual = ($data['hiring_as'] ?? null) === 'individual';
+        $profile->fill(collect($data)->except('name', 'email', 'logo', 'remove_logo', ...($individual ? ['legal_name'] : []))->all());
 
         if ($profile->hiring_as === 'individual') {
             $profile->company_name = null;

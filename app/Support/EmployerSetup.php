@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Category;
 use App\Models\User;
+use App\Rules\BusinessName;
 
 /**
  * Sign-up on the website, as in the employer app (QA 17 Dec 2026): after the
@@ -13,8 +14,10 @@ use App\Models\User;
  * account was left as "Employer 1720" with no company name, and that showed
  * on its jobs.
  *
- * Done means `hiring_as` is saved: the mark the app goes by too
- * (employerNeedsRegistration()). Team members use the owner's profile and
+ * Done means `hiring_as` is saved (the mark the app goes by too,
+ * employerNeedsRegistration()) and, for a business or contractor, a real
+ * business name and the legal name (27 Dec 2026): an account made before
+ * that, or in an app build that does not ask, gives them here once. Team members use the owner's profile and
  * never see it.
  */
 class EmployerSetup
@@ -32,7 +35,14 @@ class EmployerSetup
             return false;
         }
 
-        return blank($user->employerProfile?->hiring_as);
+        $profile = $user->employerProfile;
+
+        if (blank($profile?->hiring_as)) {
+            return true;
+        }
+
+        return $profile->hiring_as !== 'individual'
+            && (! BusinessName::looksLikeName($profile->company_name) || blank($profile->legal_name));
     }
 
     /**

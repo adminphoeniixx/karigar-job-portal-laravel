@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\WorkerProfile;
 use App\Services\Billing\PlanReminders;
 use App\Services\Geocoder;
+use App\Services\Screening\CallLine;
 use App\Services\Screening\InterviewReminders;
 use App\Services\Screening\ScreeningService;
 use App\Services\Verification\VerificationCalls;
@@ -53,24 +54,33 @@ Artisan::command('screening:place-due', function (ScreeningService $screening) {
         ->limit(50)
         ->get();
 
-    $due->each(fn (ScreeningCall $call) => $screening->placeScheduled($call));
+    $placed = 0;
 
-    $this->info("Placed {$due->count()} scheduled screening calls.");
+    foreach ($due as $call) {
+        // One number, one call at a time: the rest wait for the next minute.
+        if (CallLine::busy()) {
+            break;
+        }
+
+        $placed += in_array($screening->placeScheduled($call)->status, [ScreeningCallStatus::Cancelled, ScreeningCallStatus::Scheduled], true) ? 0 : 1;
+    }
+
+    $this->info("Placed {$placed} scheduled screening calls.");
 })->purpose('Dial the AI screening calls whose booked time has come');
 
 Schedule::command('screening:place-due')->everyMinute()->withoutOverlapping();
 
 // AI calls that explain KYC: books one for accounts made after the admin
 // switch went on that are still not verified a day later (or were turned
-// down a day ago), then dials every booked call whose time has come,
-// including the admin's and the retries.
+// down a day ago), then dials the next booked call whose time has come, one
+// at a time, including the admin's and the retries.
 Artisan::command('verification-calls:run', function (VerificationCalls $calls) {
     $counts = $calls->run();
 
     $this->info("Booked {$counts['booked']} verification calls, dialled {$counts['placed']} booked ones.");
 })->purpose('Book and dial the AI calls that explain KYC to unverified accounts');
 
-Schedule::command('verification-calls:run')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('verification-calls:run')->everyMinute()->withoutOverlapping();
 
 // Interview day: from 07:30 IST, remind the karigar and the employer about
 // every interview booked for today (once per interview time), book the AI
@@ -82,7 +92,7 @@ Artisan::command('interviews:remind', function (InterviewReminders $reminders) {
     $this->info("Reminded {$counts['reminded']} interviews, booked {$counts['booked']} reminder calls, dialled {$counts['placed']}.");
 })->purpose('Send the interview-day reminders and dial the AI reminder calls');
 
-Schedule::command('interviews:remind')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('interviews:remind')->everyMinute()->withoutOverlapping();
 
 // A job safety check that never ran (the queue was down, or the dispatch was
 // lost) leaves the job on "Checking…" for good: queue it again. One still

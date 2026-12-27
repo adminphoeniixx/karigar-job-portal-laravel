@@ -27,6 +27,14 @@ use Illuminate\Support\Facades\Log;
  */
 class DigilockerClient
 {
+    /** GSTN and its "GSTN Details" document, as DigiLocker's issuer list names them. */
+    private const GSTN_ORG = '005376';
+
+    private const GSTN_DOCTYPE = 'GSTND';
+
+    /** What the user must agree to before we pull it (wording set by DigiLocker). */
+    public const GST_CONSENT = 'I provide my consent to share my Aadhaar Number, Date of Birth and Name from my Aadhaar eKYC information with the Goods and Services Tax Network for the purpose of fetching my GSTN Details into DigiLocker.';
+
     public static function configured(): bool
     {
         return filled(config('services.digilocker.client_id')) && filled(config('services.digilocker.client_secret'));
@@ -102,16 +110,130 @@ class DigilockerClient
     public function eAadhaar(string $accessToken): string
     {
         $response = $this->send(fn () => $this->http()->withToken($accessToken)->get('/public/oauth2/3/xml/eaadhaar'), 'eaadhaar');
+
+        return $this->trusted($response, __('DigiLocker sent an Aadhaar we could not trust. Try again.'));
+    }
+
+    /**
+     * The body of a document answer, checked against the HMAC DigiLocker signs it with.
+     */
+    private function trusted(Response $response, string $message): string
+    {
         $xml = $response->body();
         $hmac = $response->header('hmac');
 
         if ($hmac !== '' && ! hash_equals(base64_encode(hash_hmac('sha256', $xml, (string) config('services.digilocker.client_secret'), true)), $hmac)) {
-            Log::warning('DigiLocker e-Aadhaar HMAC mismatch');
+            Log::warning('DigiLocker HMAC mismatch');
 
-            throw new DigilockerException(__('DigiLocker sent an Aadhaar we could not trust. Try again.'), 'hmac_mismatch');
+            throw new DigilockerException($message, 'hmac_mismatch');
         }
 
         return $xml;
+    }
+
+    /**
+     * The GST record of one GSTIN, as GSTN issues it: pulled into the signed-in
+     * user's DigiLocker, then read from there as XML. The user has agreed to
+     * the pull on our page (DigiLocker's rules ask for that).
+     */
+    public function gstRecord(string $accessToken, string $gstin): string
+    {
+        try {
+            $uri = $this->send(fn () => $this->http()->withToken($accessToken)->acceptJson()->asForm()->post('/public/oauth2/1/pull/pulldocument', [
+                'orgid' => self::GSTN_ORG,
+                'doctype' => self::GSTN_DOCTYPE,
+                'consent' => 'Y',
+                'GSTIN' => $gstin,
+            ]), 'pull_gst')->json('uri');
+        } catch (DigilockerException $e) {
+            // Pulled on an earlier try: it is in their issued documents.
+            if ($e->error !== 'uri_exists') {
+                throw $e;
+            }
+
+            $uri = $this->issuedGstUri($accessToken, $gstin);
+        }
+
+        if (! is_string($uri) || $uri === '') {
+            throw new DigilockerException('', 'no_uri');
+        }
+
+        $response = $this->send(fn () => $this->http()->withToken($accessToken)->get('/public/oauth2/1/xml/'.rawurlencode($uri)), 'gst_xml');
+
+        return $this->trusted($response, __('DigiLocker sent a GST record we could not trust. Try again.'));
+    }
+
+    private function issuedGstUri(string $accessToken, string $gstin): ?string
+    {
+        $items = $this->send(fn () => $this->http()->withToken($accessToken)->acceptJson()->get('/public/oauth2/2/files/issued'), 'issued')->json('items') ?? [];
+
+        foreach ($items as $item) {
+            if (($item['doctype'] ?? null) === self::GSTN_DOCTYPE && str_contains(strtoupper((string) ($item['uri'] ?? '')), $gstin)) {
+                return $item['uri'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * What the GST record says. DigiLocker does not publish this certificate's
+     * layout, so values are found by name, wherever they sit; anything not
+     * found stays null and `fields` lists the names seen (never the values).
+     *
+     * @return array{gstin_found: bool, legal_name: ?string, trade_name: ?string, status: ?string, constitution: ?string, address: ?string, registered_on: ?string, fields: list<string>}
+     */
+    public static function readGstRecord(string $xml, string $gstin): array
+    {
+        $doc = new DOMDocument;
+
+        if (! @$doc->loadXML($xml, LIBXML_NONET)) {
+            throw new DigilockerException('', 'unreadable_xml');
+        }
+
+        $values = [];
+        $add = function (string $name, string $value) use (&$values): void {
+            $key = strtolower((string) preg_replace('/[^A-Za-z]/', '', $name));
+            $value = trim($value);
+
+            if ($key !== '' && $value !== '') {
+                $values[$key] ??= $value;
+            }
+        };
+
+        foreach ((new DOMXPath($doc))->query('//*') as $element) {
+            foreach ($element->attributes as $attribute) {
+                // The certificate's own status says nothing about the GST registration.
+                $add($attribute->nodeName === 'status' && $element === $doc->documentElement ? 'certificateStatus' : $attribute->nodeName, $attribute->value);
+            }
+
+            if ($element->childElementCount === 0) {
+                $add($element->nodeName, $element->textContent);
+            }
+        }
+
+        $pick = function (string ...$names) use ($values): ?string {
+            foreach ($names as $name) {
+                if (isset($values[$name])) {
+                    return $values[$name];
+                }
+            }
+
+            return null;
+        };
+
+        $status = $pick('gstnstatus', 'gstinstatus', 'gststatus', 'registrationstatus', 'taxpayerstatus', 'sts', 'status');
+
+        return [
+            'gstin_found' => in_array($gstin, array_map(strtoupper(...), $values), true),
+            'legal_name' => $pick('legalname', 'legalnameofbusiness', 'lgnm', 'legalbusinessname'),
+            'trade_name' => $pick('tradename', 'tradenam', 'tradenameofbusiness'),
+            'status' => $status !== null && in_array(strtoupper($status), ['A', 'ACT'], true) ? 'Active' : $status,
+            'constitution' => $pick('constitutionofbusiness', 'ctb', 'constitution'),
+            'address' => $pick('principalplaceofbusiness', 'addressofprincipalplaceofbusiness', 'principaladdress', 'address'),
+            'registered_on' => $pick('dateofregistration', 'registrationdate', 'rgdt'),
+            'fields' => array_slice(array_keys($values), 0, 60),
+        ];
     }
 
     /**

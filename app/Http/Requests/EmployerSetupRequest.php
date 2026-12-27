@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\BusinessName;
 use App\Support\EmployerSetup;
 use Illuminate\Contracts\Validation\Validator;
 
@@ -21,7 +22,8 @@ class EmployerSetupRequest extends EmployerProfileUpdateRequest
 
         $rules['name'] = ['required', 'string', 'min:2', 'max:255'];
         $rules['hiring_as'] = [...array_filter($rules['hiring_as'], fn ($rule) => $rule !== 'nullable'), 'required'];
-        $rules['company_name'] = ['required_unless:hiring_as,individual', 'nullable', 'string', 'min:2', 'max:255'];
+        $rules['company_name'] = ['required_unless:hiring_as,individual', 'nullable', 'string', 'min:2', 'max:255', new BusinessName];
+        $rules['legal_name'] = ['required_unless:hiring_as,individual', 'nullable', 'string', 'min:2', 'max:150', new BusinessName];
         $rules['industry'] = ['required', 'string', 'max:120'];
         $rules['hiring_frequency'] = [...array_filter($rules['hiring_frequency'], fn ($rule) => $rule !== 'nullable'), 'required_if:hiring_as,individual', 'nullable'];
         $rules['hiring_categories'] = ['required', 'array', 'min:1', 'max:20'];
@@ -42,6 +44,7 @@ class EmployerSetupRequest extends EmployerProfileUpdateRequest
             'name.required' => __('Enter your full name.'),
             'hiring_as.required' => __('Choose who you are hiring as.'),
             'company_name.required_unless' => __('Enter your business or company name.'),
+            'legal_name.required_unless' => __('Enter the legal name, as on your GST certificate or PAN card.'),
             'industry.required' => __('Select an industry.'),
             'hiring_frequency.required_if' => __('Choose how often you hire.'),
             'hiring_categories.required' => __('Select at least one skill you hire for.'),

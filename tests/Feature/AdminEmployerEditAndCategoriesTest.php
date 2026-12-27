@@ -34,6 +34,7 @@ it('lets the admin fix an employer\'s company name and profile', function () {
         'email' => 'naina@example.com',
         'hiring_as' => 'business',
         'company_name' => 'Rare Threads By Naina',
+        'legal_name' => 'Naina Kapoor',
         'industry' => 'Manufacturing',
         'company_size' => '11–50',
         'hiring_categories' => ['Tailoring'],

@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\EmployerProfile;
+use App\Rules\BusinessName;
 use App\Rules\SafeUpload;
 use App\Rules\ValidGstin;
 use App\Support\Gstin;
@@ -24,7 +25,9 @@ use Illuminate\Validation\Rule;
  * contractor for a GST number or, failing that, the business PAN; "Skip for
  * now" asks for neither. A GST number that is given must be a real-looking
  * GSTIN ({@see ValidGstin}), a PAN must look like one, and the two must
- * agree. Both lose spaces and dashes and are saved in capitals; the PAN is
+ * agree. The legal name (as on the GST certificate or PAN) is asked by the
+ * website; the app builds out there have no box for it, so `finish` does not
+ * insist on it here, and it is fixed once verification has passed. GST and PAN lose spaces and dashes and are saved in capitals; the PAN is
  * kept encrypted.
  */
 class EmployerProfileUpdateRequest extends FormRequest
@@ -113,7 +116,8 @@ class EmployerProfileUpdateRequest extends FormRequest
             // Contact-person name and email live on the user record, handled by the controller.
             'name' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->user()->id)],
-            'company_name' => ['nullable', 'string', 'max:255'],
+            'company_name' => ['nullable', 'string', 'max:255', new BusinessName],
+            'legal_name' => ['nullable', 'string', 'min:2', 'max:150', new BusinessName],
             'hiring_as' => ['nullable', 'string', Rule::in(ReferenceData::HIRING_AS)],
             // A business's industry or an individual's type of work (either list,
             // free text kept for older builds).
@@ -155,6 +159,7 @@ class EmployerProfileUpdateRequest extends FormRequest
     {
         $validator->after(function (Validator $validator): void {
             $this->checkGstinMatchesPan($validator);
+            $this->checkLegalNameNotVerified($validator);
 
             if (! $this->boolean('finish')) {
                 return;
@@ -208,6 +213,20 @@ class EmployerProfileUpdateRequest extends FormRequest
 
         if ($gstin !== '' && $pan !== '' && substr($gstin, 2, 10) !== $pan) {
             $validator->errors()->add($this->filled('gstin') ? 'gstin' : 'pan_number', __('This GST number does not match the business PAN.'));
+        }
+    }
+
+    /** The legal name was checked against the documents: once verified it stays. */
+    private function checkLegalNameNotVerified(Validator $validator): void
+    {
+        $saved = $this->savedProfile()?->legal_name;
+
+        if (! $this->exists('legal_name') || blank($saved) || trim((string) $this->input('legal_name')) === $saved) {
+            return;
+        }
+
+        if ($this->user()->employerAccount()->isKycVerified()) {
+            $validator->errors()->add('legal_name', __('The legal name is verified and cannot be changed here. Contact support.'));
         }
     }
 

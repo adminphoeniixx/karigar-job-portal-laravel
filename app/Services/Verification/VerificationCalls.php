@@ -5,9 +5,11 @@ namespace App\Services\Verification;
 use App\Enums\KycStatus;
 use App\Enums\ScreeningCallStatus;
 use App\Enums\UserRole;
+use App\Jobs\AnalyseVerificationCall;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\VerificationCall;
+use App\Services\Screening\CallLine;
 use App\Services\Screening\CallPreferences;
 use App\Services\Screening\ScreeningResult;
 use App\Services\Screening\ScreeningService;
@@ -15,6 +17,7 @@ use App\Services\Screening\VoiceAgent;
 use App\Support\Verification;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -30,8 +33,14 @@ use Throwable;
  * once the admin switch is on, for accounts that signed up after it was
  * switched on and are still not verified. The sweep's timing is the admin's
  * choice (see plannedAt()): straight away, after a delay, or at a set time
- * the next day. Older accounts (and so the seeded demo ones with made-up
- * numbers) are only ever rung by hand.
+ * the next day. Accounts older than the switch are rung by hand, unless the
+ * admin has also switched them on (INCLUDE_OLDER_KEY, 27 Dec 2026): then they
+ * are booked too, after the new sign-ups. A karigar who switched "Available for
+ * work" off is not rung by the sweep either, until they switch it back on.
+ *
+ * One at a time (27 Dec 2026): a KYC call is dialled only when no other AI
+ * call of any kind is on the line ({@see CallLine}), and booked calls are kept GAP_MINUTES apart, so a
+ * night's sign-ups do not all ring at 10:00 sharp.
  *
  * It uses the screening calls' phone line, agent and webhook; nothing is
  * charged to anyone's AI credits.
@@ -43,6 +52,9 @@ class VerificationCalls
     /** When the switch last went on: only accounts made after it are called by the sweep. */
     public const SINCE_KEY = 'ai_verification_call_enabled_since';
 
+    /** Also ring the accounts that signed up before the switch went on. */
+    public const INCLUDE_OLDER_KEY = 'ai_verification_call_include_older';
+
     /** When the first call goes out: 'instant', 'delay' (a while after the anchor) or 'next_day' (a set time). */
     public const TIMING_KEY = 'ai_verification_call_timing';
 
@@ -53,6 +65,12 @@ class VerificationCalls
     public const ATTEMPTS_KEY = 'ai_verification_call_attempts';
 
     public const RETRY_KEY = 'ai_verification_call_retry_minutes';
+
+    /** Why the system skipped a call: the karigar is not available for work. */
+    private const UNAVAILABLE = 'worker_unavailable';
+
+    /** Between two booked calls: the longest a call runs (the agent hangs up after 5 minutes). */
+    public const GAP_MINUTES = 5;
 
     public const TIMINGS = ['instant', 'delay', 'next_day'];
 
@@ -111,6 +129,11 @@ class VerificationCalls
         Setting::set(self::ENABLED_KEY, $on ? '1' : '0');
     }
 
+    public static function includesOlder(): bool
+    {
+        return Setting::bool(self::INCLUDE_OLDER_KEY, false);
+    }
+
     public static function since(): ?CarbonImmutable
     {
         $since = Setting::get(self::SINCE_KEY);
@@ -139,6 +162,7 @@ class VerificationCalls
         $text .= $settings['attempts'] === 1
             ? 'It is tried once.'
             : 'If nobody picks up, it goes again after '.self::span($settings['retry_minutes']).", up to {$settings['attempts']} tries in all.";
+        $text .= ' Calls go one at a time, at least '.self::GAP_MINUTES.' minutes apart.';
         $text .= ' After a rejected KYC the same time is counted from the rejection.';
 
         return ['on' => self::autoEnabled(), 'when' => $when, 'text' => $text];
@@ -178,13 +202,15 @@ class VerificationCalls
 
         $state = match (true) {
             self::stateFor($user) === null => 'not_needed',
+            // A call an admin booked by hand still goes.
+            $user->isUnavailableWorker() && ! ($last?->source === 'admin' && ! $last->status->isFinished()) => 'unavailable',
             $last?->status === ScreeningCallStatus::Scheduled => 'booked',
             $last !== null && ! $last->status->isFinished() => 'ringing',
             (bool) $user->workerProfile?->screening_calls_opted_out => 'opted_out',
             $this->phoneFor($user) === null => 'no_phone',
             ! self::autoEnabled() => 'off',
             ! $this->agent->configured() => 'not_configured',
-            $since === null || $user->created_at < $since => 'by_hand',
+            $since === null || ($user->created_at < $since && ! self::includesOlder()) => 'by_hand',
             $last !== null && $this->rungSinceAnchor($user, $last) => 'done',
             default => 'planned',
         };
@@ -201,6 +227,7 @@ class VerificationCalls
             'booked' => __('Call booked for :time', ['time' => $time]),
             'planned' => __('Call goes on :time', ['time' => $time]),
             'ringing' => __('On the line now'),
+            'unavailable' => __('No automatic call: this karigar is not available for work'),
             'opted_out' => __('No call: this karigar turned AI calls off'),
             'no_phone' => __('No call: no phone number'),
             'off' => __('No call: automatic calls are off'),
@@ -220,6 +247,11 @@ class VerificationCalls
     /** Whether the sweep has nothing left to do: rung since sign-up, or since the rejection. */
     private function rungSinceAnchor(User $user, VerificationCall $last): bool
     {
+        // Skipped while they were not available, before it ever rang: still to do.
+        if ($last->failure_reason === self::UNAVAILABLE && $last->attempt === 1) {
+            return false;
+        }
+
         if ($user->kyc?->status !== KycStatus::Rejected) {
             return true;
         }
@@ -280,18 +312,27 @@ class VerificationCalls
     }
 
     /**
-     * Book a call for the next moment inside calling hours, and ring at once
-     * if that moment is now.
+     * Book a call for the next free slot inside calling hours, and ring at once
+     * if that is now. An admin's "Call now" does not queue behind the booked
+     * calls: it goes at once, or next if somebody is on the line.
      */
     public function call(User $user, string $source = 'admin', ?User $by = null, int $attempt = 1, ?CarbonImmutable $at = null): ?VerificationCall
     {
-        if ($this->blocker($user) !== null) {
+        if ($this->blocker($user) !== null || ($source !== 'admin' && $user->isUnavailableWorker())) {
             return null;
         }
 
         // Back in the app's timezone before saving: Eloquent writes the wall
         // clock as given, so an IST time saved as-is lands 5½ hours late.
-        $when = $this->screening->nextCallableTime($at ?? now()->toImmutable())->setTimezone(config('app.timezone'));
+        // A planned time already gone (an older account) means now.
+        $now = CarbonImmutable::now();
+        $when = $this->screening->nextCallableTime($at?->max($now) ?? $now);
+
+        if ($source !== 'admin' || $when->isFuture()) {
+            $when = $this->freeSlot($when);
+        }
+
+        $when = $when->setTimezone(config('app.timezone'));
 
         $call = VerificationCall::create([
             'user_id' => $user->id,
@@ -308,13 +349,65 @@ class VerificationCalls
     }
 
     /**
+     * The first moment from $from on, inside calling hours, that is
+     * GAP_MINUTES clear of every booked call and of the one on the line.
+     */
+    private function freeSlot(CarbonImmutable $from): CarbonImmutable
+    {
+        $gap = self::GAP_MINUTES * 60;
+        $taken = VerificationCall::where('status', ScreeningCallStatus::Scheduled)->pluck('scheduled_at')
+            ->concat(CallLine::startedTimes())
+            ->filter()
+            ->map(fn ($time) => $time->getTimestamp())
+            ->sort();
+        $slot = $from;
+
+        do {
+            $start = $slot->getTimestamp();
+            $free = $taken->reduce(fn (int $at, int $busy) => abs($at - $busy) < $gap ? $busy + $gap : $at, $start);
+            // Past closing time this is the next morning, to be checked again.
+            $slot = $this->screening->nextCallableTime($slot->addSeconds($free - $start));
+        } while ($slot->getTimestamp() !== $start);
+
+        return $slot;
+    }
+
+    /**
+     * Move booked calls that sit on top of each other apart, in their order:
+     * the ones booked before calls were spaced out all had the same 10:00.
+     */
+    private function spreadBooked(): void
+    {
+        $previous = null;
+
+        VerificationCall::where('status', ScreeningCallStatus::Scheduled)
+            ->where('scheduled_at', '>', now())
+            ->orderBy('scheduled_at')
+            ->orderBy('id')
+            ->get()
+            ->each(function (VerificationCall $call) use (&$previous): void {
+                $at = $call->scheduled_at->toImmutable();
+                $earliest = $previous?->addMinutes(self::GAP_MINUTES);
+
+                if ($earliest !== null && $at->lt($earliest)) {
+                    $at = $this->screening->nextCallableTime($earliest)->setTimezone(config('app.timezone'));
+                    $call->update(['scheduled_at' => $at]);
+                }
+
+                $previous = $at;
+            });
+    }
+
+    /**
      * Dial a booked call. Checked again first: the account may have verified,
-     * or sent its KYC, since the call was booked.
+     * or sent its KYC, since the call was booked. With the line busy it stays
+     * booked for the next sweep.
      */
     public function place(VerificationCall $call): VerificationCall
     {
         $user = User::with('kyc', 'workerProfile', 'employerProfile', 'teamMembership')->find($call->user_id);
-        $blocker = $user === null ? 'account_gone' : $this->blocker($user, $call);
+        $blocker = $user === null ? 'account_gone' : ($this->blocker($user, $call)
+            ?? ($call->source !== 'admin' && $user->isUnavailableWorker() ? self::UNAVAILABLE : null));
 
         if ($blocker !== null) {
             $call->update(['status' => ScreeningCallStatus::Cancelled, 'failure_reason' => $blocker, 'ended_at' => now()]);
@@ -325,12 +418,16 @@ class VerificationCalls
         $state = (string) self::stateFor($user);
         $script = VerificationCallScript::for($user, $state);
 
-        $call->update([
+        $taken = CallLine::take(fn () => $call->update([
             'kyc_state' => $state,
             'status' => ScreeningCallStatus::Queued,
             'provider' => $this->agent->name(),
             'language' => $script->language,
-        ]);
+        ]));
+
+        if (! $taken) {
+            return $call;
+        }
 
         try {
             $providerCallId = $this->agent->placeScript(
@@ -378,8 +475,14 @@ class VerificationCalls
             'transcript' => $result->transcript,
             'duration_seconds' => $result->durationSeconds,
             'failure_reason' => $result->failureReason,
+            'response' => CallAnalysis::fromOutcome($outcome),
             'ended_at' => now(),
         ]);
+
+        if ($result->status === ScreeningCallStatus::Completed && filled($result->transcript)) {
+            // The result is saved; a queue that is down must not lose it.
+            rescue(fn () => AnalyseVerificationCall::dispatch($call->id));
+        }
 
         $settings = self::settings();
 
@@ -433,18 +536,22 @@ class VerificationCalls
         return User::query()
             ->with('kyc', 'workerProfile', 'employerProfile', 'teamMembership')
             ->whereIn('role', [UserRole::Worker->value, UserRole::Employer->value])
-            ->where('created_at', '>=', $since)
+            ->unless(self::includesOlder(), fn (Builder $q) => $q->where('created_at', '>=', $since))
+            ->whereDoesntHave('workerProfile', fn (Builder $p) => $p->where('available', false))
             ->where(fn (Builder $q) => $q
                 ->where(fn (Builder $q) => $q
                     ->whereDoesntHave('kyc')
-                    ->whereDoesntHave('verificationCalls'))
+                    ->whereDoesntHave('verificationCalls', fn (Builder $c) => $this->exceptSkipped($c)))
                 ->orWhereHas('kyc', fn (Builder $k) => $k
                     ->where('status', KycStatus::Rejected->value)
                     ->whereNotExists(fn ($calls) => $calls
                         ->selectRaw('1')
                         ->from('verification_calls')
                         ->whereColumn('verification_calls.user_id', 'kyc_documents.user_id')
-                        ->whereColumn('verification_calls.created_at', '>=', 'kyc_documents.reviewed_at'))))
+                        ->whereColumn('verification_calls.created_at', '>=', 'kyc_documents.reviewed_at')
+                        ->tap(fn ($c) => $this->exceptSkipped($c)))))
+            // New sign-ups first; the older ones fill the slots after them.
+            ->orderByRaw('case when created_at >= ? then 0 else 1 end', [$since])
             ->orderBy('created_at')
             ->limit($limit)
             ->get()
@@ -453,13 +560,38 @@ class VerificationCalls
     }
 
     /**
-     * Book the sweep's calls at their planned times, then dial every booked call
-     * whose time has come. What the scheduler runs every five minutes.
+     * Leave out calls dropped before they rang because the karigar was not
+     * available, so the account is booked again once they are.
+     */
+    private function exceptSkipped(Builder|QueryBuilder $calls): void
+    {
+        $calls->where(fn ($q) => $q
+            ->whereNull('verification_calls.failure_reason')
+            ->orWhere('verification_calls.failure_reason', '!=', self::UNAVAILABLE)
+            ->orWhere('verification_calls.attempt', '>', 1));
+    }
+
+    /** Drop the system's booked calls to karigars who have since switched work off. */
+    private function dropUnavailable(): void
+    {
+        VerificationCall::where('status', ScreeningCallStatus::Scheduled)
+            ->where('source', '!=', 'admin')
+            ->whereHas('user.workerProfile', fn (Builder $p) => $p->where('available', false))
+            ->update(['status' => ScreeningCallStatus::Cancelled, 'failure_reason' => self::UNAVAILABLE, 'ended_at' => now()]);
+    }
+
+    /**
+     * Book the sweep's calls at their planned times, then dial the next booked
+     * call whose time has come, if the line is free. What the scheduler runs
+     * every minute, so a waiting call goes soon after the one before it ends.
      *
      * @return array{booked: int, placed: int}
      */
     public function run(): array
     {
+        $this->dropUnavailable();
+        $this->spreadBooked();
+
         $booked = $this->dueForAutoCall()
             ->map(fn (User $user) => $this->call($user, 'auto', at: $this->plannedAt($user)))
             ->filter()
@@ -467,13 +599,25 @@ class VerificationCalls
 
         $due = VerificationCall::where('status', ScreeningCallStatus::Scheduled)
             ->where('scheduled_at', '<=', now())
+            ->orderByRaw("case when source = 'admin' then 0 else 1 end")
             ->orderBy('scheduled_at')
+            ->orderBy('id')
             ->limit(50)
             ->get();
+        $placed = 0;
 
-        $due->each(fn (VerificationCall $call) => $this->place($call));
+        foreach ($due as $call) {
+            if ($placed > 0 || CallLine::busy() || CallLine::employerCallWaiting()) {
+                break;
+            }
 
-        return ['booked' => $booked, 'placed' => $due->count()];
+            // One dropped without ringing (verified meanwhile) makes way for the next.
+            if (! in_array($this->place($call)->status, [ScreeningCallStatus::Cancelled, ScreeningCallStatus::Scheduled], true)) {
+                $placed++;
+            }
+        }
+
+        return ['booked' => $booked, 'placed' => $placed];
     }
 
     /**

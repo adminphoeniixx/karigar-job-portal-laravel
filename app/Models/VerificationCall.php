@@ -27,6 +27,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $outcome
  * @property string|null $summary
  * @property string|null $transcript
+ * @property string|null $response positive | neutral | negative
+ * @property list<string>|null $problems keys of CallAnalysis::PROBLEMS
+ * @property Carbon|null $analysed_at
  * @property string|null $failure_reason
  * @property Carbon|null $started_at
  * @property Carbon|null $ended_at
@@ -59,6 +62,9 @@ class VerificationCall extends Model
         'started_at',
         'ended_at',
         'duration_seconds',
+        'response',
+        'problems',
+        'analysed_at',
     ];
 
     protected function casts(): array
@@ -68,6 +74,8 @@ class VerificationCall extends Model
             'scheduled_at' => 'datetime',
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
+            'problems' => 'array',
+            'analysed_at' => 'datetime',
         ];
     }
 

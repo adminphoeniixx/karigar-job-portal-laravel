@@ -42,6 +42,7 @@ interface Profile {
     email: string;
     hiring_as: 'business' | 'contractor' | 'individual' | null;
     company_name: string | null;
+    legal_name: string | null;
     industry: string | null;
     industry_other: string | null;
     company_size: string | null;
@@ -90,6 +91,7 @@ const edit = useForm({
     email: '',
     hiring_as: '' as string,
     company_name: '',
+    legal_name: '',
     industry: '',
     industry_other: '',
     company_size: '',
@@ -117,6 +119,7 @@ const openEdit = (e: Employer) => {
         email: p.email ?? '',
         hiring_as: p.hiring_as ?? '',
         company_name: p.company_name ?? '',
+        legal_name: p.legal_name ?? '',
         industry: p.industry ?? '',
         industry_other: p.industry_other ?? '',
         company_size: p.company_size ?? '',
@@ -338,6 +341,11 @@ const inputClass = 'w-full rounded-xl border bg-background px-3 py-2 text-sm foc
                             <label for="e-company" class="text-sm font-medium">Company name <span class="text-rose-600">*</span></label>
                             <input id="e-company" v-model="edit.company_name" :class="inputClass" maxlength="255" />
                             <p v-if="edit.errors.company_name" class="text-xs text-rose-500">{{ edit.errors.company_name }}</p>
+                        </div>
+                        <div v-if="edit.hiring_as !== 'individual'" class="grid gap-1.5">
+                            <label for="e-legal" class="text-sm font-medium">Legal name <span class="text-rose-600">*</span></label>
+                            <input id="e-legal" v-model="edit.legal_name" :class="inputClass" maxlength="150" placeholder="As on the GST certificate or PAN" />
+                            <p v-if="edit.errors.legal_name" class="text-xs text-rose-500">{{ edit.errors.legal_name }}</p>
                         </div>
                         <div class="grid gap-1.5">
                             <label for="e-name" class="text-sm font-medium">Contact person <span class="text-rose-600">*</span></label>

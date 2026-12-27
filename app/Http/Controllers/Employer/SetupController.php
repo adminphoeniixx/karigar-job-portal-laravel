@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Employer;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\EmployerSetupRequest;
+use App\Rules\BusinessName;
 use App\Support\EmployerSetup;
 use App\Support\Verification;
 use Illuminate\Http\RedirectResponse;
@@ -32,7 +33,9 @@ class SetupController extends Controller
             // What is already saved (an older half-filled profile), so nothing is asked twice.
             'saved' => [
                 'name' => EmployerSetup::isPlaceholderName($user->name) ? '' : $user->name,
-                'company_name' => $profile->company_name ?? '',
+                'hiring_as' => $profile->hiring_as,
+                'company_name' => BusinessName::looksLikeName($profile->company_name) ? $profile->company_name : '',
+                'legal_name' => $profile->legal_name ?? '',
                 'industry' => $profile->industry,
                 'industry_other' => $profile->industry_other ?? '',
                 'company_size' => $profile->company_size,
@@ -45,6 +48,7 @@ class SetupController extends Controller
                 'latitude' => $profile->latitude,
                 'longitude' => $profile->longitude,
                 'gstin' => $profile->gstin ?? '',
+                'pan_number' => $profile->pan_number ?? '',
             ],
             'options' => EmployerSetup::options(),
         ]);
@@ -63,6 +67,8 @@ class SetupController extends Controller
         if ($data['hiring_as'] === 'individual') {
             $data['company_name'] = null;
             $data['company_size'] = null;
+            // Theirs is the name on their Aadhaar, from the KYC page.
+            unset($data['legal_name']);
         } else {
             $data['hiring_frequency'] = null;
         }

@@ -27,6 +27,7 @@ function setupAnswers(array $extra = []): array
         'name' => 'Naina Kapoor',
         'hiring_as' => 'business',
         'company_name' => 'Rare Threads By Naina',
+        'legal_name' => 'Naina Kapoor',
         'industry' => 'Manufacturing',
         'company_size' => '11–50',
         'hiring_categories' => ['Tailoring', 'Kadhai / Embroidery'],
@@ -147,7 +148,7 @@ it('asks a household how often they hire', function () {
 
 it('does not stop an employer who finished sign-up in the app', function () {
     $owner = newWebEmployer();
-    $owner->employerProfile()->create(['company_name' => 'Rare Threads', 'hiring_as' => 'business']);
+    $owner->employerProfile()->create(['company_name' => 'Rare Threads', 'legal_name' => 'Naina Kapoor', 'hiring_as' => 'business']);
 
     $this->actingAs($owner)->get('/employer/jobs/create')->assertOk();
     $this->actingAs($owner)->get('/employer/profile')->assertOk();
@@ -155,7 +156,7 @@ it('does not stop an employer who finished sign-up in the app', function () {
 
 it('keeps the company name on the profile page for a business', function () {
     $employer = newWebEmployer();
-    $employer->employerProfile()->create(['company_name' => 'Rare Threads', 'hiring_as' => 'business']);
+    $employer->employerProfile()->create(['company_name' => 'Rare Threads', 'legal_name' => 'Naina Kapoor', 'hiring_as' => 'business']);
 
     $this->actingAs($employer)->patch('/employer/profile', ['company_name' => ''])
         ->assertSessionHasErrors('company_name');

@@ -3,6 +3,7 @@
 use App\Enums\KycStatus;
 use App\Enums\ScreeningCallStatus;
 use App\Enums\UserRole;
+use App\Models\ScreeningCall;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\VerificationCall;
@@ -11,6 +12,7 @@ use App\Services\Verification\VerificationCallScript;
 use App\Support\WorkerVerification;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 
 uses(RefreshDatabase::class);
@@ -451,7 +453,7 @@ it('puts the calling rule in plain words', function () {
     expect(VerificationCalls::rule())->toBe([
         'on' => false,
         'when' => '1 day after sign-up',
-        'text' => 'The call goes 1 day after sign-up, between 10:00 AM and 7:00 PM. If nobody picks up, it goes again after 90 minutes, up to 3 tries in all. After a rejected KYC the same time is counted from the rejection.',
+        'text' => 'The call goes 1 day after sign-up, between 10:00 AM and 7:00 PM. If nobody picks up, it goes again after 90 minutes, up to 3 tries in all. Calls go one at a time, at least 5 minutes apart. After a rejected KYC the same time is counted from the rejection.',
     ]);
 
     switchVerificationCallsOn('-1 day');
@@ -508,4 +510,220 @@ it('asks for the person who signed up when the account has no real name yet', fu
     // Once in the greeting, once for when the answer was not heard.
     expect($script->greeting)->toContain($question)->not->toContain('0873')
         ->and($script->instructions)->toContain($question)->not->toContain('0873');
+});
+
+it('rings no karigar who switched work off by itself, and books them again when they are back', function () {
+    switchVerificationCallsOn('-3 days');
+    $calls = app(VerificationCalls::class);
+    $worker = unverifiedKarigar(['created_at' => now()->subHours(3)]);
+
+    expect($calls->run()['booked'])->toBe(1);
+
+    // Switched off after the call was booked: the next sweep drops it and books no other.
+    $worker->workerProfile->update(['available' => false]);
+    expect($calls->nextCallFor($worker->fresh())['state'])->toBe('unavailable')
+        ->and($calls->run())->toBe(['booked' => 0, 'placed' => 0])
+        ->and(VerificationCall::sole())->status->toBe(ScreeningCallStatus::Cancelled)->failure_reason->toBe('worker_unavailable');
+    $this->actingAs($this->admin)->get('/admin/verification-calls')
+        ->assertInertia(fn ($page) => $page->where('accounts.data.0.next_call.state', 'unavailable'));
+
+    // Back again: booked like before.
+    $worker->workerProfile->update(['available' => true]);
+    expect($calls->nextCallFor($worker->fresh())['state'])->toBe('planned')
+        ->and($calls->run()['booked'])->toBe(1)
+        ->and($calls->run()['booked'])->toBe(0);
+
+    // Switched off right before it rings: checked once more when dialling.
+    $worker->workerProfile->update(['available' => false]);
+    $booked = VerificationCall::where('status', ScreeningCallStatus::Scheduled)->sole();
+    expect($calls->place($booked)->failure_reason)->toBe('worker_unavailable');
+
+    // An admin can still ring them by hand.
+    expect($calls->call($worker->fresh(), 'admin', $this->admin)?->status)->toBe(ScreeningCallStatus::Dialing);
+});
+
+it('leaves a rejected karigar alone while they are not available', function () {
+    switchVerificationCallsOn('-10 days');
+    $calls = app(VerificationCalls::class);
+    $worker = unverifiedKarigar(['created_at' => now()->subDays(5)]);
+    $worker->kyc()->create(['aadhaar_number' => '123412341234', 'status' => KycStatus::Rejected, 'remarks' => 'Blurry', 'reviewed_at' => now()->subHours(2)]);
+
+    expect($calls->run()['booked'])->toBe(1);
+    $worker->workerProfile->update(['available' => false]);
+    expect($calls->run()['booked'])->toBe(0);
+    $worker->workerProfile->update(['available' => true]);
+    expect($calls->run()['booked'])->toBe(1);
+});
+
+it('books a night of sign-ups five minutes apart, not all at 10:00', function () {
+    config(['screening.window.start' => '10:00', 'screening.window.end' => '10:12']);
+    $this->travelTo(now('Asia/Kolkata')->setTime(22, 0));
+    switchVerificationCallsOn('-1 hour');
+    VerificationCalls::saveSettings([...VerificationCalls::settings(), 'timing' => 'instant']);
+
+    foreach (range(1, 4) as $n) {
+        unverifiedKarigar(['phone' => '987650010'.$n]);
+    }
+    app(VerificationCalls::class)->run();
+
+    // Three fit before closing time; the fourth goes the next morning.
+    expect(VerificationCall::orderBy('scheduled_at')->get()->map(fn ($c) => $c->scheduled_at->timezone('Asia/Kolkata')->format('H:i'))->all())
+        ->toBe(['10:00', '10:05', '10:10', '10:00'])
+        ->and(VerificationCall::orderByDesc('scheduled_at')->first()->scheduled_at->diffInHours(VerificationCall::orderBy('scheduled_at')->first()->scheduled_at, true))->toBe(24.0);
+});
+
+it('moves calls already booked on one time apart, and dials one at a time', function () {
+    $at = now()->addHour()->startOfMinute();
+    $calls = collect(range(1, 3))->map(fn ($n) => VerificationCall::create([
+        'user_id' => unverifiedKarigar(['phone' => '987650020'.$n])->id, 'kyc_state' => 'not_started', 'source' => 'auto', 'provider' => 'stub',
+        'status' => ScreeningCallStatus::Scheduled, 'attempt' => 1, 'scheduled_at' => $at,
+    ]));
+    $service = app(VerificationCalls::class);
+    $service->run();
+
+    expect($calls->map(fn ($c) => (int) $at->diffInMinutes($c->refresh()->scheduled_at))->all())->toBe([0, 5, 10]);
+
+    // All three are due, yet only one rings until it is over.
+    $this->travelTo($at->copy()->addMinutes(11));
+    expect($service->run()['placed'])->toBe(1)
+        ->and($service->run()['placed'])->toBe(0)
+        ->and($calls->map(fn ($c) => $c->refresh()->status)->all())
+        ->toBe([ScreeningCallStatus::Dialing, ScreeningCallStatus::Scheduled, ScreeningCallStatus::Scheduled]);
+
+    $this->postJson('/api/v1/webhooks/screening-call', ['call_id' => $calls[0]->provider_call_id, 'status' => 'completed'], ['X-Screening-Signature' => 'test-secret'])->assertOk();
+    expect($service->run()['placed'])->toBe(1)
+        ->and($calls[1]->refresh()->status)->toBe(ScreeningCallStatus::Dialing);
+
+    // A report that never comes holds the next one up for ten minutes only.
+    $this->travel(11)->minutes();
+    expect($service->run()['placed'])->toBe(1);
+});
+
+it('puts an admin Call now next in line when somebody is on the line', function () {
+    $service = app(VerificationCalls::class);
+    $first = $service->call(unverifiedKarigar(), 'admin', $this->admin);
+    $booked = $service->call(unverifiedKarigar(['phone' => '9876500302']), 'auto');
+    $admin = $service->call(unverifiedKarigar(['phone' => '9876500303']), 'admin', $this->admin);
+
+    expect($first->status)->toBe(ScreeningCallStatus::Dialing)
+        ->and($booked->status)->toBe(ScreeningCallStatus::Scheduled)
+        ->and($admin->status)->toBe(ScreeningCallStatus::Scheduled);
+
+    $first->update(['status' => ScreeningCallStatus::Completed]);
+    $this->travel(6)->minutes();
+    $service->run();
+
+    expect($admin->refresh()->status)->toBe(ScreeningCallStatus::Dialing)
+        ->and($booked->refresh()->status)->toBe(ScreeningCallStatus::Scheduled);
+});
+
+it('books the earlier sign-ups too once the admin includes them, after the new ones', function () {
+    config(['screening.window.start' => '10:00', 'screening.window.end' => '19:00']);
+    $this->travelTo(now('Asia/Kolkata')->setTime(20, 0));
+    switchVerificationCallsOn('-2 days');
+    $older = unverifiedKarigar(['phone' => '9876500401', 'created_at' => now()->subDays(9)]);
+    $olderDone = unverifiedKarigar(['phone' => '9876500402', 'created_at' => now()->subDays(9)]);
+    $olderDone->kyc()->create(['aadhaar_number' => '123412341234', 'status' => KycStatus::Verified]);
+    $new = unverifiedKarigar(['phone' => '9876500403', 'created_at' => now()->subDays(1)]);
+    $calls = app(VerificationCalls::class);
+
+    expect($calls->run()['booked'])->toBe(1)
+        ->and($calls->nextCallFor($older->fresh())['state'])->toBe('by_hand');
+
+    $this->actingAs($this->admin)->patch('/admin/verification-calls/settings', [
+        'enabled' => true, 'include_older' => true, 'timing' => 'delay', 'delay_minutes' => 1440, 'next_day_at' => '10:00', 'attempts' => 3, 'retry_minutes' => 90,
+    ])->assertSessionHasNoErrors();
+
+    expect($calls->nextCallFor($older->fresh())['state'])->toBe('planned')
+        ->and($calls->run()['booked'])->toBe(1)
+        ->and($calls->run()['booked'])->toBe(0);
+
+    $time = fn (User $user) => VerificationCall::where('user_id', $user->id)->sole()->scheduled_at->timezone('Asia/Kolkata')->format('H:i');
+    expect($time($new))->toBe('10:00')
+        ->and($time($older))->toBe('10:05')
+        ->and(VerificationCall::where('user_id', $olderDone->id)->exists())->toBeFalse();
+});
+
+it('waits while any other AI call is on the number, and lets employers go first', function () {
+    $employer = User::factory()->create(['role' => UserRole::Employer->value]);
+    $worker = unverifiedKarigar(['phone' => '9876500501']);
+    $job = $employer->jobListings()->create(['title' => 'Tailor', 'description' => 'Stitching', 'city' => 'Jaipur', 'status' => 'active']);
+    $application = $job->applications()->create(['worker_id' => $worker->id, 'status' => 'pending']);
+    $screening = ScreeningCall::create([
+        'job_application_id' => $application->id, 'worker_id' => $worker->id, 'provider' => 'stub',
+        'status' => ScreeningCallStatus::InProgress, 'attempt' => 1, 'started_at' => now(),
+    ]);
+    $service = app(VerificationCalls::class);
+    $kyc = $service->call(unverifiedKarigar(['phone' => '9876500502']), 'admin', $this->admin);
+
+    expect($kyc->status)->toBe(ScreeningCallStatus::Scheduled);
+
+    // Over, but the employer's next call is due: that one goes first.
+    $screening->update(['status' => ScreeningCallStatus::Scheduled, 'scheduled_at' => now()]);
+    expect($service->run()['placed'])->toBe(0);
+
+    $screening->update(['status' => ScreeningCallStatus::Completed]);
+    expect($service->run()['placed'])->toBe(1)
+        ->and($kyc->refresh()->status)->toBe(ScreeningCallStatus::Dialing);
+});
+
+function finishedKycCall(array $attributes = []): VerificationCall
+{
+    return VerificationCall::create([
+        'user_id' => unverifiedKarigar(['phone' => '98765'.fake()->unique()->numerify('#####')])->id, 'kyc_state' => 'not_started', 'source' => 'auto',
+        'provider' => 'stub', 'provider_call_id' => fake()->unique()->uuid(), 'status' => ScreeningCallStatus::Dialing, 'attempt' => 1, 'started_at' => now(), ...$attributes,
+    ]);
+}
+
+function aiAnswers(array $answer): void
+{
+    config(['services.ai.key' => 'k', 'services.ai.provider' => 'openai-compatible', 'services.ai.base_url' => 'https://ai.test']);
+    Http::fake(['ai.test/*' => Http::response(['choices' => [['message' => ['content' => json_encode($answer)]]]])]);
+}
+
+it('says whether a call went well and what stops them, without sending numbers to the AI', function () {
+    aiAnswers(['response' => 'negative', 'problems' => ['no_trust', 'made_up']]);
+    $call = finishedKycCall();
+
+    $this->postJson('/api/v1/webhooks/screening-call', [
+        'call_id' => $call->provider_call_id, 'status' => 'completed', 'outcome' => 'needs_help',
+        'summary' => 'Afraid to share Aadhaar.', 'transcript' => 'user: मेरा आधार 2341 2341 2346 है, डर लगता है', 'duration_seconds' => 60,
+    ], ['X-Screening-Signature' => 'test-secret'])->assertOk();
+
+    expect($call->refresh()->response)->toBe('negative')->and($call->problems)->toBe(['no_trust']);
+    Http::assertSent(fn ($request) => ! str_contains($request->body(), '2346') && str_contains($request->body(), '[number]'));
+
+    $this->actingAs($this->admin)->get('/admin/verification-calls?tab=analysis')->assertInertia(fn ($page) => $page
+        ->where('analysis.responses.negative', 1)->where('analysis.problems.0.count', 1)->where('analysis.talked', 1)->where('analysis.sent_kyc', 0));
+    $this->get('/admin/verification-calls?tab=calls&result=negative')->assertInertia(fn ($page) => $page->has('calls.data', 1));
+    $this->get('/admin/verification-calls?tab=calls&result=positive')->assertInertia(fn ($page) => $page->has('calls.data', 0));
+});
+
+it('goes by the outcome when no AI is set up', function () {
+    config(['services.ai.key' => '']);
+    $call = finishedKycCall();
+
+    $this->postJson('/api/v1/webhooks/screening-call', [
+        'call_id' => $call->provider_call_id, 'status' => 'completed', 'outcome' => 'will_verify', 'transcript' => 'user: हाँ',
+    ], ['X-Screening-Signature' => 'test-secret'])->assertOk();
+
+    expect($call->refresh()->response)->toBe('positive');
+});
+
+it('counts who sent their KYC after the call, and writes the AI report', function () {
+    $call = finishedKycCall(['status' => ScreeningCallStatus::Completed, 'summary' => 'Will do it.', 'started_at' => now()->subHour()]);
+    $call->user->kyc()->create(['aadhaar_number' => '123412341234', 'status' => KycStatus::Pending]);
+    aiAnswers(['overview' => 'Most agree.', 'problems' => [['title' => 'DigiLocker OTP', 'calls' => 1, 'fix' => 'Show a video.']], 'do_first' => 'Add the video.']);
+
+    $this->actingAs($this->admin)->post('/admin/verification-calls/report')->assertSessionHas('toast.type', 'success');
+    $this->get('/admin/verification-calls?tab=analysis')->assertInertia(fn ($page) => $page
+        ->where('analysis.sent_kyc', 1)->where('analysis.report.overview', 'Most agree.')->where('analysis.report.problems.0.fix', 'Show a video.'));
+});
+
+it('says so when the AI report fails, and keeps the old one', function () {
+    finishedKycCall(['status' => ScreeningCallStatus::Completed, 'summary' => 'Will do it.']);
+    config(['services.ai.key' => 'k', 'services.ai.provider' => 'openai-compatible', 'services.ai.base_url' => 'https://ai.test']);
+    Http::fake(['ai.test/*' => Http::response('down', 500)]);
+
+    $this->actingAs($this->admin)->post('/admin/verification-calls/report')->assertSessionHas('toast.type', 'error');
 });

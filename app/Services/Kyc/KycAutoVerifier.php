@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Notifications\KycReviewedNotification;
 use App\Services\KycSubmission;
 use App\Support\KycRequirements;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -18,8 +19,8 @@ use Illuminate\Support\Str;
  * the user's DigiLocker, signed in through MeriPehchaan with our own API Setu
  * credentials. A karigar is asked for nothing else, so a DigiLocker Aadhaar
  * verifies them outright. For an employer, a PAN that matches the one
- * DigiLocker holds is verified with it; other PAN and GSTIN numbers go to an
- * admin. When every document asked for checks out and the names on them
+ * DigiLocker holds is verified with it, and a GSTIN can be fetched from GSTN
+ * through the same sign-in; other PAN and GSTIN numbers go to an admin. When every document asked for checks out and the names on them
  * agree, the submission is approved on the spot.
  *
  * The Decentro paths (registry lookups, its DigiLocker) are still here but
@@ -206,6 +207,170 @@ class KycAutoVerifier
         return $check;
     }
 
+    /** Whether an employer's GST can come from DigiLocker (our own sign-in only). */
+    public static function gstEnabled(): bool
+    {
+        return self::enabled() && DigilockerClient::configured();
+    }
+
+    /**
+     * Open a DigiLocker session that fetches the GST record of this GSTIN. The
+     * form is left behind for DigiLocker, so the business type picked on it
+     * comes back with the result.
+     */
+    public function startGst(User $account, string $gstin, ?string $businessType): KycCheck
+    {
+        $reference = self::newReference();
+        $verifier = DigilockerClient::newCodeVerifier();
+
+        return KycCheck::create([
+            'user_id' => $account->id,
+            'document' => 'gst',
+            'method' => KycCheck::METHOD_DIGILOCKER,
+            'reference' => $reference,
+            'number_hash' => KycCheck::hashNumber('gst', $gstin),
+            'status' => KycCheck::INITIATED,
+            'details' => [
+                'code_verifier' => $verifier,
+                'authorization_url' => $this->digilocker->authorizationUrl($reference, $verifier),
+                'gstin' => $gstin,
+                'business_type' => $businessType,
+            ],
+        ]);
+    }
+
+    /**
+     * The GST sign-in came back with a code: pull the record from GSTN. Only a
+     * record that is this GSTIN's, names its holder and says whether it is
+     * active settles anything; otherwise the team checks it.
+     */
+    private function completeGst(KycCheck $check, ?string $code, string $codeVerifier): KycCheck
+    {
+        $gstin = (string) ($check->details['gstin'] ?? '');
+        $kept = ['gstin' => $gstin, 'business_type' => $check->details['business_type'] ?? null];
+
+        try {
+            if (blank($code)) {
+                throw new DigilockerException('', 'no_code');
+            }
+
+            $token = $this->digilocker->token($code, $codeVerifier);
+            $record = DigilockerClient::readGstRecord($this->digilocker->gstRecord($token['access_token'], $gstin), $gstin);
+        } catch (DigilockerException $e) {
+            $check->update([
+                'status' => $e->error === 'record_not_found' ? KycCheck::INVALID : KycCheck::ERROR,
+                'details' => $kept + ['provider_key' => $e->error, 'provider_message' => $e->getMessage() ?: null],
+                'message' => match ($e->error) {
+                    'record_not_found' => __('This GSTIN was not found in GST records. Check the number.'),
+                    'aadhaar_not_linked' => __('Your DigiLocker has no Aadhaar linked yet. Link it in the DigiLocker app, or upload your GST certificate instead.'),
+                    'unreachable', 'hmac_mismatch' => $e->getMessage(),
+                    'no_code', 'no_access_token' => self::notSharedMessage('gst'),
+                    default => self::gstByHandMessage(),
+                },
+                'completed_at' => now(),
+            ]);
+
+            return $check;
+        }
+
+        if (! $record['gstin_found'] || $record['legal_name'] === null || $record['status'] === null) {
+            Log::warning('DigiLocker GST record not understood', ['reference' => $check->reference, 'fields' => $record['fields']]);
+
+            $check->update([
+                'status' => KycCheck::ERROR,
+                'details' => $kept + ['provider_key' => 'record_not_understood', 'fields' => $record['fields']],
+                'message' => self::gstByHandMessage(),
+                'completed_at' => now(),
+            ]);
+
+            return $check;
+        }
+
+        [$status, $name, $details, $message] = $this->readRegistry('gst', [
+            'gstnStatus' => $record['status'],
+            'legalName' => $record['legal_name'],
+            'tradeName' => $record['trade_name'],
+            'constitutionOfBusiness' => $record['constitution'],
+            'principalPlaceOfBusiness' => $record['address'],
+            'registrationDate' => $record['registered_on'],
+        ]);
+
+        $check->update([
+            'status' => $status,
+            'name' => $name,
+            'details' => $kept + $details,
+            'message' => $message,
+            'completed_at' => now(),
+        ]);
+
+        if ($check->passed()) {
+            $this->applyGstToWaitingSubmission($check);
+        }
+
+        return $check;
+    }
+
+    /** A submission waiting with this very GSTIN picks the record up. */
+    private function applyGstToWaitingSubmission(KycCheck $check): void
+    {
+        $account = $check->user;
+        $kyc = $account?->kyc;
+
+        if ($kyc === null || $kyc->status !== KycStatus::Pending
+            || $account->employerProfile?->gstin !== $check->details['gstin']
+            || ! in_array('gst', KycRequirements::documentsFor('employer', $kyc->business_type), true)
+            || isset(($kyc->missing_documents ?? [])['gst'])) {
+            return;
+        }
+
+        $kyc->checks = ['gst' => self::snapshot($check)] + ($kyc->checks ?? []);
+
+        $this->decide($kyc, $account);
+    }
+
+    private static function gstByHandMessage(): string
+    {
+        return __('DigiLocker could not share this GST record. Upload your GST certificate and our team will check it.');
+    }
+
+    /**
+     * The account's newest GST record that came through DigiLocker, as long as
+     * a lookup is trusted for; `$gstin` asks for that number's alone.
+     */
+    public static function digilockerGst(User $account, ?string $gstin = null): ?KycCheck
+    {
+        return KycCheck::where('user_id', $account->id)
+            ->where('document', 'gst')
+            ->where('method', KycCheck::METHOD_DIGILOCKER)
+            ->where('status', KycCheck::PASSED)
+            ->where('created_at', '>=', now()->subDays(self::REUSE_DAYS))
+            ->when($gstin !== null, fn ($q) => $q->where('number_hash', KycCheck::hashNumber('gst', $gstin)))
+            ->latest('id')
+            ->first();
+    }
+
+    /**
+     * What an employer's verification screen shows about GST in DigiLocker.
+     *
+     * @return array<string, mixed>
+     */
+    public static function gstSummary(User $account): array
+    {
+        $check = self::digilockerGst($account);
+
+        return [
+            'available' => self::gstEnabled(),
+            'consent_text' => DigilockerClient::GST_CONSENT,
+            'verified' => $check !== null,
+            'gstin' => $check?->details['gstin'] ?? null,
+            'legal_name' => $check?->name,
+            'trade_name' => $check?->details['trade_name'] ?? null,
+            'address' => $check?->details['address'] ?? null,
+            'business_type' => $check?->details['business_type'] ?? null,
+            'verified_at' => $check?->completed_at?->toIso8601String(),
+        ];
+    }
+
     /**
      * The user is back from DigiLocker: fetch the Aadhaar they shared. A
      * submission already waiting on the account picks it up and may be
@@ -226,7 +391,7 @@ class KycAutoVerifier
                 'status' => KycCheck::ERROR,
                 // Kept for whoever looks into it; the user gets the plain message.
                 'details' => ['digilocker_error' => Str::limit($digilockerError, 250)],
-                'message' => self::notSharedMessage(),
+                'message' => self::notSharedMessage($check->document),
                 'completed_at' => now(),
             ]);
 
@@ -248,7 +413,9 @@ class KycAutoVerifier
         // Started with our own credentials, so finished with them too, even
         // if they have been switched off since.
         if ($codeVerifier !== null) {
-            return $this->completeSignIn($check, $code, $codeVerifier);
+            return $check->document === 'gst'
+                ? $this->completeGst($check, $code, $codeVerifier)
+                : $this->completeSignIn($check, $code, $codeVerifier);
         }
 
         $result = $this->client->eAadhaar($check->provider_txn_id, self::newReference(), self::purpose($check->user));
@@ -368,8 +535,12 @@ class KycAutoVerifier
         return $check;
     }
 
-    private static function notSharedMessage(): string
+    private static function notSharedMessage(string $document = 'aadhaar'): string
     {
+        if ($document === 'gst') {
+            return __('DigiLocker did not share your GST record. Try again and tap "Allow" at the end, or upload your GST certificate instead.');
+        }
+
         return __('DigiLocker did not share your Aadhaar. Try again and tap "Allow" at the end, or type your Aadhaar number instead.');
     }
 
