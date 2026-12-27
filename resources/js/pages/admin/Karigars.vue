@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import { HardHat, MapPin } from '@lucide/vue';
+import { ref } from 'vue';
 import AdminFilterBar from '@/components/AdminFilterBar.vue';
 import AdminPager from '@/components/AdminPager.vue';
 import AiCallCell from '@/components/AiCallCell.vue';
 import DateCell from '@/components/DateCell.vue';
 import DateRangeFilter from '@/components/DateRangeFilter.vue';
+import DocumentsCell from '@/components/DocumentsCell.vue';
+import DocumentViewer from '@/components/DocumentViewer.vue';
+import type { AccountDocuments } from '@/components/DocumentViewer.vue';
 import FilterField from '@/components/FilterField.vue';
 import FilterSearch from '@/components/FilterSearch.vue';
 import KycCallNote from '@/components/KycCallNote.vue';
@@ -26,6 +30,7 @@ interface Worker {
     experience: number | null;
     available: boolean;
     kyc: string | null;
+    documents: AccountDocuments;
     suspended: boolean;
     joined: string;
     ai_call: { label: string; tone: string; at: string | null; next: string | null; why: string | null };
@@ -40,8 +45,11 @@ const props = defineProps<{
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Karigars', href: '/admin/karigars' }] } });
 
+// The account whose documents are open, and which one was pressed.
+const viewing = ref<{ person: Worker; key: string } | null>(null);
+
 const extra = ['call', 'available', 'status', 'exp_min', 'exp_max', 'gender', 'education', 'language'] as const;
-const all = ['q', 'skill', 'state', 'city', 'kyc', 'from', 'to', ...extra] as const;
+const all = ['q', 'skill', 'state', 'city', 'kyc', 'docs', 'from', 'to', ...extra] as const;
 const { form, countOf, clear } = useListFilters('/admin/karigars', all, props.filters);
 
 const kycPill: Record<string, string> = {
@@ -72,6 +80,12 @@ const kycPill: Record<string, string> = {
                 <option value="pending">KYC pending</option>
                 <option value="rejected">KYC rejected</option>
                 <option value="none">KYC not submitted</option>
+            </select>
+            <select v-model="form.docs" aria-label="Documents" :class="rowControl">
+                <option value="">Any documents</option>
+                <option value="sent">Documents sent</option>
+                <option value="none">No document photo</option>
+                <option value="problem">Photo looks wrong</option>
             </select>
             <DateRangeFilter v-model:from="form.from" v-model:to="form.to" label="Joined" />
             <template #more>
@@ -139,6 +153,7 @@ const kycPill: Record<string, string> = {
                             <th class="px-4 py-3 font-medium">Location</th>
                             <th class="px-4 py-3 font-medium">Exp</th>
                             <th class="px-4 py-3 font-medium">KYC</th>
+                            <th class="px-4 py-3 font-medium">Documents</th>
                             <th class="px-4 py-3 font-medium">Available</th>
                             <th class="px-4 py-3 font-medium">AI call</th>
                             <th class="px-4 py-3 font-medium">Joined</th>
@@ -161,13 +176,15 @@ const kycPill: Record<string, string> = {
                                 </div>
                             </td>
                             <td class="px-4 py-3.5 text-muted-foreground">
-                                <span class="inline-flex items-center gap-1"><MapPin class="size-3.5" /> {{ [w.city, w.state].filter(Boolean).join(', ') || '—' }}</span>
+                                <span v-if="w.city || w.state" class="inline-flex items-center gap-1"><MapPin class="size-3.5" /> {{ [w.city, w.state].filter(Boolean).join(', ') }}</span>
+                                <span v-else class="text-xs font-medium text-amber-700 dark:text-amber-300">Not filled yet</span>
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap tabular-nums text-muted-foreground">{{ w.experience != null ? `${w.experience} yrs` : '—' }}</td>
                             <td class="px-4 py-3.5">
                                 <span v-if="w.kyc" class="rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize" :class="kycPill[w.kyc] ?? 'bg-muted text-muted-foreground'">{{ w.kyc }}</span>
                                 <span v-else class="text-xs text-muted-foreground">Not submitted</span>
                             </td>
+                            <td class="px-4 py-3.5"><DocumentsCell :documents="w.documents" @open="(key) => (viewing = { person: w, key })" /></td>
                             <td class="px-4 py-3.5">
                                 <span class="size-2.5 rounded-full" :class="w.available ? 'inline-block bg-emerald-500' : 'inline-block bg-muted-foreground/30'"></span>
                             </td>
@@ -175,12 +192,14 @@ const kycPill: Record<string, string> = {
                             <td class="px-4 py-3.5 text-muted-foreground"><DateCell :value="w.joined" /></td>
                         </tr>
                         <tr v-if="workers.data.length === 0">
-                            <td colspan="8" class="px-5 py-16 text-center text-muted-foreground">No karigars match these filters.</td>
+                            <td colspan="9" class="px-5 py-16 text-center text-muted-foreground">No karigars match these filters.</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
         </div>
+
+        <DocumentViewer :person="viewing?.person ?? null" :start="viewing?.key ?? null" @close="viewing = null" />
 
         <AdminPager :paginator="workers" noun="karigars" />
     </div>

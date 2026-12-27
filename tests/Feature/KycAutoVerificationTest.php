@@ -317,6 +317,7 @@ function openJob(User $employer)
 }
 
 it('keeps an unverified karigar from applying while the rule is on', function () {
+    giveLocation($this->worker);
     Setting::set(WorkerVerification::KEY, '1');
     $job = openJob($this->employer);
 
@@ -332,6 +333,7 @@ it('keeps an unverified karigar from applying while the rule is on', function ()
 });
 
 it('lets a verified karigar apply', function () {
+    giveLocation($this->worker);
     Setting::set(WorkerVerification::KEY, '1');
     $job = openJob($this->employer);
     $this->worker->kyc()->create(['status' => KycStatus::Verified]);
@@ -342,6 +344,7 @@ it('lets a verified karigar apply', function () {
 });
 
 it('lets anyone apply while the admin has the rule off', function () {
+    giveLocation($this->worker);
     Setting::set(WorkerVerification::KEY, '0');
     $job = openJob($this->employer);
 

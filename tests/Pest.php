@@ -109,3 +109,11 @@ function roleAdmin(array $permissions, ?string $name = null): User
 
     return User::factory()->withTwoFactor()->create(['role' => UserRole::Admin, 'admin_role_id' => $role->id]);
 }
+
+/** A karigar with the state and city every application needs. */
+function giveLocation(User $karigar, string $city = 'Jaipur', string $state = 'Rajasthan'): User
+{
+    $karigar->workerProfile()->firstOrCreate([])->update(['city' => $city, 'state' => $state]);
+
+    return $karigar->unsetRelation('workerProfile');
+}

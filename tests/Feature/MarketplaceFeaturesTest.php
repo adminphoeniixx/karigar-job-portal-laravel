@@ -45,6 +45,7 @@ function subscribe(User $employer, Plan $plan): Subscription
 // ───────────────────────── APPLICATIONS ─────────────────────────
 
 it('lets a worker apply to a job and notifies the employer', function () {
+    giveLocation($this->worker);
     $this->actingAs($this->worker)
         ->post("/jobs/{$this->job->id}/apply", ['cover_note' => 'I can fix it', 'expected_wage' => 800])
         ->assertRedirect();
@@ -186,6 +187,7 @@ it('lets an employer open the worker directory and a worker profile', function (
 // ───────────────────────── NOTIFICATIONS ─────────────────────────
 
 it('lists notifications and marks them read', function () {
+    giveLocation($this->worker);
     // Generate one by applying.
     $this->actingAs($this->worker)->post("/jobs/{$this->job->id}/apply");
     expect($this->employer->unreadNotifications()->count())->toBe(1);

@@ -327,6 +327,7 @@ Route::middleware(['auth', 'role:admin', 'admin.two_factor', 'admin.access'])->p
     Route::post('employers/{user}/profile', [AdminEmployerProfileController::class, 'update'])->name('employers.profile.update');
     Route::get('karigars', [AdminDirectoryController::class, 'karigars'])->name('karigars.index');
     // The full profile of one karigar or employer, for admins (26 Dec 2026).
+    Route::get('karigars/{user}/resume', [AdminDirectoryController::class, 'resume'])->name('karigars.resume');
     Route::get('karigars/{user}', [AdminProfileController::class, 'karigar'])->name('karigars.show');
     Route::get('employers/{user}', [AdminProfileController::class, 'employer'])->name('employers.show');
 

@@ -208,6 +208,7 @@ it('sends an active template but skips an inactive one', function () {
 });
 
 it('emails the employer and worker when a worker applies', function () {
+    giveLocation($this->worker);
     Mail::fake();
 
     EmailTemplate::create(['key' => 'application_received', 'name' => 'R', 'subject' => 'New', 'body_html' => 'x', 'is_active' => true]);

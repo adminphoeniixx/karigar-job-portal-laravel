@@ -189,6 +189,7 @@ it('re-syncs only karigars active in the last hour', function () {
 });
 
 it('saves the new answers and the pay mode from the web profile, and clears them', function () {
+    giveLocation($this->worker);
     $this->withoutVite()->actingAs($this->worker)->get('/worker/profile')
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('profile/Worker')->has('options.wage_types', 3)->has('options.shifts', 6));

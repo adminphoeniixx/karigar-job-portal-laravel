@@ -11,6 +11,7 @@ use App\Models\Review;
 use App\Notifications\NewApplicationNotification;
 use App\Services\DatabaseShortlist;
 use App\Services\Screening\ScreeningService;
+use App\Support\RequiredLocation;
 use App\Support\Rupees;
 use App\Support\TemplatedMailer;
 use App\Support\WorkerVerification;
@@ -85,6 +86,10 @@ class JobApplicationController extends Controller
         }
 
         $worker = $request->user();
+
+        if (RequiredLocation::missing($worker->workerProfile)) {
+            return to_route('worker.setup')->with('toast', ['type' => 'error', 'message' => RequiredLocation::askMessage()]);
+        }
 
         // No application without a verified KYC (Admin → Settings can lift it).
         if ($blocked = WorkerVerification::blockMessage($worker)) {

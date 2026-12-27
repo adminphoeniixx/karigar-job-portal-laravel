@@ -8,6 +8,7 @@ use App\Http\Resources\Api\UserResource;
 use App\Models\User;
 use App\Services\Msg91Service;
 use App\Support\OtpGuard;
+use App\Support\RequiredLocation;
 use App\Support\SecurityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -149,8 +150,8 @@ class OtpAuthController extends Controller
         return response()->json([
             'token' => $token,
             'is_new' => $isNew,
-            // New users should be routed into the registration wizard.
-            'needs_registration' => $isNew,
+            // Into the sign-up form: new accounts, and karigars who left it halfway.
+            'needs_registration' => $isNew || RequiredLocation::signUpUnfinished($user->load('workerProfile')),
             'user' => new UserResource($user->load('workerProfile', 'employerProfile')),
         ]);
     }

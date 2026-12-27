@@ -8,6 +8,8 @@ use App\Models\Category;
 use App\Models\Plan;
 use App\Models\User;
 use App\Services\Verification\VerificationCalls;
+use App\Support\AdminAccess;
+use App\Support\AdminDocuments;
 use App\Support\AdminList;
 use App\Support\AdminSearch;
 use App\Support\DayRange;
@@ -15,9 +17,11 @@ use App\Support\ReferenceData;
 use App\Support\Verification;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Separate admin directories for employers and karigars (workers). Every column
@@ -46,13 +50,14 @@ class DirectoryController extends Controller
             'industry' => ['nullable', 'string', 'max:100'],
         ]);
         $joined = DayRange::fromRequest($request);
+        $seesKyc = $request->user()->adminCan('kyc', AdminAccess::VIEW);
 
         $employers = User::where('role', 'employer')
             ->whereDoesntHave('teamMembership') // owners only, not staff accounts
             ->with([
                 'employerProfile',
                 'workerProfile:id,user_id,phone,available,screening_calls_opted_out',
-                'kyc:id,user_id,status,reviewed_at',
+                'kyc',
                 'teamMembership',
                 'latestVerificationCall',
                 'subscriptions' => fn ($q) => $q->entitled()->with('plan:id,name,type')->latest(),
@@ -83,6 +88,7 @@ class DirectoryController extends Controller
                 // A job plan and a database plan can run side by side.
                 'plan' => $u->subscriptions->unique('plan.type')->pluck('plan.name')->filter()->join(' + ') ?: null,
                 'kyc' => $u->kyc?->status->value,
+                'documents' => AdminDocuments::cell($u, $seesKyc),
                 'ai_call' => $this->aiCallCell($u),
                 'suspended' => $u->suspended_at !== null,
                 'joined' => $u->created_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
@@ -138,6 +144,7 @@ class DirectoryController extends Controller
             'city' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'string', 'in:active,suspended'],
             'kyc' => ['nullable', 'string', 'in:verified,pending,rejected,none'],
+            'docs' => ['nullable', Rule::in(AdminDocuments::FILTERS)],
             'call' => ['nullable', Rule::in(self::CALL_FILTERS)],
         ];
     }
@@ -155,6 +162,7 @@ class DirectoryController extends Controller
             ->when(($filters['status'] ?? null) === 'suspended', fn (Builder $q) => $q->whereNotNull('suspended_at'))
             ->when(($filters['status'] ?? null) === 'active', fn (Builder $q) => $q->whereNull('suspended_at'))
             ->when($filters['kyc'] ?? null, fn (Builder $q, string $kyc) => $this->withKyc($q, $kyc))
+            ->when($filters['docs'] ?? null, fn (Builder $q, string $docs) => AdminDocuments::filter($q, $docs))
             ->when($filters['call'] ?? null, fn (Builder $q, string $call) => $this->withCall($q, $call));
 
         $joined->apply($query);
@@ -242,6 +250,15 @@ class DirectoryController extends Controller
         ];
     }
 
+    /** A karigar's résumé, for the viewer on the list. */
+    public function resume(User $user): StreamedResponse
+    {
+        $path = $user->isWorker() ? $user->workerProfile?->resume_path : null;
+        abort_if($path === null || ! Storage::disk('private')->exists($path), 404);
+
+        return Storage::disk('private')->response($path);
+    }
+
     public function karigars(Request $request): Response
     {
         $filters = $request->validate([
@@ -255,12 +272,13 @@ class DirectoryController extends Controller
             'language' => ['nullable', Rule::in(ReferenceData::SPOKEN_LANGUAGES)],
         ]);
         $joined = DayRange::fromRequest($request);
+        $seesKyc = $request->user()->adminCan('kyc', AdminAccess::VIEW);
         $onProfile = fn (Builder $q, callable $where) => $q->whereHas('workerProfile', $where);
 
         $workers = User::where('role', 'worker')
             ->with(
-                'workerProfile:id,user_id,skills,city,state,phone,available,experience_years,screening_calls_opted_out',
-                'kyc:id,user_id,status,reviewed_at',
+                'workerProfile:id,user_id,resume_path,skills,city,state,phone,available,experience_years,screening_calls_opted_out',
+                'kyc',
                 'teamMembership',
                 'latestVerificationCall',
             )
@@ -287,6 +305,7 @@ class DirectoryController extends Controller
                 'experience' => $u->workerProfile?->experience_years,
                 'available' => (bool) ($u->workerProfile?->available ?? false),
                 'kyc' => $u->kyc?->status->value,
+                'documents' => AdminDocuments::cell($u, $seesKyc),
                 'ai_call' => $this->aiCallCell($u),
                 'suspended' => $u->suspended_at !== null,
                 'joined' => $u->created_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),

@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Rules\SafeUpload;
 use App\Support\ReferenceData;
+use App\Support\RequiredLocation;
 use App\Support\WorkerProfileFields;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -45,8 +46,8 @@ class WorkerProfileUpdateRequest extends FormRequest
             'experience_years' => ['nullable', 'integer', 'min:0', 'max:70'],
             'bio' => ['nullable', 'string', 'max:2000'],
             'expected_wage' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
-            'city' => ['nullable', 'string', 'max:100'],
-            'state' => ['nullable', 'string', 'max:100'],
+            // State and city are compulsory.
+            ...RequiredLocation::rules($this->user()),
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             // The locality ("Sanganer"); employers see it with the distance.
@@ -59,5 +60,11 @@ class WorkerProfileUpdateRequest extends FormRequest
             'payout_upi' => ['nullable', 'string', 'max:100', 'regex:/^[\w.\-]{2,}@[a-zA-Z]{2,}$/'],
             'avatar' => ['nullable', 'image', 'max:2048', new SafeUpload],
         ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return RequiredLocation::messages();
     }
 }

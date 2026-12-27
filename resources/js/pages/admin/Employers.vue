@@ -8,6 +8,9 @@ import AiCallCell from '@/components/AiCallCell.vue';
 import CitySelect from '@/components/CitySelect.vue';
 import DateCell from '@/components/DateCell.vue';
 import DateRangeFilter from '@/components/DateRangeFilter.vue';
+import DocumentsCell from '@/components/DocumentsCell.vue';
+import DocumentViewer from '@/components/DocumentViewer.vue';
+import type { AccountDocuments } from '@/components/DocumentViewer.vue';
 import FilterField from '@/components/FilterField.vue';
 import FilterSearch from '@/components/FilterSearch.vue';
 import KycCallNote from '@/components/KycCallNote.vue';
@@ -31,6 +34,7 @@ interface Employer {
     jobs: number;
     plan: string | null;
     kyc: string | null;
+    documents: AccountDocuments;
     ai_call: { label: string; tone: string; at: string | null; next: string | null; why: string | null };
     suspended: boolean;
     joined: string;
@@ -69,8 +73,11 @@ defineOptions({ layout: { breadcrumbs: [{ title: 'Employers', href: '/admin/empl
 
 const { canManage } = useAdminAccess();
 
+// The account whose documents are open, and which one was pressed.
+const viewing = ref<{ person: Employer; key: string } | null>(null);
+
 const extra = ['plan', 'call', 'status', 'jobs', 'hiring_as', 'industry'] as const;
-const all = ['q', 'state', 'city', 'kyc', 'from', 'to', ...extra] as const;
+const all = ['q', 'state', 'city', 'kyc', 'docs', 'from', 'to', ...extra] as const;
 const { form, countOf, clear } = useListFilters('/admin/employers', all, props.filters);
 
 // Somebody hiring for their home gives a kind of work instead of an industry; both are kept in one field.
@@ -180,6 +187,12 @@ const inputClass = 'w-full rounded-xl border bg-background px-3 py-2 text-sm foc
                 <option value="rejected">KYC rejected</option>
                 <option value="none">KYC not submitted</option>
             </select>
+            <select v-model="form.docs" aria-label="Documents" :class="rowControl">
+                <option value="">Any documents</option>
+                <option value="sent">Documents sent</option>
+                <option value="none">No document photo</option>
+                <option value="problem">Photo looks wrong</option>
+            </select>
             <DateRangeFilter v-model:from="form.from" v-model:to="form.to" label="Joined" />
             <template #more>
                 <FilterField label="Plan running now">
@@ -240,6 +253,7 @@ const inputClass = 'w-full rounded-xl border bg-background px-3 py-2 text-sm foc
                             <th class="px-4 py-3 font-medium">Jobs</th>
                             <th class="px-4 py-3 font-medium">Plan</th>
                             <th class="px-4 py-3 font-medium">KYC</th>
+                            <th class="px-4 py-3 font-medium">Documents</th>
                             <th class="px-4 py-3 font-medium">AI call</th>
                             <th class="px-4 py-3 font-medium">Joined</th>
                             <th class="px-4 py-3"><span class="sr-only">Edit</span></th>
@@ -269,6 +283,7 @@ const inputClass = 'w-full rounded-xl border bg-background px-3 py-2 text-sm foc
                                 <span v-if="e.kyc" class="rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize" :class="kycPill[e.kyc] ?? 'bg-muted text-muted-foreground'">{{ e.kyc }}</span>
                                 <span v-else class="text-xs text-muted-foreground">Not submitted</span>
                             </td>
+                            <td class="px-4 py-3.5"><DocumentsCell :documents="e.documents" @open="(key) => (viewing = { person: e, key })" /></td>
                             <td class="px-4 py-3.5"><AiCallCell :call="e.ai_call" /></td>
                             <td class="px-4 py-3.5 text-muted-foreground"><DateCell :value="e.joined" /></td>
                             <td class="px-4 py-3.5 text-right">
@@ -283,12 +298,14 @@ const inputClass = 'w-full rounded-xl border bg-background px-3 py-2 text-sm foc
                             </td>
                         </tr>
                         <tr v-if="employers.data.length === 0">
-                            <td colspan="8" class="px-5 py-16 text-center text-muted-foreground">No employers match these filters.</td>
+                            <td colspan="9" class="px-5 py-16 text-center text-muted-foreground">No employers match these filters.</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
         </div>
+
+        <DocumentViewer :person="viewing?.person ?? null" :start="viewing?.key ?? null" @close="viewing = null" />
 
         <AdminPager :paginator="employers" noun="employers" />
 

@@ -278,7 +278,7 @@ const submit = () => {
                     </h2>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div class="grid gap-2">
-                            <Label for="state">{{ $t('jobs.filters.state') }}</Label>
+                            <Label for="state">{{ $t('jobs.filters.state') }} <span class="text-destructive">*</span></Label>
                             <select id="state" v-model="form.state" :class="selectClass">
                                 <option value="">{{ $t('jobForm.selectState') }}</option>
                                 <option v-for="st in indianStates" :key="st" :value="st">{{ st }}</option>
@@ -286,7 +286,7 @@ const submit = () => {
                             <InputError :message="form.errors.state" />
                         </div>
                         <div class="grid gap-2">
-                            <Label for="city">{{ $t('jobs.filters.city') }}</Label>
+                            <Label for="city">{{ $t('jobs.filters.city') }} <span class="text-destructive">*</span></Label>
                             <CitySelect
                                 id="city"
                                 v-model="form.city"

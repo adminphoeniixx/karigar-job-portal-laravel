@@ -36,7 +36,7 @@ Verify OTP → issue a token. Registers the account on first login.
 {
   "token": "12|xxxxxxxx...",
   "is_new": true,
-  "needs_registration": true,     // route new workers into the signup wizard
+  "needs_registration": true,     // open the signup wizard: a new account, or one that has no state, city or skills yet
   "user": { "id": 5, "name": "Worker 3210", "phone": "9876543210", "role": "worker", "locale": "en", "avatar_url": null, "rating": { "average": 0, "count": 0 } }
 }
 ```

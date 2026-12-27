@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api;
 
 use App\Support\ReferenceData;
+use App\Support\RequiredLocation;
 use App\Support\WorkerProfileFields;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -46,8 +47,8 @@ class WorkerProfileRequest extends FormRequest
             'spoken_languages.*' => ['string', 'max:40'],
             'bio' => ['nullable', 'string', 'max:2000'],
             'expected_wage' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
-            'city' => ['nullable', 'string', 'max:100'],
-            'state' => ['nullable', 'string', 'max:100'],
+            // State and city are compulsory.
+            ...RequiredLocation::rules($this->user()),
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             // The locality ("Sanganer"); employers see it with the distance.
@@ -62,5 +63,11 @@ class WorkerProfileRequest extends FormRequest
             ...WorkerProfileFields::rules(),
             'payout_upi' => ['nullable', 'string', 'max:100', 'regex:/^[\w.\-]{2,}@[a-zA-Z]{2,}$/'],
         ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return RequiredLocation::messages();
     }
 }
