@@ -21,8 +21,10 @@ const props = withDefaults(
         // Areas only: a place not in the list can be used as typed, as in the
         // app ("Use …"), since the list holds post-office names only.
         allowCustom?: boolean;
+        // A small text beside a name: how far an area is.
+        notes?: Record<string, string>;
     }>(),
-    { placeholder: '', disabled: false, searchPlaceholder: '', noMatchKey: 'jobForm.cityNoMatch', allowCustom: false },
+    { placeholder: '', disabled: false, searchPlaceholder: '', noMatchKey: 'jobForm.cityNoMatch', allowCustom: false, notes: () => ({}) },
 );
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
@@ -207,12 +209,13 @@ const onBlur = () => {
                 :data-index="i"
                 role="option"
                 :aria-selected="city === modelValue"
-                class="cursor-pointer truncate rounded px-2.5 py-1.5"
+                class="flex cursor-pointer items-center gap-2 rounded px-2.5 py-1.5"
                 :class="[active === i ? 'bg-muted' : 'hover:bg-muted/60', city === modelValue ? 'font-semibold text-orange-600 dark:text-orange-300' : '']"
                 @mouseenter="active = i"
                 @click="choose(city)"
             >
-                {{ parts(city)[0] }}<strong class="font-semibold">{{ parts(city)[1] }}</strong>{{ parts(city)[2] }}
+                <span class="min-w-0 flex-1 truncate">{{ parts(city)[0] }}<strong class="font-semibold">{{ parts(city)[1] }}</strong>{{ parts(city)[2] }}</span>
+                <span v-if="notes[city]" class="shrink-0 text-xs font-normal text-muted-foreground">{{ notes[city] }}</span>
             </li>
             <li
                 v-if="custom"

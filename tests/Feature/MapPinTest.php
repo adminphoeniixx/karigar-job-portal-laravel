@@ -4,6 +4,7 @@ use App\Enums\UserRole;
 use App\Models\JobListing;
 use App\Models\User;
 use App\Services\Geocoder;
+use App\Support\IndianCities;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
@@ -141,4 +142,24 @@ it('saves a job from the app on the city centre when its address cannot be found
 
     $job = JobListing::first();
     expect((float) $job->latitude)->toBe(26.46)->and((float) $job->longitude)->toBe(80.33);
+});
+
+it('names the state, city and area at a position, spelled as in our lists', function () {
+    Http::fake(['nominatim.openstreetmap.org/*' => Http::sequence()
+        ->push(['lat' => '26.82', 'lon' => '75.79', 'address' => ['suburb' => 'Sanganer', 'city' => 'jaipur Municipal Corporation', 'state' => 'Rajasthan']])
+        ->push(['lat' => '26.85', 'lon' => '75.80', 'address' => ['village' => 'Nowhere Khurd', 'state' => 'Rajasthan']])
+        ->push(['lat' => '51.5', 'lon' => '-0.12', 'address' => ['city' => 'London', 'state' => 'England']]),
+    ]);
+    $this->actingAs($this->employer);
+
+    $this->getJson(mpUrl(['latitude' => 26.82, 'longitude' => 75.79]))->assertOk()
+        ->assertExactJson(['place' => ['state' => 'Rajasthan', 'city' => 'Jaipur', 'area' => 'Sanganer']]);
+
+    // A village the list does not have: a listed town around it instead.
+    $near = $this->getJson(mpUrl(['latitude' => 26.85, 'longitude' => 75.80]))->assertOk()->json('place');
+    expect($near['state'])->toBe('Rajasthan')
+        ->and(IndianCities::all()['Rajasthan'])->toHaveKey($near['city']);
+
+    $this->getJson(mpUrl(['latitude' => 51.5, 'longitude' => -0.12]))->assertOk()->assertExactJson(['place' => null]);
+    $this->getJson(mpUrl(['latitude' => 26.85]))->assertStatus(422);
 });

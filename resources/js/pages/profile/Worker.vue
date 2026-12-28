@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { Camera, FileText, IndianRupee, LocateFixed, MapPin, Sparkles, UserRound } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import CitySelect from '@/components/CitySelect.vue';
 import InputError from '@/components/InputError.vue';
 import JobMap from '@/components/JobMap.vue';
+import NearbyAreas from '@/components/NearbyAreas.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ResumeUpload, { type Resume } from '@/components/ResumeUpload.vue';
 import SkillTagInput from '@/components/SkillTagInput.vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { findPlaceAt, useAreas } from '@/composables/useAreas';
 import { useMapPin } from '@/composables/useMapPin';
 import { citiesFor, indianStates } from '@/data/indianLocations';
-import { commonSkills } from '@/data/skills';
 import { plainNumber } from '@/lib/utils';
 
 interface WorkerProfile {
@@ -51,7 +53,7 @@ const props = defineProps<{
     email: string | null;
     name: string;
     resume: Resume | null;
-    options: { spoken_languages: string[]; education_levels: string[]; wage_types: Option[]; english_levels: Option[]; resources: Option[]; shifts: Option[] };
+    options: { category_skills: Record<string, string[]>; spoken_languages: string[]; education_levels: string[]; wage_types: Option[]; english_levels: Option[]; resources: Option[]; shifts: Option[] };
 }>();
 
 defineOptions({
@@ -59,6 +61,8 @@ defineOptions({
         breadcrumbs: [{ title: 'My Profile', href: '/worker/profile' }],
     },
 });
+
+const { t } = useI18n();
 
 const preview = ref<string | null>(props.profile.avatar_url);
 
@@ -81,8 +85,8 @@ const form = useForm<{
     latitude: number | string;
     longitude: number | string;
     // Where a moved pin came from: 'city' (centred on the city) or 'gps'
-    // (placed by hand / the browser's position). Empty when it didn't move.
-    location_source: '' | 'gps' | 'city';
+    // (placed by hand / the browser's position) or 'area' (the area picked). Empty when it didn't move.
+    location_source: '' | 'gps' | 'area' | 'city';
     available: boolean;
     screening_calls_opted_out: boolean;
     payout_upi: string;
@@ -152,7 +156,11 @@ const onAvatar = (e: Event) => {
 };
 
 const cities = computed(() => citiesFor(form.state));
-watch(() => form.state, () => {
+// Filled in from the phone's position: the watcher below must not empty it.
+let filling = false;
+watch(() => [form.state, form.city], (now, before) => {
+    if (filling) return;
+    if (before[1] && (now[0] !== before[0] || now[1] !== before[1])) form.area = '';
     if (form.city && !cities.value.includes(form.city)) form.city = '';
 });
 
@@ -162,8 +170,11 @@ watch(() => form.state, () => {
 const {
     lat: mapLat,
     lng: mapLng,
+    source: pinSource,
     locating,
     moveByHand,
+    placeAtArea,
+    reset: holdPin,
 } = useMapPin({
     lat: form.latitude ? Number(form.latitude) : null,
     lng: form.longitude ? Number(form.longitude) : null,
@@ -175,16 +186,55 @@ const {
     },
 });
 
-// The browser's own position: the karigar's real pin; the server names the area.
+const {
+    loading: areasLoading,
+    names: areaChoices,
+    notes: areaNotes,
+    closest: closestAreas,
+    find: findArea,
+} = useAreas({
+    place: () => ({ state: form.state, city: form.city }),
+    chosen: () => form.area,
+    near: () => (pinSource.value === 'manual' && mapLat.value !== null && mapLng.value !== null ? { lat: mapLat.value, lng: mapLng.value } : null),
+});
+watch(() => form.area, (name) => {
+    const area = findArea(name);
+    if (area?.latitude != null && area?.longitude != null) {
+        placeAtArea(Number(area.latitude), Number(area.longitude));
+        form.location_source = 'area';
+    }
+});
+
+// ── Skills that belong to the karigar's own work ────────────────────
+const categorySkills = computed(() => props.options.category_skills);
+const workSkills = computed(() => {
+    const own = form.skills.flatMap((skill) => categorySkills.value[skill] ?? []);
+    return [...new Set(own)].filter((skill) => !form.skills.includes(skill));
+});
+const skillSuggestions = computed(() => [...new Set([...workSkills.value, ...Object.keys(categorySkills.value)])]);
+
+// The browser's own position: the karigar's real pin, with the state, city and area at it.
 const findingMe = ref(false);
 const useMyLocation = () => {
     if (!navigator.geolocation) return;
     findingMe.value = true;
     navigator.geolocation.getCurrentPosition(
-        (pos) => {
-            moveByHand(pos.coords.latitude, pos.coords.longitude);
-            form.area = '';
+        async (pos) => {
+            const { latitude, longitude } = pos.coords;
+            const place = await findPlaceAt(latitude, longitude);
+            holdPin(latitude, longitude);
+            moveByHand(latitude, longitude);
+            filling = true;
+            if (place?.state) {
+                form.state = place.state;
+                form.city = place.city ?? '';
+            } else {
+                form.setError('state', t('jobForm.placeNotNamed'));
+            }
+            form.area = place?.area ?? '';
             findingMe.value = false;
+            await nextTick();
+            filling = false;
         },
         () => (findingMe.value = false),
         { enableHighAccuracy: true, timeout: 10000 },
@@ -263,7 +313,21 @@ const submit = () => {
                             </div>
                             <div class="grid gap-2">
                                 <Label for="skills">{{ $t('profile.skills') }}</Label>
-                                <SkillTagInput id="skills" v-model="form.skills" :suggestions="commonSkills" placeholder="e.g. Weaving — type or pick, it becomes a tag" />
+                                <SkillTagInput id="skills" v-model="form.skills" :suggestions="skillSuggestions" placeholder="e.g. Weaving — type or pick, it becomes a tag" />
+                                <template v-if="workSkills.length">
+                                    <p class="text-xs text-muted-foreground">{{ $t('profile.skillsForWork') }}</p>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        <button
+                                            v-for="skill in workSkills"
+                                            :key="skill"
+                                            type="button"
+                                            class="rounded-full border px-3 py-1 text-xs font-medium transition hover:bg-muted"
+                                            @click="form.skills = [...form.skills, skill]"
+                                        >
+                                            + {{ skill }}
+                                        </button>
+                                    </div>
+                                </template>
                                 <InputError :message="form.errors.skills" />
                             </div>
                             <InputError :message="form.errors.avatar" />
@@ -279,10 +343,7 @@ const submit = () => {
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div class="grid gap-2">
                             <Label for="state">{{ $t('jobs.filters.state') }} <span class="text-destructive">*</span></Label>
-                            <select id="state" v-model="form.state" :class="selectClass">
-                                <option value="">{{ $t('jobForm.selectState') }}</option>
-                                <option v-for="st in indianStates" :key="st" :value="st">{{ st }}</option>
-                            </select>
+                            <CitySelect id="state" v-model="form.state" :cities="indianStates" :placeholder="$t('jobForm.selectState')" :search-placeholder="$t('jobForm.stateSearch')" no-match-key="jobForm.stateNoMatch" />
                             <InputError :message="form.errors.state" />
                         </div>
                         <div class="grid gap-2">
@@ -301,7 +362,19 @@ const submit = () => {
                     <div class="mt-4 grid gap-2">
                         <Label for="area">{{ $t('profile.area') }}</Label>
                         <div class="flex gap-2">
-                            <Input id="area" v-model="form.area" :placeholder="$t('profile.areaPlaceholder')" class="flex-1" />
+                            <div class="min-w-0 flex-1">
+                                <CitySelect
+                                    id="area"
+                                    v-model="form.area"
+                                    :cities="areaChoices"
+                                    :disabled="!form.city || areasLoading"
+                                    :placeholder="!form.city ? $t('jobForm.areaPickCity') : areasLoading ? $t('jobForm.areaLoading') : $t('jobForm.areaSelect')"
+                                    :search-placeholder="$t('jobForm.areaSearch')"
+                                    no-match-key="jobForm.areaNoMatch"
+                                    :notes="areaNotes"
+                                    allow-custom
+                                />
+                            </div>
                             <button
                                 type="button"
                                 :disabled="findingMe"
@@ -311,6 +384,7 @@ const submit = () => {
                                 <LocateFixed class="size-3.5" /> {{ $t('profile.useMyLocation') }}
                             </button>
                         </div>
+                        <NearbyAreas v-model="form.area" :names="closestAreas" :notes="areaNotes" />
                         <p class="text-xs text-muted-foreground">{{ $t('profile.areaHint') }}</p>
                         <InputError :message="form.errors.area" />
                     </div>

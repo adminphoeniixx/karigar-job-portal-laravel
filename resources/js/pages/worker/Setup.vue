@@ -16,14 +16,16 @@
  */
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { ArrowLeft, ArrowRight, BadgeCheck, Check, LocateFixed, LogOut, Plus, ShieldCheck } from '@lucide/vue';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import BrandWordmark from '@/components/BrandWordmark.vue';
 import CitySelect from '@/components/CitySelect.vue';
 import InputError from '@/components/InputError.vue';
 import JobMap from '@/components/JobMap.vue';
+import NearbyAreas from '@/components/NearbyAreas.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { findPlaceAt, useAreas } from '@/composables/useAreas';
 import { useMapPin } from '@/composables/useMapPin';
 import { citiesFor, indianStates } from '@/data/indianLocations';
 
@@ -94,50 +96,18 @@ const toggle = (list: string[], value: string) => {
 
 // ── Step 2: where ──────────────────────────────────────────────────
 const cities = computed(() => citiesFor(form.state));
-interface Area {
-    name: string;
-    latitude?: number | string | null;
-    longitude?: number | string | null;
-}
-const areas = ref<Area[]>([]);
-const areasLoading = ref(false);
-let areasFor = '';
-const loadAreas = async () => {
-    const key = `${form.state}|${form.city}`;
-    if (!form.state || !form.city) {
-        areas.value = [];
-        areasFor = '';
-        return;
-    }
-    if (key === areasFor) return;
-    areasLoading.value = true;
-    try {
-        const res = await fetch(`/api/v1/reference/areas?${new URLSearchParams({ state: form.state, city: form.city })}`, { headers: { Accept: 'application/json' } });
-        const data = res.ok ? await res.json() : { areas: [] };
-        if (`${form.state}|${form.city}` !== key) return;
-        areas.value = (data.areas ?? []) as Area[];
-        areasFor = key;
-    } catch {
-        areas.value = [];
-    } finally {
-        areasLoading.value = false;
-    }
-};
+// Filled in from the phone's position: the watcher below must not empty it.
+let filling = false;
 watch(
     () => [form.state, form.city],
     (now, before) => {
+        if (filling) return;
         if (before?.[0] && now[0] !== before[0]) form.city = '';
         if (before?.[1] && (now[0] !== before[0] || now[1] !== before[1])) form.area = '';
-        loadAreas();
     },
 );
-onMounted(loadAreas);
-const areaChoices = computed(() => {
-    const names = areas.value.map((a) => a.name);
-    return form.area && !names.includes(form.area) ? [form.area, ...names] : names;
-});
 
-const { lat: mapLat, lng: mapLng, locating, moveByHand, placeAtArea } = useMapPin({
+const { lat: mapLat, lng: mapLng, source: pinSource, locating, moveByHand, placeAtArea, reset: holdPin } = useMapPin({
     lat: form.latitude ? Number(form.latitude) : null,
     lng: form.longitude ? Number(form.longitude) : null,
     place: () => ({ city: form.city, state: form.state }),
@@ -147,10 +117,22 @@ const { lat: mapLat, lng: mapLng, locating, moveByHand, placeAtArea } = useMapPi
         form.location_source = source === 'manual' ? 'gps' : 'city';
     },
 });
+const {
+    loading: areasLoading,
+    names: areaChoices,
+    notes: areaNotes,
+    closest: closestAreas,
+    find: findArea,
+} = useAreas({
+    place: () => ({ state: form.state, city: form.city }),
+    chosen: () => form.area,
+    // Only the karigar's own spot: "near" a city's centre means nothing.
+    near: () => (pinSource.value === 'manual' && mapLat.value !== null && mapLng.value !== null ? { lat: mapLat.value, lng: mapLng.value } : null),
+});
 watch(
     () => form.area,
     (name) => {
-        const area = areas.value.find((a) => a.name === name);
+        const area = findArea(name);
         if (area?.latitude != null && area?.longitude != null) {
             placeAtArea(Number(area.latitude), Number(area.longitude));
             form.location_source = 'area';
@@ -162,10 +144,24 @@ const useMyLocation = () => {
     if (!navigator.geolocation) return;
     findingMe.value = true;
     navigator.geolocation.getCurrentPosition(
-        (pos) => {
-            moveByHand(+pos.coords.latitude.toFixed(7), +pos.coords.longitude.toFixed(7));
-            form.area = '';
+        async (pos) => {
+            const lat = +pos.coords.latitude.toFixed(7);
+            const lng = +pos.coords.longitude.toFixed(7);
+            const place = await findPlaceAt(lat, lng);
+            holdPin(lat, lng);
+            moveByHand(lat, lng);
+            filling = true;
+            if (place?.state) {
+                form.state = place.state;
+                form.city = place.city ?? '';
+            } else {
+                // The map gave no name: the pin is right, the rest is picked by hand.
+                stepError.value = t('jobForm.placeNotNamed');
+            }
+            form.area = place?.area ?? '';
             findingMe.value = false;
+            await nextTick();
+            filling = false;
         },
         () => (findingMe.value = false),
         { enableHighAccuracy: true, timeout: 10000 },
@@ -340,10 +336,7 @@ const selectClass =
                     <div class="mt-5 grid gap-4 sm:grid-cols-2">
                         <div class="grid gap-2">
                             <Label for="state">{{ t('setup.state') }} <span class="text-rose-600">*</span></Label>
-                            <select id="state" v-model="form.state" :class="selectClass">
-                                <option value="">{{ t('jobForm.selectState') }}</option>
-                                <option v-for="s in indianStates" :key="s" :value="s">{{ s }}</option>
-                            </select>
+                            <CitySelect id="state" v-model="form.state" :cities="indianStates" :placeholder="t('jobForm.selectState')" :search-placeholder="t('jobForm.stateSearch')" no-match-key="jobForm.stateNoMatch" />
                             <InputError :message="form.errors.state" />
                         </div>
                         <div class="grid gap-2">
@@ -363,7 +356,10 @@ const selectClass =
                             :placeholder="!form.city ? t('jobForm.areaPickCity') : areasLoading ? t('jobForm.areaLoading') : t('jobForm.areaSelect')"
                             :search-placeholder="t('jobForm.areaSearch')"
                             no-match-key="jobForm.areaNoMatch"
+                            :notes="areaNotes"
+                            allow-custom
                         />
+                        <NearbyAreas v-model="form.area" :names="closestAreas" :notes="areaNotes" />
                         <InputError :message="form.errors.area" />
                     </div>
 
@@ -480,12 +476,12 @@ const selectClass =
                     <button v-if="step > 0" type="button" class="inline-flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-sm font-semibold transition hover:bg-muted" :disabled="form.processing" @click="back">
                         <ArrowLeft class="size-4" /> {{ t('setup.back') }}
                     </button>
-                    <div class="flex-1"></div>
+                    <div class="flex-1" :class="step === 5 ? 'max-sm:hidden' : ''"></div>
                     <template v-if="step === 5">
-                        <button type="button" class="rounded-xl border px-5 py-2.5 text-sm font-semibold transition hover:bg-muted" :disabled="form.processing" @click="submit(false)">
+                        <button type="button" class="max-sm:flex-1 rounded-xl border px-5 py-2.5 text-sm font-semibold transition hover:bg-muted" :disabled="form.processing" @click="submit(false)">
                             {{ t('setup.skip') }}
                         </button>
-                        <button type="button" class="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-orange-600/25 transition hover:opacity-90 disabled:opacity-60" :disabled="form.processing" @click="submit(true)">
+                        <button type="button" class="inline-flex items-center justify-center max-sm:order-first max-sm:w-full gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-orange-600/25 transition hover:opacity-90 disabled:opacity-60" :disabled="form.processing" @click="submit(true)">
                             <ShieldCheck class="size-4" /> {{ form.processing ? t('setup.saving') : t('workerSetup.verifyNow') }}
                         </button>
                     </template>

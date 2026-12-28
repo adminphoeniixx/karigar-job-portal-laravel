@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\WorkerProfileUpdateRequest;
+use App\Models\Category;
 use App\Services\BunnyCdn;
 use App\Services\Geocoder;
 use App\Support\EmployerSetup;
@@ -30,6 +31,8 @@ class WorkerProfileController extends Controller
             // Choices for pay mode and the questions employers filter on (QA 7 Dec 2026).
             'name' => EmployerSetup::isPlaceholderName($request->user()->name) ? '' : $request->user()->name,
             'options' => [
+                // The skills of each kind of work, offered for the karigar's own.
+                'category_skills' => (object) Category::cachedSkillsMap(),
                 'spoken_languages' => ReferenceData::SPOKEN_LANGUAGES,
                 'education_levels' => ReferenceData::EDUCATION_LEVELS,
                 'wage_types' => ReferenceData::options(ReferenceData::WORKER_WAGE_TYPES),

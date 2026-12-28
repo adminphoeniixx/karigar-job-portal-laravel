@@ -1702,10 +1702,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div class="grid gap-2">
                             <Label for="state">{{ $t('jobs.filters.state') }} <span class="text-rose-600">*</span></Label>
-                            <select id="state" v-model="form.state" :class="selectClass">
-                                <option value="">{{ $t('jobForm.selectState') }}</option>
-                                <option v-for="s in indianStates" :key="s" :value="s">{{ s }}</option>
-                            </select>
+                            <CitySelect id="state" v-model="form.state" :cities="indianStates" :placeholder="$t('jobForm.selectState')" :search-placeholder="$t('jobForm.stateSearch')" no-match-key="jobForm.stateNoMatch" />
                             <InputError :message="form.errors.state" />
                         </div>
                         <div class="grid gap-2">
