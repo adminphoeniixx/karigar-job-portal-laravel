@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useAdminAccess } from '@/composables/useAdminAccess';
 import { useListFilters } from '@/composables/useListFilters';
 import { adminDateTime } from '@/lib/adminDate';
-import { callText, failureLabel, minutes, pill, responseLook, sourceText } from '@/lib/kycCall';
+import { callText, minutes, pill, responseLook, sourceText, whyText } from '@/lib/kycCall';
 import type { CallRow } from '@/lib/kycCall';
 
 type Paginated<T> = { data: T[]; links: { url: string | null; label: string; active: boolean }[]; total?: number };
@@ -551,7 +551,7 @@ const writeReport = () => {
 
                         <p v-if="c.summary" class="mt-2 text-sm">{{ c.summary }}</p>
                         <p v-if="c.problems.length" class="mt-1 text-xs text-muted-foreground">Problems: {{ c.problems.join(', ') }}</p>
-                        <p v-if="!c.summary && c.failure_reason" class="mt-2 text-sm text-muted-foreground">Why: {{ failureLabel[c.failure_reason] ?? c.failure_reason.replaceAll('_', ' ') }}</p>
+                        <p v-if="!c.summary && c.failure_reason" class="mt-2 text-sm text-muted-foreground">Why: {{ whyText(c.failure_reason) }}</p>
 
                         <audio v-if="c.recording_url" :src="c.recording_url" controls preload="none" class="mt-2 h-10 w-full max-w-md" :aria-label="`Recording of the call with ${c.user?.name ?? 'a deleted account'}`" />
 

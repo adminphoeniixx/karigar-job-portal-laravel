@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { adminDateTime } from '@/lib/adminDate';
-import { failureLabel, minutes, outcomeLabel, responseLook, sourceText, statusLabel } from '@/lib/kycCall';
+import { minutes, outcomeLabel, responseLook, sourceText, statusLabel, whyText } from '@/lib/kycCall';
 import type { CallRow } from '@/lib/kycCall';
 
 /** Every KYC call to one account: the audio, the answer, the problems and what was said. */
@@ -64,7 +64,7 @@ const date = (iso: string | null) => adminDateTime(iso, '');
                     <audio v-if="c.recording_url" :src="c.recording_url" controls preload="none" class="mt-3 h-10 w-full" :aria-label="`Recording of the call with ${person.name}`" />
                     <p v-else-if="c.status === 'completed'" class="mt-3 text-xs text-muted-foreground">No audio was saved for this call.</p>
 
-                    <p v-if="c.failure_reason" class="mt-3 text-sm text-muted-foreground">Why: {{ failureLabel[c.failure_reason] ?? c.failure_reason.replaceAll('_', ' ') }}</p>
+                    <p v-if="c.failure_reason" class="mt-3 text-sm text-muted-foreground">Why: {{ whyText(c.failure_reason) }}</p>
                     <template v-if="c.summary">
                         <h3 class="mt-3 text-xs font-semibold text-muted-foreground">What happened</h3>
                         <p class="mt-1 text-sm">{{ c.summary }}</p>

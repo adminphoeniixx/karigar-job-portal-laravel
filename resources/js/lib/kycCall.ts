@@ -44,7 +44,7 @@ export const statusLabel: Record<string, string> = {
     cancelled: 'Cancelled',
 };
 
-export const failureLabel: Record<string, string> = {
+const failureLabel: Record<string, string> = {
     cancelled_by_admin: 'Cancelled by an admin',
     account_gone: 'Account was deleted',
     opted_out: 'Karigar turned AI calls off',
@@ -52,7 +52,6 @@ export const failureLabel: Record<string, string> = {
     nothing_to_explain: 'Verified or under review by now',
     no_phone: 'No phone number',
     already_calling: 'Another call was already booked',
-    'sip request timed out': 'Nobody picked up, or the phone was off',
     dial_failed: 'The voice server did not answer, so the phone never rang',
     no_report: 'The voice server sent no result for this call',
     no_answer: 'Nobody picked up, or the phone was off',
@@ -106,3 +105,16 @@ return `Try ${c.attempt} (retry)`;
 
     return c.attempt > 1 ? `Try ${c.attempt}` : 'Automatic';
 };
+
+// The phone network's own words for a call it did not put through.
+const networkLabel: [RegExp, string][] = [
+    [/timed? ?-?out|temporar(il)?y unavailable/i, 'No answer: not picked up, switched off or out of coverage'],
+    [/service unavailable|server internal|bad gateway/i, 'The phone network did not put the call through, so the phone may not have rung. This is a line problem, not something the person did'],
+    [/not found|does not exist|gone|address incomplete/i, 'This number looks wrong or is not in service'],
+    [/forbidden|not acceptable|payment required/i, 'The phone company refused the call. Check the calling account'],
+    [/^agent_error/i, 'The AI voice stopped working during the call'],
+];
+
+/** Why a call did not go through, in words an admin can act on. */
+export const whyText = (reason: string): string =>
+    failureLabel[reason] ?? networkLabel.find(([said]) => said.test(reason))?.[1] ?? `The call did not go through (${reason.replaceAll('_', ' ')})`;
