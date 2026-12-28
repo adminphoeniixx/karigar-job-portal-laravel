@@ -50,7 +50,7 @@ class VerificationCallScript
     public static function extractionSchema(): array
     {
         return [
-            'outcome' => 'One of: will_verify, needs_help, not_interested, callback_later, unclear. will_verify = the account holder understood the steps and said they will do it, or did it during the call. needs_help = they want to but are stuck (no mobile number linked to Aadhaar, a document missing, cannot find the screen, the app not working, did not understand). not_interested = they do not want to verify, or no longer use Super Karigar. callback_later = they were busy, or someone else answered and the account holder was not available. unclear = no person answered (voicemail, a network announcement, silence), it was a wrong number, or the call ended before the steps were explained.',
+            'outcome' => 'One of: will_verify, needs_help, not_interested, callback_later, unclear. will_verify = the account holder understood the steps and said they will do it, or did it during the call. needs_help = they want to but are stuck (no mobile number linked to Aadhaar, a document missing, cannot find the screen, the app not working, did not understand). not_interested = they do not want to verify, or no longer use Super Karigar. callback_later = they were busy, someone else answered and the account holder was not available, or the assistant said it would call again (put on hold, could not be heard); this wins over needs_help. unclear = no person answered (voicemail, a network announcement, silence), it was a wrong number, or the call ended before the steps were explained and nobody promised to call again.',
             'summary' => 'In English, for the admin to read. First sentence: whether the account holder themselves answered and how far the call got. Then whether they did it during the call or will do it later, and every problem or question they raised (for example: Aadhaar not linked to a mobile number, no PAN or GST, cannot find the KYC screen, does not use the app), in their own words. Never write down a document number or OTP, even if they said one. At most five sentences.',
         ];
     }
@@ -233,11 +233,14 @@ class VerificationCallScript
         ]);
     }
 
+    private const NO_NETWORK = 'Their internet or network is not working, or the page does not load: this is not a missing button and not an old app. Do not explain where the KYC card is and do not send them to the Play Store. Say: "कोई बात नहीं। लगता है अभी network नहीं आ रहा। जब net ठीक चले, तब app खोलकर यही step दोबारा कीजिए।" Then give the remaining steps one after another without waiting, and close.';
+
     private static function workerHelp(): string
     {
         return self::bullets([
             'No mobile number is linked to their Aadhaar, or the OTP does not come: "कोई बात नहीं। उसी KYC page पर अपना Aadhaar number डालिए, Aadhaar की photo लगाइए, और Submit कर दीजिए। हमारी team उसे check करके verify कर देगी।"',
             'They have no Aadhaar: "तो उसी page पर \'I don\'t have this\' वाला option चुनिए। फिर Voter ID, Driving licence, Passport या Ration card में से किसी एक का number और photo लगाकर Submit कीजिए। हमारी team उसे check करेगी।"',
+            self::NO_NETWORK,
             'They cannot find the KYC card: "App में नीचे Profile या menu में KYC Verification लिखा होगा। वहाँ tap कीजिए।"',
             'Their app is old or the button is missing: tell them to update the Super Karigar app from the Play Store first.',
         ]);
@@ -277,6 +280,7 @@ class VerificationCallScript
             'No Aadhaar: "Aadhaar के आगे \'I don\'t have this\' चुनिए। उसकी जगह Voter ID, Driving licence, Passport, PAN card या Ration card लगा सकते हैं।"',
             'No residence proof at hand (individuals): "बिजली, पानी या gas का bill, rent agreement, Voter ID, Passport, Ration card या bank passbook, इनमें से कोई भी चलेगा, जिस पर आपका पता हो।"',
             'No mobile number linked to Aadhaar, or the OTP does not come: they can skip DigiLocker, type the Aadhaar number, add its photo and Submit; the team will check it.',
+            self::NO_NETWORK,
             'They are not the owner but a team member: only the account owner can do the business verification, so they should ask the owner to do it.',
         ]);
     }

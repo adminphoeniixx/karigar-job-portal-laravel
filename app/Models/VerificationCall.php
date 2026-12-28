@@ -45,6 +45,11 @@ class VerificationCall extends Model
     /** What the agent can say the call came to; see VerificationCallScript::extractionSchema(). */
     public const OUTCOMES = ['will_verify', 'needs_help', 'not_interested', 'callback_later', 'unclear'];
 
+    public const OUTCOME_CALLBACK = 'callback_later';
+
+    /** Booked, or cancelled before it was dialled: nobody's phone rang. */
+    public const NOT_DIALLED = ['scheduled', 'cancelled'];
+
     protected $fillable = [
         'user_id',
         'kyc_state',

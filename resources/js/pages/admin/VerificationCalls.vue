@@ -11,32 +11,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useAdminAccess } from '@/composables/useAdminAccess';
 import { useListFilters } from '@/composables/useListFilters';
 import { adminDateTime } from '@/lib/adminDate';
+import { callText, failureLabel, minutes, pill, responseLook, sourceText } from '@/lib/kycCall';
+import type { CallRow } from '@/lib/kycCall';
 
 type Paginated<T> = { data: T[]; links: { url: string | null; label: string; active: boolean }[]; total?: number };
-
-interface CallRow {
-    id: number;
-    status: string;
-    outcome: string | null;
-    kyc_state: 'not_started' | 'rejected';
-    source: 'auto' | 'admin' | 'retry';
-    requested_by: string | null;
-    attempt: number;
-    language: string;
-    summary: string | null;
-    transcript: string | null;
-    recording_url: string | null;
-    response: 'positive' | 'neutral' | 'negative' | null;
-    problems: string[];
-    failure_reason: string | null;
-    duration_seconds: number | null;
-    scheduled_at: string | null;
-    started_at: string | null;
-    ended_at: string | null;
-    can_cancel: boolean;
-    created_at: string | null;
-    user: { id: number; name: string; phone: string | null; role: string } | null;
-}
 
 interface AccountRow {
     id: number;
@@ -218,64 +196,6 @@ const timeOnly = (hhmm: string) => {
 
 const stateLabel = { not_started: 'KYC not started', rejected: 'KYC rejected' } as const;
 
-const outcomeLabel: Record<string, string> = {
-    will_verify: 'Will verify',
-    needs_help: 'Needs help',
-    not_interested: 'Not interested',
-    callback_later: 'Call back later',
-    unclear: 'Unclear',
-};
-
-const statusLabel: Record<string, string> = {
-    scheduled: 'Booked',
-    queued: 'Queued',
-    dialing: 'Ringing',
-    in_progress: 'On the line',
-    completed: 'Picked up',
-    no_answer: 'No answer',
-    busy: 'Busy',
-    failed: 'Failed',
-    cancelled: 'Cancelled',
-};
-
-const failureLabel: Record<string, string> = {
-    cancelled_by_admin: 'Cancelled by an admin',
-    account_gone: 'Account was deleted',
-    opted_out: 'Karigar turned AI calls off',
-    worker_unavailable: 'Karigar is not available for work',
-    nothing_to_explain: 'Verified or under review by now',
-    no_phone: 'No phone number',
-    already_calling: 'Another call was already booked',
-    dial_failed: 'The voice server did not answer, so the phone never rang',
-    no_report: 'The voice server sent no result for this call',
-    no_answer: 'Nobody picked up, or the phone was off',
-    answer_timeout: 'Nobody picked up',
-    busy: 'On another call',
-    declined: 'They cut the call',
-    empty_transcript: 'Picked up, but nothing was said',
-};
-
-const pill = (call: CallRow) => {
-    if (call.outcome === 'will_verify') return 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300';
-    if (call.outcome === 'needs_help') return 'bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300';
-    if (['failed', 'cancelled', 'no_answer', 'busy'].includes(call.status) || call.outcome === 'not_interested')
-        return 'bg-rose-500/10 text-rose-600 ring-rose-500/20 dark:text-rose-300';
-
-    return 'bg-muted text-muted-foreground ring-border';
-};
-
-const callText = (call: CallRow) => {
-    if (call.outcome) return outcomeLabel[call.outcome] ?? call.outcome;
-
-    return statusLabel[call.status] ?? call.status;
-};
-
-const responseLook = {
-    positive: { label: 'Positive', class: 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300' },
-    neutral: { label: 'Neutral', class: 'bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300' },
-    negative: { label: 'Negative', class: 'bg-rose-500/10 text-rose-600 ring-rose-500/20 dark:text-rose-300' },
-} as const;
-
 const responses = ['positive', 'neutral', 'negative'] as const;
 
 const share = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 100) : 0);
@@ -288,16 +208,6 @@ const writeReport = () => {
         onStart: () => (writingReport.value = true),
         onFinish: () => (writingReport.value = false),
     });
-};
-
-const minutes = (s: number | null) => (s === null ? '' : s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`);
-
-const sourceText = (c: CallRow) => {
-    // A call that never reached the line was only booked.
-    if (c.source === 'admin') return `${c.started_at ? 'Rung' : 'Booked'} by ${c.requested_by ?? 'an admin'}`;
-    if (c.source === 'retry') return `Try ${c.attempt} (retry)`;
-
-    return c.attempt > 1 ? `Try ${c.attempt}` : 'Automatic';
 };
 
 </script>

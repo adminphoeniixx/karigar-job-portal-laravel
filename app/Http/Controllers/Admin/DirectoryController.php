@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Plan;
 use App\Models\User;
+use App\Models\VerificationCall;
+use App\Services\Verification\CallAnalysis;
 use App\Services\Verification\VerificationCalls;
 use App\Support\AdminAccess;
 use App\Support\AdminDocuments;
@@ -37,12 +39,15 @@ class DirectoryController extends Controller
      */
     private const CALL_FILTERS = ['called', 'not_called', 'answered', 'missed', 'failed', 'booked'];
 
+    /** What the filter shows latest call first, not latest sign-up first. */
+    private const CALL_MADE = ['called', 'answered', 'missed', 'failed', ...CallAnalysis::RESPONSES];
+
     public function __construct(private VerificationCalls $verificationCalls) {}
 
     public function employers(Request $request): Response
     {
         $filters = $request->validate([
-            ...$this->sharedRules(),
+            ...$this->sharedRules($request),
             // "any" and "none" are about a plan running now; a number is one plan.
             'plan' => ['nullable', 'string', 'regex:/^(any|none|\d+)$/'],
             'jobs' => ['nullable', 'in:posted,none'],
@@ -51,6 +56,7 @@ class DirectoryController extends Controller
         ]);
         $joined = DayRange::fromRequest($request);
         $seesKyc = $request->user()->adminCan('kyc', AdminAccess::VIEW);
+        $seesCalls = $request->user()->adminCan('verification_calls', AdminAccess::VIEW);
 
         $employers = User::where('role', 'employer')
             ->whereDoesntHave('teamMembership') // owners only, not staff accounts
@@ -60,6 +66,7 @@ class DirectoryController extends Controller
                 'kyc',
                 'teamMembership',
                 'latestVerificationCall',
+                'latestDialledVerificationCall',
                 'subscriptions' => fn ($q) => $q->entitled()->with('plan:id,name,type')->latest(),
             ])
             ->withCount('jobListings')
@@ -89,7 +96,7 @@ class DirectoryController extends Controller
                 'plan' => $u->subscriptions->unique('plan.type')->pluck('plan.name')->filter()->join(' + ') ?: null,
                 'kyc' => $u->kyc?->status->value,
                 'documents' => AdminDocuments::cell($u, $seesKyc),
-                'ai_call' => $this->aiCallCell($u),
+                'ai_call' => $this->aiCallCell($u, $seesCalls),
                 'suspended' => $u->suspended_at !== null,
                 'joined' => $u->created_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
                 // For the Edit popup (QA 17 Dec 2026).
@@ -128,6 +135,7 @@ class DirectoryController extends Controller
             // An object even when empty: [] would reach the page as a JavaScript array.
             'filters' => (object) [...$filters, ...$joined->toArray()],
             'callRule' => $this->callRule(),
+            'callCounts' => $this->callCounts(User::where('role', 'employer')->whereDoesntHave('teamMembership'), $seesCalls),
         ]);
     }
 
@@ -136,8 +144,11 @@ class DirectoryController extends Controller
      *
      * @return array<string, array<int, mixed>>
      */
-    private function sharedRules(): array
+    private function sharedRules(Request $request): array
     {
+        // What was said on a call is for admins who may see the calls.
+        $answers = $request->user()->adminCan('verification_calls', AdminAccess::VIEW) ? CallAnalysis::RESPONSES : [];
+
         return [
             'q' => ['nullable', 'string', 'max:100'],
             'state' => ['nullable', 'string', 'max:100'],
@@ -145,7 +156,7 @@ class DirectoryController extends Controller
             'status' => ['nullable', 'string', 'in:active,suspended'],
             'kyc' => ['nullable', 'string', 'in:verified,pending,rejected,none'],
             'docs' => ['nullable', Rule::in(AdminDocuments::FILTERS)],
-            'call' => ['nullable', Rule::in(self::CALL_FILTERS)],
+            'call' => ['nullable', Rule::in([...self::CALL_FILTERS, ...$answers])],
         ];
     }
 
@@ -163,7 +174,11 @@ class DirectoryController extends Controller
             ->when(($filters['status'] ?? null) === 'active', fn (Builder $q) => $q->whereNull('suspended_at'))
             ->when($filters['kyc'] ?? null, fn (Builder $q, string $kyc) => $this->withKyc($q, $kyc))
             ->when($filters['docs'] ?? null, fn (Builder $q, string $docs) => AdminDocuments::filter($q, $docs))
-            ->when($filters['call'] ?? null, fn (Builder $q, string $call) => $this->withCall($q, $call));
+            ->when($filters['call'] ?? null, fn (Builder $q, string $call) => $this->withCall($q, $call))
+            ->when(in_array($filters['call'] ?? null, self::CALL_MADE, true), fn (Builder $q) => $q->orderByDesc(VerificationCall::query()
+                ->selectRaw('max(started_at)')
+                ->whereColumn('verification_calls.user_id', 'users.id')
+                ->whereNotIn('status', VerificationCall::NOT_DIALLED)));
 
         $joined->apply($query);
     }
@@ -175,9 +190,9 @@ class DirectoryController extends Controller
      */
     private function withCall(Builder $query, string $call): void
     {
-        // Booked, or cancelled before it was dialled: nobody's phone rang.
-        $notMade = [ScreeningCallStatus::Scheduled->value, ScreeningCallStatus::Cancelled->value];
-        $newest = fn (ScreeningCallStatus ...$statuses) => $query->whereHas('latestVerificationCall', fn (Builder $c) => $c
+        $notMade = VerificationCall::NOT_DIALLED;
+        // How the newest call made went, as the column shows it, whatever is booked next.
+        $newest = fn (ScreeningCallStatus ...$statuses) => $query->whereHas('latestDialledVerificationCall', fn (Builder $c) => $c
             ->whereIn('verification_calls.status', array_column($statuses, 'value')));
 
         match ($call) {
@@ -186,8 +201,25 @@ class DirectoryController extends Controller
             'answered' => $newest(ScreeningCallStatus::Completed),
             'missed' => $newest(ScreeningCallStatus::NoAnswer, ScreeningCallStatus::Busy),
             'failed' => $newest(ScreeningCallStatus::Failed),
-            'booked' => $newest(ScreeningCallStatus::Scheduled),
+            'positive', 'neutral', 'negative' => $query->whereHas('latestDialledVerificationCall', fn (Builder $c) => $c->where('verification_calls.response', $call)),
+            'booked' => $query->whereHas('verificationCalls', fn (Builder $c) => $c->where('status', ScreeningCallStatus::Scheduled->value)),
         };
+    }
+
+    /**
+     * How many accounts each "AI call" button shows; '' is everyone. What was
+     * said is counted only for admins who may see the calls.
+     *
+     * @param  Builder<User>  $accounts
+     * @return array<string, int>
+     */
+    private function callCounts(Builder $accounts, bool $seesCalls): array
+    {
+        $keys = [...($seesCalls ? CallAnalysis::RESPONSES : []), 'answered', 'missed', 'failed', 'booked', 'not_called'];
+
+        return ['' => (clone $accounts)->count(), ...collect($keys)
+            ->mapWithKeys(fn (string $key) => [$key => (clone $accounts)->tap(fn (Builder $q) => $this->withCall($q, $key))->count()])
+            ->all()];
     }
 
     /**
@@ -216,29 +248,35 @@ class DirectoryController extends Controller
     /**
      * The "AI call" cell on both lists: "Not called", or the newest call's result
      * with the time it was made (IST). `next` is the coming KYC call; `why` says why
-     * none is coming, and both are null once the KYC is sent or verified.
+     * none is coming, and both are null once the KYC is sent or verified. What was
+     * said, and the popup, are for admins who may see the calls.
      *
-     * @return array{label: string, tone: string, at: string|null, next: string|null, why: string|null}
+     * @return array{label: string, tone: string, at: string|null, next: string|null, why: string|null, response: string|null, outcome: string|null, seconds: int|null, audio: bool, open: bool}
      */
-    private function aiCallCell(User $user): array
+    private function aiCallCell(User $user, bool $seesCalls): array
     {
-        $call = $user->latestVerificationCall;
+        $call = $user->latestDialledVerificationCall ?? $user->latestVerificationCall;
         $next = $this->verificationCalls->nextCallFor($user);
         $coming = in_array($next['state'], ['planned', 'booked'], true);
         $about = [
             'next' => $coming ? $next['label'] : null,
+            'open' => $seesCalls && $call !== null && $call->status !== ScreeningCallStatus::Scheduled,
+            'response' => $seesCalls ? $call?->response : null,
+            'outcome' => $seesCalls ? $call?->outcome : null,
+            'seconds' => $seesCalls ? $call?->duration_seconds : null,
+            'audio' => $seesCalls && filled($call?->recording_path),
             'why' => $coming || in_array($next['state'], ['not_needed', 'ringing'], true) ? null : $next['label'],
         ];
 
         // A booked call has not been made yet, so `next` tells about it.
-        if ($call === null || $next['state'] === 'booked') {
+        if ($call === null || $call->status === ScreeningCallStatus::Scheduled) {
             return ['label' => 'Not called', 'tone' => 'muted', 'at' => null, ...$about];
         }
 
         $when = $call->started_at ?? $call->scheduled_at ?? $call->created_at;
 
         return [
-            'label' => $call->status->label(),
+            'label' => $call->status === ScreeningCallStatus::Completed ? 'Picked up' : $call->status->label(),
             'tone' => match ($call->status) {
                 ScreeningCallStatus::Completed => 'emerald',
                 ScreeningCallStatus::Failed, ScreeningCallStatus::Cancelled => 'rose',
@@ -262,7 +300,7 @@ class DirectoryController extends Controller
     public function karigars(Request $request): Response
     {
         $filters = $request->validate([
-            ...$this->sharedRules(),
+            ...$this->sharedRules($request),
             'skill' => ['nullable', 'string', 'max:60'],
             'available' => ['nullable', 'boolean'],
             'exp_min' => ['nullable', 'integer', 'min:0', 'max:1000'],
@@ -273,6 +311,7 @@ class DirectoryController extends Controller
         ]);
         $joined = DayRange::fromRequest($request);
         $seesKyc = $request->user()->adminCan('kyc', AdminAccess::VIEW);
+        $seesCalls = $request->user()->adminCan('verification_calls', AdminAccess::VIEW);
         $onProfile = fn (Builder $q, callable $where) => $q->whereHas('workerProfile', $where);
 
         $workers = User::where('role', 'worker')
@@ -281,6 +320,7 @@ class DirectoryController extends Controller
                 'kyc',
                 'teamMembership',
                 'latestVerificationCall',
+                'latestDialledVerificationCall',
             )
             ->tap(fn (Builder $q) => $this->applyShared($q, $filters, $joined, 'workerProfile'))
             ->when($filters['skill'] ?? null, fn ($q, $skill) => $onProfile($q, fn ($p) => $p->whereJsonContains('skills', $skill)))
@@ -306,7 +346,7 @@ class DirectoryController extends Controller
                 'available' => (bool) ($u->workerProfile?->available ?? false),
                 'kyc' => $u->kyc?->status->value,
                 'documents' => AdminDocuments::cell($u, $seesKyc),
-                'ai_call' => $this->aiCallCell($u),
+                'ai_call' => $this->aiCallCell($u, $seesCalls),
                 'suspended' => $u->suspended_at !== null,
                 'joined' => $u->created_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
             ]);
@@ -316,6 +356,7 @@ class DirectoryController extends Controller
             'filters' => (object) [...$filters, ...$joined->toArray()],
             'options' => ['education' => ReferenceData::EDUCATION_LEVELS, 'languages' => ReferenceData::SPOKEN_LANGUAGES],
             'callRule' => $this->callRule(),
+            'callCounts' => $this->callCounts(User::where('role', 'worker'), $seesCalls),
         ]);
     }
 }

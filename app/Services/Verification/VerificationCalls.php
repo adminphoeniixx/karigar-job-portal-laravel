@@ -456,8 +456,8 @@ class VerificationCalls
     }
 
     /**
-     * Record the agent's report. A missed or busy call is tried again later,
-     * up to the screening calls' limit.
+     * Record the agent's report. A missed or busy call, and one put off by the
+     * person, is tried again later, up to the admin's number of tries.
      *
      * @param  array<string, mixed>  $payload
      */
@@ -486,14 +486,15 @@ class VerificationCalls
             rescue(fn () => AnalyseVerificationCall::dispatch($call->id));
         }
 
-        if ($result->status->isRetryable()) {
+        // Told "I will call you later", they are called later.
+        if ($result->status->isRetryable() || $call->outcome === VerificationCall::OUTCOME_CALLBACK) {
             $this->tryAgain($call);
         }
 
         return $call;
     }
 
-    /** Book the next try of a call nobody took, up to the admin's number of tries. */
+    /** Book the next try, up to the admin's number of tries. */
     private function tryAgain(VerificationCall $call): void
     {
         $settings = self::settings();

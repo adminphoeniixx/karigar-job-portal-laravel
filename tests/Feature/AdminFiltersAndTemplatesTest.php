@@ -140,9 +140,9 @@ it('filters karigars by every column of the list', function () {
         'call=called' => [$ravi->id, $sunita->id],
         'call=not_called' => [],
         'call=answered' => [$ravi->id],
-        // Her newest call is the one still to ring, not the one she missed.
+        // She missed one and the next try is booked: she is under both.
         'call=booked' => [$sunita->id],
-        'call=missed' => [],
+        'call=missed' => [$sunita->id],
     ] as $query => $expected) {
         expect(listed("/admin/karigars?$query", 'workers'))->toBe($expected, $query);
     }

@@ -656,6 +656,7 @@ it('counts a phone nobody answered as not picked up, not as a failure of ours', 
     ['Temporarily Unavailable', ScreeningCallStatus::NoAnswer, 'no_answer'],
     ['Request Terminated', ScreeningCallStatus::NoAnswer, 'no_answer'],
     ['Request Timeout', ScreeningCallStatus::NoAnswer, 'no_answer'],
+    ['sip request timed out', ScreeningCallStatus::NoAnswer, 'no_answer'],
     // The carrier's trouble, a wrong number, or the agent's own fault stay failures.
     ['Service Unavailable', ScreeningCallStatus::Failed, 'Service Unavailable'],
     ['Not Found', ScreeningCallStatus::Failed, 'Not Found'],
@@ -812,4 +813,65 @@ it('keeps the audio of a KYC call for the admin only, and deletes it with the ac
     app(AccountDeletion::class)->delete($call->user);
     Storage::disk('private')->assertMissing($path);
     expect(is_file(storage_path("app/recording-cache/kyc-{$call->id}.mp3")))->toBeFalse();
+});
+
+it('calls back somebody who was told "I will call you later"', function () {
+    $call = app(VerificationCalls::class)->call(unverifiedKarigar(), 'admin', $this->admin);
+
+    $this->postJson('/api/v1/webhooks/screening-call', [
+        'call_id' => $call->provider_call_id,
+        'status' => 'completed',
+        'outcome' => 'callback_later',
+        'transcript' => "assistant: नमस्ते\nuser: अभी busy हूँ",
+    ], ['X-Screening-Signature' => 'test-secret'])->assertOk();
+
+    $next = VerificationCall::whereKeyNot($call->id)->sole();
+    expect($next->status)->toBe(ScreeningCallStatus::Scheduled)->and($next->attempt)->toBe(2);
+});
+
+it('answers a network problem as one, for karigars and employers', function () {
+    foreach ([unverifiedKarigar(), unverifiedHirer()] as $user) {
+        expect(VerificationCallScript::for($user, 'not_started')->instructions)->toContain('अभी network नहीं आ रहा');
+    }
+});
+
+it('shows the answer, the audio and every call on the Karigars list', function () {
+    $user = unverifiedKarigar();
+    $other = unverifiedKarigar(['phone' => '9876500012']);
+    $row = ['kyc_state' => 'not_started', 'source' => 'auto', 'provider' => 'stub'];
+    $made = $user->verificationCalls()->create([...$row, 'status' => 'completed', 'outcome' => 'callback_later', 'response' => 'neutral', 'transcript' => 'user: later', 'recording_path' => 'x.mp3', 'duration_seconds' => 126, 'started_at' => now()->subHour()]);
+    $user->verificationCalls()->create([...$row, 'status' => 'scheduled', 'attempt' => 2, 'scheduled_at' => now()->addHour()]);
+    $this->actingAs($this->admin);
+
+    // The next try is booked: how the last call went still shows.
+    $this->get('/admin/karigars?call=neutral')->assertInertia(fn ($page) => $page
+        ->where('callCounts', fn ($n) => $n[''] === 2 && $n['neutral'] === 1 && $n['positive'] === 0 && $n['answered'] === 1 && $n['booked'] === 1 && $n['not_called'] === 1)
+        ->has('workers.data', 1)
+        ->where('workers.data.0.id', $user->id)
+        ->where('workers.data.0.ai_call', fn ($call) => $call['label'] === 'Picked up' && $call['response'] === 'neutral'
+            && $call['seconds'] === 126 && $call['audio'] && $call['open'] && $call['next'] !== null));
+    $this->get('/admin/karigars?call=answered')->assertInertia(fn ($page) => $page->has('workers.data', 1));
+    $this->get('/admin/karigars?call=positive')->assertInertia(fn ($page) => $page->has('workers.data', 0));
+    $this->get('/admin/karigars?call=not_called')->assertInertia(fn ($page) => $page->has('workers.data', 1)->where('workers.data.0.id', $other->id)->where('workers.data.0.ai_call.open', false));
+
+    $this->getJson("/admin/verification-calls/{$user->id}/history")->assertOk()
+        ->assertJsonCount(2, 'calls')
+        ->assertJsonPath('calls.1.id', $made->id)
+        ->assertJsonPath('calls.1.transcript', 'user: later')
+        ->assertJsonPath('calls.1.recording_url', route('admin.verification-calls.recording', $made));
+
+    $this->actingAs($user)->getJson("/admin/verification-calls/{$user->id}/history")->assertForbidden();
+});
+
+it('lists the calls made above the booked ones, however late they were booked', function () {
+    $user = unverifiedKarigar();
+    $row = ['kyc_state' => 'not_started', 'source' => 'auto', 'provider' => 'stub'];
+    $older = $user->verificationCalls()->create([...$row, 'status' => 'busy', 'started_at' => now()->subHours(2)]);
+    $newer = $user->verificationCalls()->create([...$row, 'status' => 'completed', 'started_at' => now()->subHour()]);
+    $far = $user->verificationCalls()->create([...$row, 'status' => 'scheduled', 'scheduled_at' => now()->addHours(3)]);
+    $soon = $user->verificationCalls()->create([...$row, 'status' => 'scheduled', 'scheduled_at' => now()->addHour()]);
+    $live = $user->verificationCalls()->create([...$row, 'status' => 'dialing', 'started_at' => now()]);
+
+    $this->actingAs($this->admin)->get('/admin/verification-calls?tab=calls')->assertInertia(fn ($page) => $page
+        ->where('calls.data', fn ($rows) => collect($rows)->pluck('id')->all() === [$live->id, $newer->id, $older->id, $soon->id, $far->id]));
 });

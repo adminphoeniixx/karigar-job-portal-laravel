@@ -20,6 +20,7 @@ use App\Support\DayRange;
 use App\Support\Verification;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -146,6 +147,17 @@ class VerificationCallController extends Controller
         }
 
         return back()->with('toast', ['type' => 'success', 'message' => __('The booked call was cancelled.')]);
+    }
+
+    /** Every call to one account, for the popup on the Karigars and Employers lists. */
+    public function history(User $user): JsonResponse
+    {
+        return response()->json(['calls' => $user->verificationCalls()
+            ->with('requester:id,name')
+            ->latest('id')
+            ->limit(50)
+            ->get()
+            ->map(fn (VerificationCall $call) => $this->callRow($call, withUser: false))]);
     }
 
     /** The call's audio, for the player on the page. Admins only: no link that works outside the panel. */
@@ -305,7 +317,13 @@ class VerificationCallController extends Controller
             ->when($bucket, fn (Builder $q) => isset(self::BUCKETS[$bucket])
                 ? $q->whereIn('status', self::BUCKETS[$bucket])
                 : $q->where('response', $bucket))
-            ->latest()
+            // On the line first, then the calls made, newest first, then the
+            // booked ones, next first. By booking time a night's hundred booked
+            // calls hid every call made.
+            ->orderByRaw("case when status in ('queued', 'dialing', 'in_progress') then 0 when status = 'scheduled' then 2 else 1 end")
+            ->orderByRaw("case when status = 'scheduled' then scheduled_at end")
+            ->orderByRaw('coalesce(started_at, ended_at, created_at) desc')
+            ->orderByDesc('id')
             ->paginate(AdminList::perPage())
             ->withQueryString()
             ->through(fn (VerificationCall $call) => $this->callRow($call));

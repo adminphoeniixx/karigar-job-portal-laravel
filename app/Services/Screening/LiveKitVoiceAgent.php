@@ -155,7 +155,7 @@ class LiveKitVoiceAgent implements VoiceAgent
             preg_match('/\bbusy\b/i', (string) $reason) => [ScreeningCallStatus::Busy, 'busy'],
             preg_match('/\bdeclined?\b|\brejected\b/i', (string) $reason) => [ScreeningCallStatus::Busy, 'declined'],
             // Not "Service Unavailable" or "Server Time-out": those are the carrier's own trouble.
-            preg_match('/temporarily unavailable|request time-?out|request terminated|no answer|not answered|deadline exceeded/i', (string) $reason) => [ScreeningCallStatus::NoAnswer, 'no_answer'],
+            preg_match('/temporarily unavailable|request tim(?:e|ed)[ -]?out|request terminated|no answer|not answered|deadline exceeded/i', (string) $reason) => [ScreeningCallStatus::NoAnswer, 'no_answer'],
             default => [$status, $reason],
         };
     }

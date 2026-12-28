@@ -5,6 +5,8 @@ import { ref } from 'vue';
 import AdminFilterBar from '@/components/AdminFilterBar.vue';
 import AdminPager from '@/components/AdminPager.vue';
 import AiCallCell from '@/components/AiCallCell.vue';
+import type { AiCall } from '@/components/AiCallCell.vue';
+import AiCallTabs from '@/components/AiCallTabs.vue';
 import DateCell from '@/components/DateCell.vue';
 import DateRangeFilter from '@/components/DateRangeFilter.vue';
 import DocumentsCell from '@/components/DocumentsCell.vue';
@@ -33,7 +35,7 @@ interface Worker {
     documents: AccountDocuments;
     suspended: boolean;
     joined: string;
-    ai_call: { label: string; tone: string; at: string | null; next: string | null; why: string | null };
+    ai_call: AiCall;
 }
 
 const props = defineProps<{
@@ -41,6 +43,7 @@ const props = defineProps<{
     filters: Record<string, string | number | boolean | null>;
     options: { education: string[]; languages: string[] };
     callRule: { on: boolean; text: string } | null;
+    callCounts: Record<string, number>;
 }>();
 
 defineOptions({ layout: { breadcrumbs: [{ title: 'Karigars', href: '/admin/karigars' }] } });
@@ -48,8 +51,8 @@ defineOptions({ layout: { breadcrumbs: [{ title: 'Karigars', href: '/admin/karig
 // The account whose documents are open, and which one was pressed.
 const viewing = ref<{ person: Worker; key: string } | null>(null);
 
-const extra = ['call', 'available', 'status', 'exp_min', 'exp_max', 'gender', 'education', 'language'] as const;
-const all = ['q', 'skill', 'state', 'city', 'kyc', 'docs', 'from', 'to', ...extra] as const;
+const extra = ['available', 'status', 'exp_min', 'exp_max', 'gender', 'education', 'language'] as const;
+const all = ['q', 'skill', 'state', 'city', 'kyc', 'docs', 'call', 'from', 'to', ...extra] as const;
 const { form, countOf, clear } = useListFilters('/admin/karigars', all, props.filters);
 
 const kycPill: Record<string, string> = {
@@ -89,17 +92,6 @@ const kycPill: Record<string, string> = {
             </select>
             <DateRangeFilter v-model:from="form.from" v-model:to="form.to" label="Joined" />
             <template #more>
-                <FilterField label="AI call about KYC">
-                    <select v-model="form.call" :class="panelControl">
-                        <option value="">Any</option>
-                        <option value="called">Called</option>
-                        <option value="not_called">Not called yet</option>
-                        <option value="booked">Booked, still to ring</option>
-                        <option value="answered">Answered</option>
-                        <option value="missed">Not picked up</option>
-                        <option value="failed">Could not be placed</option>
-                    </select>
-                </FilterField>
                 <FilterField label="Available for work">
                     <select v-model="form.available" :class="panelControl">
                         <option value="">Any</option>
@@ -142,6 +134,8 @@ const kycPill: Record<string, string> = {
                 </FilterField>
             </template>
         </AdminFilterBar>
+
+        <AiCallTabs v-if="callRule" v-model="form.call" :counts="callCounts" />
 
         <div class="overflow-hidden rounded-2xl border bg-card shadow-sm">
             <div class="overflow-x-auto">
@@ -188,7 +182,7 @@ const kycPill: Record<string, string> = {
                             <td class="px-4 py-3.5">
                                 <span class="size-2.5 rounded-full" :class="w.available ? 'inline-block bg-emerald-500' : 'inline-block bg-muted-foreground/30'"></span>
                             </td>
-                            <td class="px-4 py-3.5"><AiCallCell :call="w.ai_call" /></td>
+                            <td class="px-4 py-3.5"><AiCallCell :call="w.ai_call" :person="w" /></td>
                             <td class="px-4 py-3.5 text-muted-foreground"><DateCell :value="w.joined" /></td>
                         </tr>
                         <tr v-if="workers.data.length === 0">

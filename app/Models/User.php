@@ -365,6 +365,16 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * The newest one that was really dialled: a next try booked after it must
+     * not hide how it went.
+     */
+    public function latestDialledVerificationCall(): HasOne
+    {
+        return $this->hasOne(VerificationCall::class)
+            ->ofMany(['id' => 'max'], fn (Builder $calls) => $calls->whereNotIn('status', VerificationCall::NOT_DIALLED));
+    }
+
+    /**
      * Whether this user shows a "verified" badge. Always false while the
      * verification feature is switched off in admin settings (for everyone, or
      * for karigars alone), so the badge disappears everywhere without touching

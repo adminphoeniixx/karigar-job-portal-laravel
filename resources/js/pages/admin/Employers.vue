@@ -5,6 +5,8 @@ import { computed, ref } from 'vue';
 import AdminFilterBar from '@/components/AdminFilterBar.vue';
 import AdminPager from '@/components/AdminPager.vue';
 import AiCallCell from '@/components/AiCallCell.vue';
+import type { AiCall } from '@/components/AiCallCell.vue';
+import AiCallTabs from '@/components/AiCallTabs.vue';
 import CitySelect from '@/components/CitySelect.vue';
 import DateCell from '@/components/DateCell.vue';
 import DateRangeFilter from '@/components/DateRangeFilter.vue';
@@ -35,7 +37,7 @@ interface Employer {
     plan: string | null;
     kyc: string | null;
     documents: AccountDocuments;
-    ai_call: { label: string; tone: string; at: string | null; next: string | null; why: string | null };
+    ai_call: AiCall;
     suspended: boolean;
     joined: string;
     profile: Profile;
@@ -66,6 +68,7 @@ const props = defineProps<{
     filters: Record<string, string | null>;
     plans: { id: number; name: string }[];
     callRule: { on: boolean; text: string } | null;
+    callCounts: Record<string, number>;
     options: { hiring_as: string[]; industries: string[]; individual_work_types: string[]; company_sizes: string[]; crafts: string[] };
 }>();
 
@@ -76,8 +79,8 @@ const { canManage } = useAdminAccess();
 // The account whose documents are open, and which one was pressed.
 const viewing = ref<{ person: Employer; key: string } | null>(null);
 
-const extra = ['plan', 'call', 'status', 'jobs', 'hiring_as', 'industry'] as const;
-const all = ['q', 'state', 'city', 'kyc', 'docs', 'from', 'to', ...extra] as const;
+const extra = ['plan', 'status', 'jobs', 'hiring_as', 'industry'] as const;
+const all = ['q', 'state', 'city', 'kyc', 'docs', 'call', 'from', 'to', ...extra] as const;
 const { form, countOf, clear } = useListFilters('/admin/employers', all, props.filters);
 
 // Somebody hiring for their home gives a kind of work instead of an industry; both are kept in one field.
@@ -203,17 +206,6 @@ const inputClass = 'w-full rounded-xl border bg-background px-3 py-2 text-sm foc
                         <option v-for="p in plans" :key="p.id" :value="String(p.id)">{{ p.name }}</option>
                     </select>
                 </FilterField>
-                <FilterField label="AI call about KYC">
-                    <select v-model="form.call" :class="panelControl">
-                        <option value="">Any</option>
-                        <option value="called">Called</option>
-                        <option value="not_called">Not called yet</option>
-                        <option value="booked">Booked, still to ring</option>
-                        <option value="answered">Answered</option>
-                        <option value="missed">Not picked up</option>
-                        <option value="failed">Could not be placed</option>
-                    </select>
-                </FilterField>
                 <FilterField label="Account">
                     <select v-model="form.status" :class="panelControl">
                         <option value="">Any</option>
@@ -242,6 +234,8 @@ const inputClass = 'w-full rounded-xl border bg-background px-3 py-2 text-sm foc
                 </FilterField>
             </template>
         </AdminFilterBar>
+
+        <AiCallTabs v-if="callRule" v-model="form.call" :counts="callCounts" />
 
         <div class="overflow-hidden rounded-2xl border bg-card shadow-sm">
             <div class="overflow-x-auto">
@@ -284,7 +278,7 @@ const inputClass = 'w-full rounded-xl border bg-background px-3 py-2 text-sm foc
                                 <span v-else class="text-xs text-muted-foreground">Not submitted</span>
                             </td>
                             <td class="px-4 py-3.5"><DocumentsCell :documents="e.documents" @open="(key) => (viewing = { person: e, key })" /></td>
-                            <td class="px-4 py-3.5"><AiCallCell :call="e.ai_call" /></td>
+                            <td class="px-4 py-3.5"><AiCallCell :call="e.ai_call" :person="e" /></td>
                             <td class="px-4 py-3.5 text-muted-foreground"><DateCell :value="e.joined" /></td>
                             <td class="px-4 py-3.5 text-right">
                                 <button
