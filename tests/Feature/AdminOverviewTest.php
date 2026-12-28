@@ -1,6 +1,9 @@
 <?php
 
+use App\Http\Controllers\RazorpayWebhookController;
+use App\Models\Setting;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 
 it('sends an admin who can open the overview from the dashboard straight to it', function () {
     $this->actingAs(superAdmin())
@@ -45,4 +48,25 @@ it('counts sign-ups by state and city, karigars and employers apart', function (
             ->where('signupsByLocation.1.state', 'Not given')
             ->where('signupsByLocation.1.karigars', 1)
             ->etc());
+});
+
+it('warns until Razorpay has reached the webhook, as renewals are recorded only from there', function () {
+    config(['services.razorpay' => ['key' => 'rzp', 'secret' => 'shh', 'webhook_secret' => 'whsec']]);
+    $silent = function (bool $expected) {
+        $this->actingAs(superAdmin())->get('/admin/overview')->assertInertia(fn ($page) => $page->where('razorpaySilent', $expected)->etc());
+    };
+    $body = json_encode(['event' => 'subscription.charged', 'payload' => []]);
+    $post = fn (string $signature) => $this->call('POST', '/razorpay/webhook', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_RAZORPAY_SIGNATURE' => $signature], $body);
+
+    $silent(true);
+    $post('forged')->assertStatus(400);
+    $silent(true);
+    $post(hash_hmac('sha256', $body, 'whsec'))->assertOk();
+    $silent(false);
+
+    // No Razorpay at all: nothing to warn about.
+    Setting::where('key', RazorpayWebhookController::LAST_AT_KEY)->delete();
+    Cache::flush();
+    config(['services.razorpay' => ['key' => null, 'secret' => null, 'webhook_secret' => null]]);
+    $silent(false);
 });

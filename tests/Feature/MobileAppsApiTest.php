@@ -120,3 +120,11 @@ it('keeps the old both-apps maintenance switch until the per-app settings are sa
     $this->getJson('/api/v1/app/maintenance?app=worker')->assertJson(['maintenance' => false]);
     $this->getJson('/api/v1/app/maintenance?app=employer')->assertJson(['maintenance' => true]);
 });
+
+it('sends the app\'s own store page while no link is saved', function () {
+    $link = fn (string $app, string $platform) => $this->getJson("/api/v1/app/update?app=$app&platform=$platform&version=1.0.0")->json('store_url');
+
+    expect($link('worker', 'android'))->toEndWith('id=com.superkarigar.workerapp')
+        ->and($link('employer', 'android'))->toEndWith('id=com.superkarigar.employerapp')
+        ->and($link('employer', 'ios'))->toBeNull();
+});

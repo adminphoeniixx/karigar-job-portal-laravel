@@ -440,6 +440,8 @@ change, not the voice.
 ## Retries and calling hours
 
 - Only a no-answer, busy or failed call is retried — never one the worker took.
+  A call the voice server could not place counts as failed. One whose result
+  never comes back is closed after 10 minutes, so the applicant can be called again.
 - `SCREENING_MAX_ATTEMPTS` (default 3), `SCREENING_RETRY_AFTER` minutes apart.
 - Calls only go out between `SCREENING_WINDOW_START` and `..._END` in IST. A
   call that comes due at midnight waits for morning.

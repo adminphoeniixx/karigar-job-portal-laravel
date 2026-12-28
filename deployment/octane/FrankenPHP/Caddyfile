@@ -38,8 +38,16 @@
 
 		{$CADDY_SERVER_EXTRA_DIRECTIVES}
 
+		# Too big by its own Content-Length (70 MB and up): refused here. Past
+		# post_max_size (70M) PHP throws outside Laravel and the worker dies.
+		@toobig header_regexp Content-Length ^([7-9][0-9]{7}|[0-9]{9,})$
+		header @toobig Content-Type application/json
+		respond @toobig `{"message":"This file is too big. Please send one under 5 MB."}` 413 {
+			close
+		}
+
 		request_body {
-			max_size 1000MB
+			max_size 70MB
 		}
 
 		@static {

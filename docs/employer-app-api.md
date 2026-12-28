@@ -17,7 +17,8 @@ user to have the **employer** role (`403` otherwise).
 | `401` | missing / revoked token |
 | `403` | wrong role, not your job/applicant, not the account owner, suspended account |
 | `404` | not found — **also** what the KYC routes return while admin has verification switched off |
-| `422` | validation (`{ "message", "errors": { field: [msg] } }`) or a business rule (`unlock_limit_reached`, `no_plan`, `chat_not_allowed`, plan limits) |
+| `413` | the whole request is 70 MB or more (`message`); a file over its own limit is a `422` |
+| `422` | validation (`{ "message", "errors": { field: [msg] } }`) or a business rule (`unlock_limit_reached`, `no_plan`, `verification_required`, `chat_not_allowed`, plan limits) |
 | `429` | OTP throttles |
 
 Jobs, applicants, contact-unlock quota, chat and reviews are scoped to the
@@ -62,13 +63,20 @@ per phone+IP.
             "rating": { "average": 0, "count": 0 } }
 }
 ```
-`role` only applies when the number is **new** — an existing account keeps the
-role it already has, so check `user.role` in the response before routing.
+`422` on `otp`, ready to show as it is. It comes in the language of the
+`X-Locale` header (without it: English):
+- wrong code, or a code older than 15 minutes (Resend sends the **same** code
+  again until then, so a late first SMS still works);
+- too many tries: 8 different wrong codes lock the number for a while. The same
+  wrong code sent again counts once. Empty the boxes after a wrong code;
+- the number has a karigar account: it is sent to its own app.
+
 A suspended account gets `403`.
 
 ### `POST /auth/logout` 🔒 → `{ "message": "Logged out." }` (revokes only this device's token)
 ### `GET /auth/me` 🔒 → `{ "user": { ...UserResource }, "unread_notifications": 3 }`
 `user.hiring_as` is `null` until sign-up step 5 is finished or skipped; then `business` / `contractor` / `individual`. Use it, not `company_name`, to decide whether to show the sign-up wizard.
+`user.legal_name` comes for the owner only. When it (or `company_name`) is missing on a business or contractor, ask for both once before the dashboard; an individual is never asked. A team member gets the owner's `company_name` and `hiring_as`, and no `legal_name`.
 ### `GET /account/deletion` 🔒
 What deleting the account would take with it, for the confirm sheet. Full
 example and fields: `docs/app-updates/2026-11-19/employer-delete-account.md`.
@@ -975,7 +983,9 @@ reopening just re-fetch `GET /employer/ai-credits`.
 ## 7. Find Workers 🔒
 Typesense-powered directory, 15/page. A number is shown only for karigars this
 employer has **unlocked** (`POST /employer/workers/{worker}/unlock` spends one
-database unlock), and for karigars who applied to one of its jobs, whose number
+database unlock; `422` with `code: "verification_required"` while an admin wants the
+business verified first, a switch that is off by default: show `message` and lead to
+KYC), and for karigars who applied to one of its jobs, whose number
 shows with no unlock (`contact_unlocked: true`, `can_unlock: false`). The plan's database
 quota (`access.quota`) says how far down the results can be unlocked:
 `can_unlock: true` marks the rows the employer can unlock now. Show an
@@ -1455,6 +1465,9 @@ coupon is invalid/expired, or the email is taken by another account (the message
 says which).
 `422 { "code": "already_subscribed" }` when this exact plan is already running
 (the message says till when).
+`422 { "code": "verification_required" }` for a database plan while an admin wants the
+business verified before it opens numbers (off by default): show `message` and lead
+to KYC. No payment is started.
 
 ### `POST /employer/plans/callback`
 Verify the checkout signature and activate — issues the tax invoice and records
@@ -1492,7 +1505,9 @@ needs help.
 Launch check, public. → `{ "app", "platform", "installed_version", "latest_version", "min_version",
 "update_available", "force_update", "store_url", "message" }`. `force_update` means the installed
 version is below the admin's minimum: block the app until updated. Versions are set in
-Admin → Settings → Mobile apps; unset values come back `null`. `422` for an unknown app/platform.
+Admin → Settings → Mobile apps; unset values come back `null`, except `store_url` on Android, which falls
+back to the app's own Play Store page. Send the version of the installed build, not a fixed one. `422` for
+an unknown app/platform.
 
 ### `GET /app/maintenance?app=employer`
 Launch check, public. → `{ "app": "employer", "maintenance": bool, "message": string|null, "until": ISO 8601|null }`.

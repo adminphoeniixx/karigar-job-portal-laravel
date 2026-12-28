@@ -205,11 +205,11 @@ const toggleSave = () => router.post(`/jobs/${props.job.id}/save`, {}, { preserv
                     <div class="mt-2 text-2xl font-bold tracking-tight">{{ wage }}</div>
                     <div v-if="extraPay" class="mt-1 text-xs font-semibold text-primary">+ {{ extraPay }}</div>
                 </div>
-                <div class="py-7 pl-6 pr-6">
+                <div class="py-7 pl-6 pr-6 max-sm:border-r-0">
                     <div class="label-rule text-muted-foreground">{{ $t('jobs.vacancies') }}</div>
                     <div class="mt-2 text-2xl font-bold tracking-tight">{{ job.vacancies }}</div>
                 </div>
-                <div class="py-7 pl-6 pr-6">
+                <div class="py-7 pr-6 sm:pl-6">
                     <div class="label-rule text-muted-foreground">{{ $t('jobs.interested') }}</div>
                     <div class="mt-2 text-sm font-semibold">
                         <span v-if="job.requires_worker_fee" class="inline-flex flex-wrap items-center gap-1.5 text-amber-700"><Wallet class="size-4" /> ₹{{ rupees(job.worker_fee_amount) }}<span v-if="job.worker_fee_purpose" class="text-xs font-medium">{{ $t('jobDetail.feeFor', { purpose: $t(feePurposeKey(job.worker_fee_purpose)) }) }}</span></span>

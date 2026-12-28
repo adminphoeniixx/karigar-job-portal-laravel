@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\SubscriptionStatus;
 use App\Models\AiCreditPurchase;
+use App\Models\Setting;
 use App\Models\Subscription;
 use App\Services\Billing\AiCreditCheckout;
 use App\Services\Billing\PlanReminders;
@@ -14,6 +15,9 @@ use Illuminate\Support\Carbon;
 
 class RazorpayWebhookController extends Controller
 {
+    /** When Razorpay last reached us; the admin overview warns until it has. */
+    public const LAST_AT_KEY = 'razorpay_webhook_last_at';
+
     public function handle(Request $request, RazorpayService $razorpay, AiCreditCheckout $credits, PlanReminders $reminders): Response
     {
         $signature = $request->header('X-Razorpay-Signature', '');
@@ -21,6 +25,8 @@ class RazorpayWebhookController extends Controller
         if (! $razorpay->verifyWebhookSignature($request->getContent(), $signature)) {
             return response('Invalid signature', 400);
         }
+
+        Setting::set(self::LAST_AT_KEY, now()->toIso8601String());
 
         $event = $request->input('event');
 

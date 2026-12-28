@@ -440,6 +440,8 @@ class VerificationCalls
             Log::error('Verification call could not be placed: '.$e->getMessage(), ['verification_call_id' => $call->id]);
 
             $call->update(['status' => ScreeningCallStatus::Failed, 'failure_reason' => 'dial_failed', 'ended_at' => now()]);
+            // The voice server was down, their phone never rang: not their last chance.
+            $this->tryAgain($call);
 
             return $call;
         }
@@ -484,22 +486,40 @@ class VerificationCalls
             rescue(fn () => AnalyseVerificationCall::dispatch($call->id));
         }
 
-        $settings = self::settings();
-
-        if ($result->status->isRetryable() && $call->attempt < $settings['attempts']) {
-            $user = User::find($call->user_id);
-
-            if ($user !== null) {
-                $this->call(
-                    $user,
-                    'retry',
-                    attempt: $call->attempt + 1,
-                    at: now()->addMinutes($settings['retry_minutes'])->toImmutable(),
-                );
-            }
+        if ($result->status->isRetryable()) {
+            $this->tryAgain($call);
         }
 
         return $call;
+    }
+
+    /** Book the next try of a call nobody took, up to the admin's number of tries. */
+    private function tryAgain(VerificationCall $call): void
+    {
+        $settings = self::settings();
+        $user = $call->attempt < $settings['attempts'] ? User::find($call->user_id) : null;
+
+        if ($user !== null) {
+            $this->call(
+                $user,
+                'retry',
+                attempt: $call->attempt + 1,
+                at: now()->addMinutes($settings['retry_minutes'])->toImmutable(),
+            );
+        }
+    }
+
+    /** Close the calls whose result never came. One they had picked up is not rung again. */
+    private function closeLost(): void
+    {
+        foreach (CallLine::lost(VerificationCall::class) as $call) {
+            $answered = $call->status === ScreeningCallStatus::InProgress;
+            $call->update(['status' => ScreeningCallStatus::Failed, 'failure_reason' => 'no_report', 'ended_at' => now()]);
+
+            if (! $answered) {
+                $this->tryAgain($call);
+            }
+        }
     }
 
     /**
@@ -589,6 +609,7 @@ class VerificationCalls
      */
     public function run(): array
     {
+        $this->closeLost();
         $this->dropUnavailable();
         $this->spreadBooked();
 

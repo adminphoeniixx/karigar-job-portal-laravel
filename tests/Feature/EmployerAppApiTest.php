@@ -552,3 +552,29 @@ it('tells the app whether the employer has finished sign-up', function () {
         ->assertJsonPath('user.hiring_as', 'individual')
         ->assertJsonPath('user.company_name', null);
 });
+
+it('gives the app the legal name to ask a business for', function () {
+    $employer = User::factory()->create(['role' => UserRole::Employer->value]);
+    $employer->employerProfile()->create(['hiring_as' => 'business', 'company_name' => 'Jaipur Looms']);
+
+    $this->actingAs($employer, 'sanctum')->getJson('/api/v1/auth/me')
+        ->assertJsonPath('user.legal_name', null)
+        ->assertJsonPath('user.company_name', 'Jaipur Looms');
+
+    // The app sends both names back on their own.
+    $this->patchJson('/api/v1/employer/profile', ['company_name' => 'Jaipur Looms', 'legal_name' => 'Jaipur Looms Pvt Ltd'])->assertOk();
+    $this->getJson('/api/v1/auth/me')->assertJsonPath('user.legal_name', 'Jaipur Looms Pvt Ltd');
+});
+
+it('shows a team member the company they work for, not an empty sign-up', function () {
+    $owner = User::factory()->create(['role' => UserRole::Employer->value]);
+    $owner->employerProfile()->create(['hiring_as' => 'contractor', 'company_name' => 'Jaipur Looms']);
+    $member = User::factory()->create(['role' => UserRole::Employer->value]);
+    $member->employerProfile()->create([]);
+    $owner->teamMembers()->create(['user_id' => $member->id, 'role' => 'recruiter']);
+
+    $this->actingAs($member, 'sanctum')->getJson('/api/v1/auth/me')
+        ->assertJsonPath('user.hiring_as', 'contractor')
+        ->assertJsonPath('user.company_name', 'Jaipur Looms')
+        ->assertJsonMissingPath('user.legal_name');
+});

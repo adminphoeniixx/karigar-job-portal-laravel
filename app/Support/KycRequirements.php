@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\Setting;
+
 /**
  * Which identity documents a user is asked for, and what may stand in for one
  * they do not have. A worker gives Aadhaar only (no PAN); an employer is asked
@@ -17,6 +19,9 @@ namespace App\Support;
  */
 class KycRequirements
 {
+    /** Admin → Settings: a karigar must send the photo of their Aadhaar too. */
+    public const WORKER_PHOTO_KEY = 'worker_kyc_photo_required';
+
     /** Business types an employer picks on the verification screen. */
     public const BUSINESS_TYPES = [
         'individual' => 'Individual (hiring for myself)',
@@ -153,6 +158,18 @@ class KycRequirements
     }
 
     /**
+     * Whether this role must send the photo / PDF. A karigar may type the
+     * Aadhaar number alone until an admin says otherwise (Settings): with no
+     * photo there is nothing to check the number against. DigiLocker never
+     * needs one.
+     */
+    public static function photoRequired(string $role): bool
+    {
+        return self::proofRequired($role)
+            || ($role === 'worker' && Setting::bool(self::WORKER_PHOTO_KEY, false));
+    }
+
+    /**
      * Everything the apps need to build the verification screen, for /reference.
      *
      * @return array<string, mixed>
@@ -170,8 +187,9 @@ class KycRequirements
             'worker_documents' => self::documentsFor('worker'),
             // A photo / PDF of each document (none for an Aadhaar verified
             // through DigiLocker, or a PAN matching it) and an alternate ID's
-            // number: required of employers, optional for karigars.
-            'photo_required' => ['employer' => self::proofRequired('employer'), 'worker' => self::proofRequired('worker')],
+            // number: required of employers. A karigar's photo is up to an
+            // admin's switch, and the number of an alternate ID is optional.
+            'photo_required' => ['employer' => self::photoRequired('employer'), 'worker' => self::photoRequired('worker')],
             'alternate_number_required' => ['employer' => self::proofRequired('employer'), 'worker' => self::proofRequired('worker')],
             'documents' => collect(self::DOCUMENTS)
                 ->map(fn (array $doc, string $key) => [

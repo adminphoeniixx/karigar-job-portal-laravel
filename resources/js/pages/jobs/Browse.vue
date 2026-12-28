@@ -145,7 +145,7 @@ const selectClass = inputClass;
                         <option v-for="s in indianStates" :key="s" :value="s">{{ s }}</option>
                     </select>
                     <select v-model="filters.city" :disabled="!filters.state" :class="selectClass" class="disabled:opacity-50">
-                        <option value="">{{ filters.state ? t('jobs.filters.city') : '—' }}</option>
+                        <option value="">{{ filters.state ? t('jobs.filters.city') : t('jobForm.selectStateFirst') }}</option>
                         <option v-for="c in cities" :key="c" :value="c">{{ c }}</option>
                     </select>
                     <input v-model="filters.wage_min" type="number" inputmode="numeric" min="0" step="500" :placeholder="t('jobs.filters.wageMin')" :aria-label="t('jobs.filters.wageMin')" :class="inputClass" />

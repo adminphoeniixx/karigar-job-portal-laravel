@@ -213,7 +213,7 @@ it('approves a waiting submission once the karigar finishes DigiLocker', functio
 
     // Aadhaar typed by hand: PAN checks out, but the submission waits.
     $this->actingAs($this->worker, 'sanctum')
-        ->postJson('/api/v1/kyc', ['aadhaar_number' => '123456789012', 'pan_number' => 'ABCPK1234E'])
+        ->postJson('/api/v1/kyc', ['aadhaar_number' => '234123412346', 'pan_number' => 'ABCPK1234E'])
         ->assertJsonPath('kyc.status', 'pending');
 
     $reference = $this->postJson('/api/v1/kyc/digilocker')->json('reference');

@@ -43,9 +43,8 @@ it('records an unsafe upload with who sent it and why', function () {
 it('records the lock after too many wrong codes, and the tries after it', function () {
     $this->post('/otp/send', ['phone' => '9876501234']);
     $otp = Cache::get('phone_otp.9876501234');
-    $wrong = $otp === '1111' ? '2222' : '1111';
 
-    foreach (range(1, OtpGuard::WRONG_PER_NUMBER + 2) as $i) {
+    foreach (wrongCodes($otp, OtpGuard::WRONG_PER_NUMBER + 2) as $i => $wrong) {
         $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.$i"])
             ->postJson('/api/v1/auth/otp/verify', ['phone' => '9876501234', 'otp' => $wrong, 'role' => 'worker']);
     }

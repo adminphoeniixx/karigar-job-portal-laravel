@@ -6,6 +6,7 @@ use App\Models\KycDocument;
 use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\KycReviewedNotification;
+use App\Support\KycRequirements;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
@@ -42,7 +43,7 @@ function liveJob(): array
 it('takes a worker Aadhaar alone, no PAN', function () {
     $this->actingAs($this->worker, 'sanctum')
         ->post('/api/v1/kyc', [
-            'aadhaar_number' => '1234 5678 9012',
+            'aadhaar_number' => '2341 2341 2346',
             'aadhaar_doc' => photo(),
             // Not asked of a karigar any more: ignored.
             'pan_number' => 'abcde1234f',
@@ -52,7 +53,7 @@ it('takes a worker Aadhaar alone, no PAN', function () {
         ->assertJsonPath('kyc.status', 'pending')
         ->assertJsonCount(1, 'kyc.documents')
         ->assertJsonPath('kyc.documents.0.type', 'aadhaar')
-        ->assertJsonPath('kyc.documents.0.number', 'XXXX XXXX 9012')
+        ->assertJsonPath('kyc.documents.0.number', 'XXXX XXXX 2346')
         ->assertJsonPath('kyc.has_missing_documents', false);
 
     expect($this->worker->fresh()->kyc->pan_number)->toBeNull();
@@ -131,7 +132,7 @@ it('asks a proprietor for Aadhaar too, and lets GST be swapped for Udyam', funct
             'business_type' => 'proprietorship',
             'legal_name' => 'Ramesh Furniture Works',
             'registered_address' => 'Jodhpur, Rajasthan',
-            'aadhaar_number' => '123456789012',
+            'aadhaar_number' => '234123412346',
             'aadhaar_doc' => photo(),
             'pan_number' => 'ABCPR1234K',
             'pan_doc' => photo(),
@@ -152,7 +153,7 @@ it('needs an employer to send a photo of every document and the number of an alt
             'business_type' => 'proprietorship',
             'legal_name' => 'Ramesh Furniture Works',
             'registered_address' => 'Jodhpur, Rajasthan',
-            'aadhaar_number' => '123456789012',
+            'aadhaar_number' => '234123412346',
             'pan_number' => 'ABCPR1234K',
             'gst_missing' => true,
             'gst_alt_type' => 'udyam',
@@ -309,14 +310,14 @@ it('drops files a resubmission no longer needs', function () {
     // A karigar who sent a PAN back when it was asked for.
     Storage::disk('private')->put('kyc/old-pan.jpg', 'pan');
     $this->worker->kyc()->create([
-        'aadhaar_number' => '123456789012',
+        'aadhaar_number' => '234123412346',
         'pan_number' => 'ABCDE1234F',
         'pan_doc_path' => 'kyc/old-pan.jpg',
         'status' => KycStatus::Rejected,
     ]);
 
     $this->actingAs($this->worker, 'sanctum')->post('/api/v1/kyc', [
-        'aadhaar_number' => '123456789012',
+        'aadhaar_number' => '234123412346',
         'aadhaar_doc' => photo(),
     ], ['Accept' => 'application/json'])->assertCreated();
 
@@ -325,4 +326,77 @@ it('drops files a resubmission no longer needs', function () {
     expect($kyc->pan_number)->toBeNull()
         ->and($kyc->pan_doc_path)->toBeNull()
         ->and($kyc->aadhaar_doc_path)->not->toBeNull();
+});
+
+/** 27 Dec 2026: 13 of 21 karigars had sent a number and no photo, and any 12 digits were taken. */
+it('refuses an Aadhaar number that cannot be real, in the karigar\'s language', function (string $number, string $locale, string $message) {
+    $this->worker->update(['locale' => $locale]);
+
+    $this->actingAs($this->worker, 'sanctum')->postJson('/api/v1/kyc', ['aadhaar_number' => $number])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.aadhaar_number.0', $message);
+
+    expect($this->worker->fresh()->kyc)->toBeNull();
+})->with([
+    'wrong check digit' => ['234123412345', 'en', 'This Aadhaar number is not correct. Check the 12 digits on your card.'],
+    'made up' => ['1234 5678 9012', 'hinglish', 'Yeh Aadhaar number sahi nahi hai. Card ke 12 digit dekhkar dobara likhein.'],
+    'all zeros' => ['000000000000', 'hi', 'यह आधार नंबर सही नहीं है। अपने कार्ड के 12 अंक देखकर दोबारा लिखें।'],
+    'too short' => ['23412341', 'en', 'Aadhaar must be exactly 12 digits.'],
+]);
+
+it('asks a karigar for the Aadhaar photo only when the admin says so', function () {
+    $send = fn (array $extra = []) => $this->actingAs($this->worker, 'sanctum')
+        ->post('/api/v1/kyc', ['aadhaar_number' => '234123412346', ...$extra], ['Accept' => 'application/json']);
+
+    $this->getJson('/api/v1/reference')->assertJsonPath('verification.photo_required.worker', false);
+    $send()->assertCreated();
+    $this->worker->fresh()->kyc->update(['status' => KycStatus::Rejected]);
+
+    Setting::set(KycRequirements::WORKER_PHOTO_KEY, '1');
+
+    $this->getJson('/api/v1/reference')
+        ->assertJsonPath('verification.photo_required.worker', true)
+        ->assertJsonPath('verification.alternate_number_required.worker', false);
+    $send()->assertUnprocessable()->assertJsonPath('errors.aadhaar_doc.0', 'Upload a photo of your Aadhaar card.');
+    $send(['aadhaar_doc' => photo()])->assertCreated();
+
+    // The photo on file is enough when it is sent again.
+    $this->worker->fresh()->kyc->update(['status' => KycStatus::Rejected]);
+    $send()->assertCreated();
+});
+
+it('lets an admin switch the karigar photo rule', function () {
+    $admin = superAdmin();
+    $form = [
+        'first_post_free_enabled' => true, 'kyc_verification_enabled' => true, 'ai_auto_shortlist_enabled' => false,
+        'ai_auto_shortlist_threshold' => 80, 'ai_auto_reject_enabled' => false, 'ai_auto_reject_below' => 20, 'ai_screening_call_enabled' => false,
+    ];
+
+    $this->actingAs($admin)->patch('/admin/settings', [...$form, 'worker_kyc_photo_required' => true])->assertSessionHasNoErrors();
+    expect(KycRequirements::photoRequired('worker'))->toBeTrue();
+
+    $this->actingAs($admin)->get('/admin/settings')
+        ->assertInertia(fn ($page) => $page->where('settings.worker_kyc_photo_required', true));
+
+    // A form without the field leaves the rule as it was.
+    $this->actingAs($admin)->patch('/admin/settings', $form)->assertSessionHasNoErrors();
+    expect(KycRequirements::photoRequired('worker'))->toBeTrue();
+});
+
+it('takes the missing photo alone, for a number already sent', function () {
+    $photo = fn () => $this->actingAs($this->worker, 'sanctum')
+        ->post('/api/v1/kyc', ['aadhaar_doc' => photo()], ['Accept' => 'application/json']);
+
+    // Nothing on file yet: the number is needed.
+    $photo()->assertUnprocessable()->assertJsonValidationErrors('aadhaar_number');
+
+    $this->postJson('/api/v1/kyc', ['aadhaar_number' => '234123412346'])
+        ->assertCreated()->assertJsonPath('kyc.documents.0.has_file', false);
+
+    $photo()->assertCreated()
+        ->assertJsonPath('kyc.status', 'pending')
+        ->assertJsonPath('kyc.documents.0.has_file', true)
+        ->assertJsonPath('kyc.documents.0.number', 'XXXX XXXX 2346');
+
+    expect($this->worker->fresh()->kyc->aadhaar_number)->toBe('234123412346');
 });

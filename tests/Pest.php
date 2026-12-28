@@ -117,3 +117,18 @@ function giveLocation(User $karigar, string $city = 'Jaipur', string $state = 'R
 
     return $karigar->unsetRelation('workerProfile');
 }
+
+/**
+ * That many different wrong codes, never the right one.
+ *
+ * @return list<string>
+ */
+function wrongCodes(string $right, int $count): array
+{
+    return collect(range(0, $count))
+        ->map(fn (int $i) => (string) (1000 + $i))
+        ->reject(fn (string $code) => $code === $right)
+        ->take($count)
+        ->values()
+        ->all();
+}

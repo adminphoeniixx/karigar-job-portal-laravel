@@ -51,6 +51,8 @@ class InterviewReminders
      */
     public function run(): array
     {
+        $this->closeLost();
+
         $reminded = 0;
         $booked = 0;
 
@@ -237,6 +239,7 @@ class InterviewReminders
             Log::error('Interview reminder call could not be placed: '.$e->getMessage(), ['interview_reminder_call_id' => $call->id]);
 
             $call->update(['status' => ScreeningCallStatus::Failed, 'failure_reason' => 'dial_failed', 'ended_at' => now()]);
+            $this->tryAgainOrTell($call);
 
             return $call;
         }
@@ -287,16 +290,38 @@ class InterviewReminders
             }
         }
 
-        // A missed call is tried once more while there is time; when it
-        // cannot be, the employer hears that the karigar could not be
-        // reached rather than nothing at all.
-        if ($result->status->isRetryable() && $this->retry($call)) {
-            return $call;
+        if ($result->status->isRetryable()) {
+            $this->tryAgainOrTell($call);
+        } else {
+            $employer?->notify(new InterviewReminderCallCompleted($call));
         }
 
-        $employer?->notify(new InterviewReminderCallCompleted($call));
-
         return $call;
+    }
+
+    /**
+     * A missed call is tried once more while there is time; when it cannot be,
+     * the employer hears that the karigar could not be reached rather than
+     * nothing at all.
+     */
+    private function tryAgainOrTell(InterviewReminderCall $call): void
+    {
+        if (! $this->retry($call)) {
+            $call->application?->job?->employer?->notify(new InterviewReminderCallCompleted($call));
+        }
+    }
+
+    /** Close the calls whose result never came. One the karigar had picked up is left at that. */
+    private function closeLost(): void
+    {
+        foreach (CallLine::lost(InterviewReminderCall::class) as $call) {
+            $answered = $call->status === ScreeningCallStatus::InProgress;
+            $call->update(['status' => ScreeningCallStatus::Failed, 'failure_reason' => 'no_report', 'ended_at' => now()]);
+
+            if (! $answered) {
+                $this->tryAgainOrTell($call);
+            }
+        }
     }
 
     /** Book the next attempt; false when there is none to book. */

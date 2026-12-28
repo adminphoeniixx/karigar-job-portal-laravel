@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Category;
 use App\Models\User;
 use App\Rules\BusinessName;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Sign-up on the website, as in the employer app (QA 17 Dec 2026): after the
@@ -43,6 +44,21 @@ class EmployerSetup
 
         return $profile->hiring_as !== 'individual'
             && (! BusinessName::looksLikeName($profile->company_name) || blank($profile->legal_name));
+    }
+
+    /**
+     * The employers {@see needed()} is true for, as a query. It does not judge
+     * whether a saved business name reads like one.
+     *
+     * @param  Builder<User>  $employers
+     */
+    public static function whereNeeded(Builder $employers): void
+    {
+        $employers->whereDoesntHave('employerProfile', fn (Builder $done) => $done
+            ->where('hiring_as', '!=', '')
+            ->where(fn (Builder $names) => $names
+                ->where('hiring_as', 'individual')
+                ->orWhere(fn (Builder $both) => $both->where('company_name', '!=', '')->where('legal_name', '!=', ''))));
     }
 
     /**

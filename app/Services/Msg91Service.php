@@ -42,7 +42,10 @@ class Msg91Service
             return ['status' => true, 'message' => 'OTP sent successfully'];
         }
 
-        $otp = random_int(1111, 9999);
+        // A resend repeats the code already sent. A new one turned the first
+        // SMS, when it came late, into a wrong code: every karigar locked out
+        // on 26 and 27 Dec 2026 had tapped Resend first.
+        $otp = (int) (Cache::get($this->cacheKey($phone)) ?? random_int(1111, 9999));
 
         Cache::put($this->cacheKey($phone), (string) $otp, now()->addMinutes(self::TTL_MINUTES));
 
@@ -77,14 +80,14 @@ class Msg91Service
     }
 
     /**
-     * @return array{status: bool, message: string}
+     * @return array{status: bool, message: string} why it failed is worded in lang/<language>/otp.php
      */
     public function verifyOtp(string $phone, string $otp): array
     {
         if ($this->isTestPhone($phone)) {
             return hash_equals((string) config('services.msg91.test_otp'), $otp)
                 ? ['status' => true, 'message' => 'OTP verified successfully']
-                : ['status' => false, 'message' => 'Invalid or expired OTP.'];
+                : ['status' => false, 'message' => __('otp.wrong')];
         }
 
         // Local check first: covers dev mode and saves an API call when wrong.
@@ -96,8 +99,11 @@ class Msg91Service
             return ['status' => true, 'message' => 'OTP verified successfully'];
         }
 
+        // No code is waiting: it was used, is over 15 minutes old, or was never sent.
+        $refused = $cached === null ? __('otp.expired') : __('otp.wrong');
+
         if (! $this->configured()) {
-            return ['status' => false, 'message' => 'Invalid or expired OTP.'];
+            return ['status' => false, 'message' => $refused];
         }
 
         try {
@@ -111,7 +117,7 @@ class Msg91Service
             Log::info('MSG91 OTP verify response: '.$response->body());
 
             if (isset($data['type']) && $data['type'] === 'error') {
-                return ['status' => false, 'message' => $data['message'] ?? 'OTP verification failed'];
+                return ['status' => false, 'message' => $refused];
             }
 
             Cache::forget($this->cacheKey($phone));
@@ -120,7 +126,7 @@ class Msg91Service
         } catch (Throwable $e) {
             Log::error('Verify OTP error: '.$e->getMessage());
 
-            return ['status' => false, 'message' => 'OTP verification failed'];
+            return ['status' => false, 'message' => $refused];
         }
     }
 

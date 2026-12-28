@@ -62,9 +62,8 @@ it('does not keep a backslash redirect after login', function () {
 it('locks a number after too many wrong codes, whatever the IP', function () {
     $this->post('/otp/send', ['phone' => '9876501234'])->assertSessionHasNoErrors();
     $otp = Cache::get('phone_otp.9876501234');
-    $wrong = $otp === '1111' ? '2222' : '1111';
 
-    foreach (range(1, OtpGuard::WRONG_PER_NUMBER) as $i) {
+    foreach (wrongCodes($otp, OtpGuard::WRONG_PER_NUMBER) as $i => $wrong) {
         $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.$i"])
             ->postJson('/api/v1/auth/otp/verify', ['phone' => '9876501234', 'otp' => $wrong, 'role' => 'worker'])
             ->assertStatus(422);
@@ -74,7 +73,7 @@ it('locks a number after too many wrong codes, whatever the IP', function () {
     $this->withServerVariables(['REMOTE_ADDR' => '10.0.1.1'])
         ->postJson('/api/v1/auth/otp/verify', ['phone' => '9876501234', 'otp' => $otp, 'role' => 'worker'])
         ->assertStatus(422)
-        ->assertJsonPath('errors.otp.0', fn ($m) => str_contains($m, 'Too many attempts'));
+        ->assertJsonPath('errors.otp.0', fn ($m) => str_contains($m, 'मिनट'));
 
     expect(User::where('phone', '9876501234')->exists())->toBeFalse();
 });

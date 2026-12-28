@@ -10,6 +10,7 @@ use App\Services\ContactList;
 use App\Services\ContactUnlocks;
 use App\Services\SimilarJobApplicants;
 use App\Services\WorkerRejections;
+use App\Support\EmployerVerification;
 use App\Support\KarigarLocation;
 use App\Support\MatchingSkills;
 use App\Support\WorkerDirectorySearch;
@@ -230,14 +231,20 @@ class WorkerDirectoryController extends Controller
             abort(404);
         }
 
+        $wallet = ContactUnlocks::for($request->user());
+
+        // Said before the plan: nobody should pay first and hear it afterwards.
+        if (! $wallet->hasUnlocked($worker->user->id)
+            && $blocked = EmployerVerification::unlockBlockMessage($request->user()->employerAccount())) {
+            return response()->json(['message' => $blocked, 'code' => 'verification_required'], 422);
+        }
+
         if ($request->user()->contactDatabaseQuota() <= 0) {
             return response()->json([
                 'message' => __('Subscribe to a plan to unlock karigar contacts.'),
                 'code' => 'no_plan',
             ], 422);
         }
-
-        $wallet = ContactUnlocks::for($request->user());
 
         if (! $wallet->unlockWorker($worker->user, $request->user())) {
             return response()->json([

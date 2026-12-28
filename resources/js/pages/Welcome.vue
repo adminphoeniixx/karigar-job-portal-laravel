@@ -46,7 +46,7 @@ interface Job {
 }
 
 const props = defineProps<{
-    stats: { jobs: number; workers: number; employers: number; cities: number };
+    stats: { jobs: number; workers: number; verified_workers: number; employers: number; cities: number };
     firstPostFree: boolean;
     latestJobs: Job[];
 }>();
@@ -284,8 +284,15 @@ const wage = (j: Job) => {
                         class="h-72 w-full object-cover sm:h-96 lg:h-full lg:min-h-[40rem]"
                     />
                     <div class="absolute bottom-6 left-6 bg-background/95 px-5 py-4 backdrop-blur">
-                        <div class="text-[13px] font-semibold">{{ $t('landing.trustKycTitle') }}</div>
-                        <div class="mt-1 text-[13px] text-muted-foreground">{{ stats.workers }}+ {{ $t('landing.trustWorkers') }}</div>
+                        <template v-if="stats.verified_workers">
+                            <div class="text-[13px] font-semibold">{{ $t('landing.trustKycTitle') }}</div>
+                            <div class="mt-1 text-[13px] text-muted-foreground">{{ stats.verified_workers }}+ {{ $t('landing.trustWorkers') }}</div>
+                        </template>
+                        <!-- Nobody verified yet: say how many there are, not that they are verified -->
+                        <template v-else>
+                            <div class="text-[13px] font-semibold">{{ stats.workers }}+ {{ $t('landing.trustWorkers') }}</div>
+                            <div class="mt-1 text-[13px] text-muted-foreground">{{ stats.cities }}+ {{ $t('landing.citiesPlus') }}</div>
+                        </template>
                     </div>
                 </div>
             </div>
@@ -297,7 +304,7 @@ const wage = (j: Job) => {
                 <div
                     v-for="(s, key) in { [$t('landing.activeJobs')]: counters.jobs, [$t('landing.workers')]: counters.workers, [$t('landing.employers')]: counters.employers, [$t('landing.cities')]: counters.cities }"
                     :key="key"
-                    class="px-6 py-9 first:pl-0 sm:py-11"
+                    class="px-6 py-9 max-sm:odd:pl-0 max-sm:even:border-r-0 max-sm:nth-3:border-b-0 sm:py-11 sm:first:pl-0"
                 >
                     <div class="text-[2.75rem] font-bold leading-none tracking-tight sm:text-5xl">{{ s }}<span class="text-primary">+</span></div>
                     <div class="label-rule mt-3 text-muted-foreground">{{ key }}</div>

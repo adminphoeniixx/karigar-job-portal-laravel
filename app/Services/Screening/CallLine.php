@@ -52,6 +52,24 @@ class CallLine
     }
 
     /**
+     * Calls whose result never came: still on the line past the longest one
+     * can run (the voice server stopped, or its report reached nobody). Each
+     * service closes its own; left open, that person could never be rung again.
+     *
+     * @template TCall of ScreeningCall|VerificationCall|InterviewReminderCall
+     *
+     * @param  class-string<TCall>  $model
+     * @return Collection<int, TCall>
+     */
+    public static function lost(string $model): Collection
+    {
+        return $model::query()
+            ->whereIn('status', self::ON_THE_LINE)
+            ->where('updated_at', '<', now()->subMinutes(self::STALE_MINUTES))
+            ->get();
+    }
+
+    /**
      * When the calls now on the line were dialled.
      *
      * @return Collection<int, mixed>

@@ -8,6 +8,8 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\VerificationCall;
 use App\Services\AccountDeletion;
+use App\Services\Screening\LiveKitVoiceAgent;
+use App\Services\Screening\VoiceAgent;
 use App\Services\Verification\VerificationCalls;
 use App\Services\Verification\VerificationCallScript;
 use App\Support\WorkerVerification;
@@ -601,6 +603,64 @@ it('moves calls already booked on one time apart, and dials one at a time', func
     $this->travel(11)->minutes();
     expect($service->run()['placed'])->toBe(1);
 });
+
+it('rings again later when the voice server is down, instead of giving the person up', function () {
+    $this->mock(VoiceAgent::class, function ($agent) {
+        $agent->shouldReceive('configured')->andReturn(true);
+        $agent->shouldReceive('name')->andReturn('livekit');
+        $agent->shouldReceive('placeScript')->andThrow(new RuntimeException('LiveKit failed (503)'));
+    });
+    $karigar = unverifiedKarigar();
+
+    // The admin is told, rather than "Calling now".
+    $this->actingAs($this->admin)->post("/admin/verification-calls/{$karigar->id}")
+        ->assertSessionHas('toast', fn (array $toast) => $toast['type'] === 'error' && str_contains($toast['message'], 'was not rung'));
+
+    [$failed, $retry] = VerificationCall::orderBy('id')->get();
+    expect($failed)->status->toBe(ScreeningCallStatus::Failed)->failure_reason->toBe('dial_failed')
+        ->and($retry)->status->toBe(ScreeningCallStatus::Scheduled)->attempt->toBe(2)->source->toBe('retry')
+        ->and($retry->scheduled_at->isFuture())->toBeTrue();
+});
+
+it('closes a call whose result never came, and rings again only if nobody had picked up', function () {
+    $service = app(VerificationCalls::class);
+    $unanswered = $service->call(unverifiedKarigar(), 'admin', $this->admin);
+    $unanswered->refresh();
+    $this->travel(5)->minutes();
+    $service->run();
+    // Still within the time a call can take.
+    expect($unanswered->refresh()->status)->toBe(ScreeningCallStatus::Dialing);
+
+    $this->travel(6)->minutes();
+    $service->run();
+    expect($unanswered->refresh())->status->toBe(ScreeningCallStatus::Failed)->failure_reason->toBe('no_report')
+        ->and(VerificationCall::where('user_id', $unanswered->user_id)->where('source', 'retry')->sole()->attempt)->toBe(2);
+
+    $talked = $service->call(unverifiedKarigar(['phone' => '9876500602']), 'admin', $this->admin);
+    $this->postJson('/api/v1/webhooks/screening-call', ['call_id' => $talked->provider_call_id, 'status' => 'in_progress'], ['X-Screening-Signature' => 'test-secret'])->assertOk();
+    $this->travel(11)->minutes();
+    $service->run();
+    expect($talked->refresh()->status)->toBe(ScreeningCallStatus::Failed)
+        ->and(VerificationCall::where('user_id', $talked->user_id)->count())->toBe(1)
+        // Not blocked for good: an admin can ring them.
+        ->and($service->blocker($talked->user->fresh()))->toBeNull();
+});
+
+it('counts a phone nobody answered as not picked up, not as a failure of ours', function (string $said, ScreeningCallStatus $status, string $reason) {
+    $result = app(LiveKitVoiceAgent::class)->parseWebhook(['call_id' => 'screening-kyc-1-x', 'status' => 'failed', 'failure_reason' => $said]);
+
+    expect($result)->status->toBe($status)->failureReason->toBe($reason);
+})->with([
+    ['Busy Here', ScreeningCallStatus::Busy, 'busy'],
+    ['Decline', ScreeningCallStatus::Busy, 'declined'],
+    ['Temporarily Unavailable', ScreeningCallStatus::NoAnswer, 'no_answer'],
+    ['Request Terminated', ScreeningCallStatus::NoAnswer, 'no_answer'],
+    ['Request Timeout', ScreeningCallStatus::NoAnswer, 'no_answer'],
+    // The carrier's trouble, a wrong number, or the agent's own fault stay failures.
+    ['Service Unavailable', ScreeningCallStatus::Failed, 'Service Unavailable'],
+    ['Not Found', ScreeningCallStatus::Failed, 'Not Found'],
+    ['agent_error: speech connection rejected', ScreeningCallStatus::Failed, 'agent_error: speech connection rejected'],
+]);
 
 it('puts an admin Call now next in line when somebody is on the line', function () {
     $service = app(VerificationCalls::class);

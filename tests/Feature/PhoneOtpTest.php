@@ -1,11 +1,14 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Http\Middleware\SetLocale;
 use App\Models\User;
+use App\Support\OtpGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\PersonalAccessToken;
 
 uses(RefreshDatabase::class);
 
@@ -140,3 +143,68 @@ it('uploads a company logo via the method-spoofed profile update', function () {
     expect($profile->logo_path)->toStartWith('logos/');
     Http::assertSent(fn ($request) => $request->method() === 'PUT' && str_ends_with($request->url(), '/'.$profile->logo_path));
 });
+
+it('sends the same code again on resend, so an SMS that comes late still works', function () {
+    $this->postJson('/api/v1/auth/otp/send', ['phone' => '9876543210'])->assertOk();
+    $first = Cache::get('phone_otp.9876543210');
+    $this->postJson('/api/v1/auth/otp/send', ['phone' => '9876543210'])->assertOk();
+
+    $this->postJson('/api/v1/auth/otp/verify', ['phone' => '9876543210', 'otp' => $first, 'role' => 'worker'])->assertOk();
+
+    // Used up: the next sign-in does not take it again.
+    expect(Cache::get('phone_otp.9876543210'))->toBeNull();
+});
+
+it('does not lock a number for tapping Verify on the same wrong code', function () {
+    $this->postJson('/api/v1/auth/otp/send', ['phone' => '9876543210'])->assertOk();
+    $otp = Cache::get('phone_otp.9876543210');
+    [$wrong] = wrongCodes($otp, 1);
+
+    foreach (range(1, OtpGuard::WRONG_PER_NUMBER + 3) as $i) {
+        $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.$i"])
+            ->postJson('/api/v1/auth/otp/verify', ['phone' => '9876543210', 'otp' => $wrong, 'role' => 'worker'])
+            ->assertUnprocessable();
+    }
+
+    $this->withServerVariables(['REMOTE_ADDR' => '10.0.1.1'])
+        ->postJson('/api/v1/auth/otp/verify', ['phone' => '9876543210', 'otp' => $otp, 'role' => 'worker'])
+        ->assertOk();
+});
+
+it('says what went wrong in the language of the app', function (array $headers, string $role, string $wrong, string $expired) {
+    $this->postJson('/api/v1/auth/otp/send', ['phone' => '9876543210'], $headers)->assertOk();
+    [$code] = wrongCodes(Cache::get('phone_otp.9876543210'), 1);
+    $try = fn () => $this->postJson('/api/v1/auth/otp/verify', ['phone' => '9876543210', 'otp' => $code, 'role' => $role], $headers)
+        ->json('errors.otp.0');
+
+    expect($try())->toBe($wrong);
+    Cache::forget('phone_otp.9876543210');
+    expect($try())->toBe($expired);
+})->with([
+    'karigar app that names no language' => [['X-App' => 'worker'], 'worker', 'OTP गलत है। SMS में आया कोड फिर से डालें।', 'यह OTP पुराना हो गया है। नया पाने के लिए OTP दोबारा भेजें।'],
+    'karigar app in Hinglish' => [['X-App' => 'worker', 'X-Locale' => 'hinglish'], 'worker', 'OTP galat hai. SMS mein aaya code phir se daalein.', 'Yeh OTP purana ho gaya hai. Naya paane ke liye OTP dobara bhejein.'],
+    'karigar app in English' => [['X-App' => 'worker', 'X-Locale' => 'en'], 'worker', 'Wrong OTP. Type the code from the SMS again.', 'This OTP is too old. Tap Resend OTP to get a new one.'],
+    'employer app' => [['X-App' => 'employer'], 'employer', 'Wrong OTP. Type the code from the SMS again.', 'This OTP is too old. Tap Resend OTP to get a new one.'],
+    'an unknown language' => [['X-App' => 'employer', 'X-Locale' => 'xx'], 'employer', 'Wrong OTP. Type the code from the SMS again.', 'This OTP is too old. Tap Resend OTP to get a new one.'],
+]);
+
+it('has the sign-in messages in every language', function () {
+    $keys = array_keys(require lang_path('en/otp.php'));
+
+    foreach (SetLocale::SUPPORTED as $locale) {
+        expect(array_keys(require lang_path("$locale/otp.php")))->toBe($keys);
+    }
+});
+
+it('sends a number to its own app instead of signing it in where nothing works', function (UserRole $has, string $app, string $locale, string $message) {
+    config(['services.msg91.test_phone' => '9000000001', 'services.msg91.test_otp' => '1234']);
+    User::factory()->create(['role' => $has->value, 'phone' => '9000000001']);
+    $verify = fn (string $role) => $this->postJson('/api/v1/auth/otp/verify', ['phone' => '9000000001', 'otp' => '1234', 'role' => $role], ['X-Locale' => $locale]);
+
+    $verify($app)->assertUnprocessable()->assertJsonPath('errors.otp.0', $message);
+    expect(PersonalAccessToken::count())->toBe(0);
+    $verify($has->value)->assertOk();
+})->with([
+    'employer in the karigar app' => [UserRole::Employer, 'worker', 'hinglish', 'Is number se employer account bana hai. Super Karigar Employer app kholein, ya yahan doosra number daalein.'],
+    'karigar in the employer app' => [UserRole::Worker, 'employer', 'en', 'This number has a karigar account. Use the Super Karigar app, or another number here.'],
+]);

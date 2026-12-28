@@ -31,6 +31,8 @@ class OtpAuthController extends Controller
      */
     public function send(Request $request, Msg91Service $msg91): JsonResponse
     {
+        OtpGuard::answerIn($request);
+
         $data = $request->validate([
             'phone' => self::PHONE_RULE,
         ], ['phone.regex' => __('Enter a valid 10-digit mobile number.')]);
@@ -42,9 +44,7 @@ class OtpAuthController extends Controller
             SecurityLog::record(SecurityLog::OTP_SEND_BLOCKED, ['limit' => 'number_and_ip'], $data['phone'], $request);
 
             throw ValidationException::withMessages([
-                'phone' => __('Too many OTPs requested. Try again in :seconds seconds.', [
-                    'seconds' => RateLimiter::availableIn($key),
-                ]),
+                'phone' => OtpGuard::waitMessage(RateLimiter::availableIn($key)),
             ]);
         }
 
@@ -52,7 +52,7 @@ class OtpAuthController extends Controller
         if ($wait = OtpGuard::sendBlockedFor($data['phone'], $request->ip())) {
             SecurityLog::record(SecurityLog::OTP_SEND_BLOCKED, ['limit' => 'number_or_ip'], $data['phone'], $request);
 
-            throw ValidationException::withMessages(['phone' => __('Too many OTPs requested. Try again in :seconds seconds.', ['seconds' => $wait])]);
+            throw ValidationException::withMessages(['phone' => OtpGuard::waitMessage($wait)]);
         }
 
         RateLimiter::hit($key, 60);
@@ -76,6 +76,8 @@ class OtpAuthController extends Controller
      */
     public function verify(Request $request, Msg91Service $msg91): JsonResponse
     {
+        OtpGuard::answerIn($request);
+
         $data = $request->validate([
             'phone' => self::PHONE_RULE,
             'otp' => ['required', 'digits:4'],
@@ -90,9 +92,7 @@ class OtpAuthController extends Controller
             SecurityLog::record(SecurityLog::OTP_VERIFY_BLOCKED, ['limit' => 'number_and_ip'], $data['phone'], $request);
 
             throw ValidationException::withMessages([
-                'otp' => __('Too many attempts. Try again in :seconds seconds.', [
-                    'seconds' => RateLimiter::availableIn($key),
-                ]),
+                'otp' => OtpGuard::waitMessage(RateLimiter::availableIn($key)),
             ]);
         }
 
@@ -100,7 +100,7 @@ class OtpAuthController extends Controller
         if ($wait = OtpGuard::verifyBlockedFor($data['phone'])) {
             SecurityLog::record(SecurityLog::OTP_VERIFY_BLOCKED, ['limit' => 'number_locked'], $data['phone'], $request);
 
-            throw ValidationException::withMessages(['otp' => __('Too many attempts. Try again in :seconds seconds.', ['seconds' => $wait])]);
+            throw ValidationException::withMessages(['otp' => OtpGuard::waitMessage($wait)]);
         }
 
         RateLimiter::hit($key, 60);
@@ -108,7 +108,7 @@ class OtpAuthController extends Controller
         $result = $msg91->verifyOtp($data['phone'], $data['otp']);
 
         if (! $result['status']) {
-            OtpGuard::wrongCode($data['phone']);
+            OtpGuard::wrongCode($data['phone'], $data['otp']);
 
             throw ValidationException::withMessages(['otp' => $result['message']]);
         }
@@ -122,6 +122,12 @@ class OtpAuthController extends Controller
         // A phone code alone would skip an admin's password and two-factor code.
         if ($user?->isAdmin()) {
             throw ValidationException::withMessages(['otp' => __('This number belongs to an admin account. Admins sign in with their email and password.')]);
+        }
+
+        // One number, one account: signed in to the other side's app, every
+        // screen after this would be refused.
+        if ($user !== null && $user->role->value !== $data['role']) {
+            throw ValidationException::withMessages(['otp' => __($user->isWorker() ? 'otp.karigar_number' : 'otp.employer_number')]);
         }
 
         if (! $user) {

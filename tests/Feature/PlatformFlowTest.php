@@ -109,7 +109,7 @@ it('lets a worker submit KYC (Aadhaar only) and stores it encrypted & pending', 
     $this->actingAs($this->worker)->get('/kyc')->assertOk();
 
     $this->actingAs($this->worker)->post('/kyc', [
-        'aadhaar_number' => '123412341234',
+        'aadhaar_number' => '234123412346',
         'aadhaar_doc' => UploadedFile::fake()->image('aadhaar.jpg'),
         // Karigars are not asked for a PAN: one sent anyway is ignored.
         'pan_number' => 'ABCDE1234F',
@@ -119,8 +119,8 @@ it('lets a worker submit KYC (Aadhaar only) and stores it encrypted & pending', 
     $kyc = $this->worker->kyc()->first();
     expect($kyc)->not->toBeNull()
         ->and($kyc->status)->toBe(KycStatus::Pending)
-        ->and($kyc->aadhaar_number)->toBe('123412341234') // decrypted via cast
-        ->and($kyc->aadhaar_last4)->toBe('1234')
+        ->and($kyc->aadhaar_number)->toBe('234123412346') // decrypted via cast
+        ->and($kyc->aadhaar_last4)->toBe('2346')
         ->and($kyc->pan_number)->toBeNull()
         ->and($kyc->pan_doc_path)->toBeNull();
     Storage::disk('private')->assertExists($kyc->aadhaar_doc_path);

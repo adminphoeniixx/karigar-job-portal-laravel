@@ -20,7 +20,10 @@ use App\Models\User;
 use App\Models\VerificationCall;
 use App\Notifications\InterviewCancelledNotification;
 use App\Notifications\KycReviewedNotification;
+use App\Support\BroadcastAudience;
+use App\Support\EmployerSetup;
 use App\Support\PushSender;
+use App\Support\RequiredLocation;
 use Database\Seeders\EmailTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
@@ -382,10 +385,17 @@ it('sends a push to the people picked, under the type that opens its screen in t
     filterKyc($done, KycStatus::Verified);
     $missing = filterKarigar('Missing');
     filterKyc($missing, KycStatus::Pending, ['has_missing_documents' => true]);
+    // A typed Aadhaar number without its photo is missing one too (27 Dec 2026); with it, or by DigiLocker, not.
+    $noPhoto = filterKarigar('No photo');
+    filterKyc($noPhoto, KycStatus::Pending, ['aadhaar_number' => '234123412346']);
+    $photo = filterKarigar('With photo');
+    filterKyc($photo, KycStatus::Pending, ['aadhaar_number' => '234123412346', 'aadhaar_doc_path' => 'kyc/a.jpg']);
+    $byDigilocker = filterKarigar('DigiLocker');
+    filterKyc($byDigilocker, KycStatus::Pending, ['aadhaar_last4' => '2346']);
     $asha = filterEmployer('Asha', [], ['city' => 'Jaipur', 'hiring_categories' => ['Carpentry']]);
     $staff = filterEmployer('Staff', [], ['city' => 'Jaipur']);
     $staff->teamMembership()->create(['employer_id' => $asha->id, 'role' => 'recruiter']);
-    foreach ([$none, $done, $missing, $asha, $staff] as $user) {
+    foreach ([$none, $done, $missing, $noPhoto, $photo, $byDigilocker, $asha, $staff] as $user) {
         $user->deviceTokens()->create(['token' => "token-{$user->id}", 'platform' => 'android']);
     }
 
@@ -406,7 +416,7 @@ it('sends a push to the people picked, under the type that opens its screen in t
         ->tokens->toBe(["token-{$none->id}"])
         ->data->toBe(['type' => 'kyc.reviewed', 'url' => '/kyc'])
         ->and(PushCampaign::latest('id')->first()->target)->toBe(['kyc' => 'none'])
-        ->and($push(['role' => 'worker', 'audience' => 'kyc', 'kyc' => 'missing'], '/jobs/12')['tokens'])->toBe(["token-{$missing->id}"])
+        ->and($push(['role' => 'worker', 'audience' => 'kyc', 'kyc' => 'missing'], '/jobs/12')['tokens'])->toBe(["token-{$missing->id}", "token-{$noPhoto->id}"])
         ->and($sent['data']['type'])->toBe('job.posted')
         ->and($push(['role' => 'worker', 'audience' => 'kyc', 'kyc' => 'verified'])['tokens'])->toBe(["token-{$done->id}"])
         ->and($sent['data']['type'])->toBe('admin.broadcast')
@@ -423,6 +433,40 @@ it('sends a push to the people picked, under the type that opens its screen in t
         ->etc());
 
     $this->actingAs(superAdmin())->post('/admin/push-notifications', ['title' => 'T', 'body' => 'B', 'audience' => 'kyc'])->assertSessionHasErrors('kyc');
+});
+
+it('finds the people who left sign-up halfway, the same ones the app and the website stop', function () {
+    config(['services.employer_setup_required' => true]);
+    $whole = ['state' => 'Rajasthan', 'city' => 'Jaipur', 'skills' => ['Tailoring']];
+    $names = ['company_name' => 'Jaipur Looms', 'legal_name' => 'Jaipur Looms Pvt Ltd', 'hiring_as' => 'business'];
+    $karigar = function (?array $profile) {
+        $user = User::factory()->create(['role' => UserRole::Worker->value]);
+        $profile !== null && $user->workerProfile()->create($profile);
+
+        return $user->fresh();
+    };
+    $employer = function (array $profile) {
+        $user = User::factory()->create(['role' => UserRole::Employer->value]);
+        $user->employerProfile()->create($profile);
+
+        return $user->fresh();
+    };
+    $karigar($whole);
+    $karigar(null);
+    $karigar([...$whole, 'city' => null]);
+    $karigar([...$whole, 'state' => '']);
+    $karigar([...$whole, 'skills' => []]);
+    $employer($names);
+    $employer(['company_name' => 'Asha', 'hiring_as' => 'individual']);
+    $employer([...$names, 'legal_name' => null]);
+    $employer([...$names, 'hiring_as' => null]);
+
+    $found = fn (string $role) => BroadcastAudience::query(['role' => $role, 'audience' => 'unfinished'])->orderBy('id')->pluck('id')->all();
+    $stopped = fn (UserRole $role, Closure $rule) => User::where('role', $role)->orderBy('id')->get()->filter($rule)->pluck('id')->values()->all();
+
+    expect($found('worker'))->toHaveCount(4)->toBe($stopped(UserRole::Worker, RequiredLocation::signUpUnfinished(...)))
+        ->and($found('employer'))->toHaveCount(2)->toBe($stopped(UserRole::Employer, EmployerSetup::needed(...)))
+        ->and(BroadcastAudience::label('unfinished', null))->toBe('Karigars, profile not finished');
 });
 
 it('shows whether an invoice went to the employer, and sends it again', function () {

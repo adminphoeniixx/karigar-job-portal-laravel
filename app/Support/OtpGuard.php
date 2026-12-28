@@ -2,6 +2,10 @@
 
 namespace App\Support;
 
+use App\Http\Middleware\SetLocale;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -56,8 +60,19 @@ class OtpGuard
             : null;
     }
 
-    public static function wrongCode(string $phone): void
+    /**
+     * Counts a wrong code. The same one again (tapping Verify a few times) is
+     * no new guess and does not bring the lock closer.
+     */
+    public static function wrongCode(string $phone, string $code): void
     {
+        $tried = Cache::get(self::triedKey($phone), []);
+
+        if (in_array($code, $tried, true)) {
+            return;
+        }
+
+        Cache::put(self::triedKey($phone), [...$tried, $code], 900);
         $attempts = RateLimiter::hit(self::wrongKey($phone), 900);
 
         // The wrong code that locks the number (Admin → Security).
@@ -72,6 +87,31 @@ class OtpGuard
     public static function signedIn(string $phone): void
     {
         RateLimiter::clear(self::wrongKey($phone));
+        Cache::forget(self::triedKey($phone));
+    }
+
+    /** How long to wait, in words a karigar understands: minutes, not "813 seconds". */
+    public static function waitMessage(int $seconds): string
+    {
+        $minutes = (int) ceil($seconds / 60);
+
+        return $minutes <= 1 ? __('otp.wait_minute') : __('otp.wait_minutes', ['minutes' => $minutes]);
+    }
+
+    /**
+     * The language to answer a sign-in in, before the account is known. The
+     * apps send theirs in X-Locale. Older karigar builds send none: most
+     * karigars use Hindi, and the message is no help in a language they do
+     * not read.
+     */
+    public static function answerIn(Request $request): void
+    {
+        $asked = $request->header('X-Locale');
+        $locale = in_array($asked, SetLocale::SUPPORTED, true)
+            ? $asked
+            : (MobileApps::appFor($request) === 'worker' ? 'hi' : config('app.locale'));
+
+        app()->setLocale(Lang::has('otp.wrong', $locale, false) ? $locale : 'en');
     }
 
     private static function numberSendKey(string $phone): string
@@ -87,5 +127,10 @@ class OtpGuard
     private static function wrongKey(string $phone): string
     {
         return 'otp-guard:wrong:'.$phone;
+    }
+
+    private static function triedKey(string $phone): string
+    {
+        return 'otp-guard:tried:'.$phone;
     }
 }

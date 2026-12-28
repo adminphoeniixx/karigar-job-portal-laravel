@@ -11,6 +11,7 @@ use App\Services\ContactList;
 use App\Services\ContactUnlocks;
 use App\Services\SimilarJobApplicants;
 use App\Services\WorkerRejections;
+use App\Support\EmployerVerification;
 use App\Support\KarigarLocation;
 use App\Support\MatchingSkills;
 use App\Support\ReferenceData;
@@ -197,6 +198,14 @@ class WorkerDirectoryController extends Controller
             abort(404);
         }
 
+        $wallet = ContactUnlocks::for($request->user());
+
+        // Said before the plan: nobody should pay first and hear it afterwards.
+        if (! $wallet->hasUnlocked($worker->user->id)
+            && $blocked = EmployerVerification::unlockBlockMessage($request->user()->employerAccount())) {
+            return back()->with('toast', ['type' => 'error', 'message' => $blocked]);
+        }
+
         if ($request->user()->contactDatabaseQuota() <= 0) {
             return back()->with('toast', [
                 'type' => 'error',
@@ -204,7 +213,7 @@ class WorkerDirectoryController extends Controller
             ]);
         }
 
-        if (! ContactUnlocks::for($request->user())->unlockWorker($worker->user, $request->user())) {
+        if (! $wallet->unlockWorker($worker->user, $request->user())) {
             return back()->with('toast', [
                 'type' => 'error',
                 'message' => __('You have reached your plan\'s contact unlock limit.'),

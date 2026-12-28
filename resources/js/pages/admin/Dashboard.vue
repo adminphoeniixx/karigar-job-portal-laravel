@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { ArrowRight, Ban, Briefcase, CheckCircle2, ChevronDown, ChevronUp, ShieldCheck } from '@lucide/vue';
+import { AlertTriangle, ArrowRight, Ban, Briefcase, CheckCircle2, ChevronDown, ChevronUp, ShieldCheck } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { adminDateTime } from '@/lib/adminDate';
 
@@ -39,6 +39,8 @@ const props = defineProps<{
     applicationBreakdown: { pending: number; accepted: number; rejected: number; withdrawn: number };
     daily: { karigars: Day[]; employers: Day[]; jobs: Day[]; applications: Day[] };
     calls: { today: number; booked: number };
+    // Razorpay has never reached our webhook.
+    razorpaySilent: boolean;
     today: string;
     signupsByLocation: SignupLocation[];
     recentUsers: { id: number; name: string; contact: string; role: string; created_at: string; suspended_at: string | null }[];
@@ -189,6 +191,15 @@ const initials = (name: string) =>
             </Link>
             <span v-if="waiting.length === 0" class="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><CheckCircle2 class="size-4 text-emerald-600" /> Nothing. You are all caught up.</span>
         </section>
+
+        <div v-if="razorpaySilent" class="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200" role="alert">
+            <AlertTriangle class="mt-0.5 size-4 shrink-0" />
+            <p>
+                <span class="font-semibold">Plan renewals are not being recorded.</span>
+                Razorpay has not sent us a payment message yet, so an employer can be charged for a renewal and still lose the plan. In Razorpay, open Webhooks and check that
+                <span class="font-medium break-all">superkarigar.com/razorpay/webhook</span> is there and active, with the same secret as on the server (RAZORPAY_WEBHOOK_SECRET). This notice goes away after the first message.
+            </p>
+        </div>
 
         <!-- The four totals, one joined panel -->
         <section class="grid overflow-hidden rounded-xl border bg-border sm:grid-cols-2 xl:grid-cols-4" style="gap: 1px">

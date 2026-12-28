@@ -13,9 +13,14 @@ use App\Models\User;
  *
  * Admins can lift the rule (Settings → "Employers must be verified to post"),
  * and it lifts itself while the whole verification feature is switched off.
+ *
+ * Opening karigar numbers in the Karigar Database can wait for it too: its own
+ * switch, off until an admin turns it on (a plan alone opens them otherwise).
  */
 class EmployerVerification
 {
+    public const UNLOCK_KEY = 'employer_unlock_verification_required';
+
     public static function required(): bool
     {
         return Setting::bool('kyc_verification_enabled', true)
@@ -44,6 +49,23 @@ class EmployerVerification
             KycStatus::Pending->value => __('Your business verification is under review. You can post jobs once it is approved — save this one as a draft for now.'),
             KycStatus::Rejected->value => __('Your business verification was not approved. Fix the documents and submit again to post jobs.'),
             default => __('Verify your business (PAN / GST) to post jobs. You can save this one as a draft meanwhile.'),
+        };
+    }
+
+    /**
+     * Why this account may not open a karigar's number yet, or null when it may.
+     */
+    public static function unlockBlockMessage(User $account): ?string
+    {
+        if (! Setting::bool('kyc_verification_enabled', true) || ! Setting::bool(self::UNLOCK_KEY, false)) {
+            return null;
+        }
+
+        return match (self::status($account)) {
+            KycStatus::Verified->value => null,
+            KycStatus::Pending->value => __('Your business verification is under review. You can open karigar numbers once it is approved.'),
+            KycStatus::Rejected->value => __('Your business verification was not approved. Fix the documents and submit again to open karigar numbers.'),
+            default => __('Verify your business (PAN / GST) to open karigar numbers.'),
         };
     }
 

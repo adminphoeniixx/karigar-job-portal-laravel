@@ -85,6 +85,10 @@ class VerificationCallController extends Controller
             ]);
         }
 
+        if ($call->status === ScreeningCallStatus::Failed) {
+            return back()->with('toast', ['type' => 'error', 'message' => __('The voice server did not answer, so :name was not rung. It is tried again later by itself.', ['name' => $user->name])]);
+        }
+
         $message = $call->status === ScreeningCallStatus::Scheduled && ! $call->scheduled_at?->isFuture()
             ? __('Another AI call is on the line. :name is rung as soon as it ends.', ['name' => $user->name])
             : ($call->status === ScreeningCallStatus::Scheduled ? __('Outside calling hours: the call is booked for :time.', [

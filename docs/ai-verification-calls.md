@@ -33,6 +33,12 @@ server does not need a redeploy. Nobody's AI credits are charged.
   picked up and failed, and the result and transcript of every call. A booked call that has not
   dialled yet can be cancelled there.
 
+When the voice server does not answer, the phone never rang: the call is marked **Failed** and booked again
+like a missed one. A call whose result never comes back is closed after 10 minutes (**Failed**, "sent no
+result"), so the person can be called again; it is retried unless they had picked up. The phone network's own
+words for a missed call ("Busy Here", "Temporarily Unavailable", "Decline") are saved as busy or no answer, so
+"Failed" on the page means a fault on our side.
+
 Calls go one at a time: a booked call is dialled only when no other AI call is on the line (screening and interview reminder calls use the same number), and
 bookings are kept 5 minutes apart. An admin's "Call now" goes next.
 

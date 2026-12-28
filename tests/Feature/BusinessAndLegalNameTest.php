@@ -52,6 +52,16 @@ it('refuses an email, phone number or link as a name', function (string $value) 
         ->assertSessionHasErrors(['company_name', 'legal_name']);
 })->with(['shop0189@example.com', '9876543210', '+91 98765-43210', 'https://shop.example.com', 'www.shop.in']);
 
+it('refuses them on the verification form too, in the app and on the web', function (string $value) {
+    $form = ['business_type' => 'private_limited', 'legal_name' => $value, 'registered_address' => '12 MG Road, Noida'];
+    $employer = namedEmployer();
+
+    $this->actingAs($employer, 'sanctum')->postJson('/api/v1/employer/kyc', $form)->assertJsonValidationErrors('legal_name');
+    $this->actingAs($employer)->post('/kyc', $form)->assertSessionHasErrors('legal_name');
+
+    expect($employer->fresh()->employerProfile->legal_name)->toBe('Rare Threads LLP');
+})->with(['shop0189@example.com', '9876543210', 'www.shop.in']);
+
 it('accepts ordinary names', function (string $value) {
     $this->actingAs(namedEmployer())->patch('/employer/profile', ['company_name' => $value, 'legal_name' => $value])
         ->assertSessionHasNoErrors();

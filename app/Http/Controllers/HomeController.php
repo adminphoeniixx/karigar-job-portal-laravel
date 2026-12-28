@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\KycStatus;
 use App\Enums\UserRole;
 use App\Models\Category;
 use App\Models\JobListing;
 use App\Models\User;
+use App\Models\WorkerProfile;
 use App\Services\JobPostingGate;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -37,17 +40,29 @@ class HomeController extends Controller
             ->get()
             ->each->forPublicPage();
 
-        $cities = JobListing::active()->hiring()
+        // Every town we are really in: where a karigar lives or a job is open.
+        // Counted from the jobs alone it said "1+ cities" with karigars in 51.
+        $towns = WorkerProfile::query()->toBase()
+            ->selectRaw('lower(trim(city)) as town')
             ->whereNotNull('city')
-            ->distinct()
-            ->count('city');
+            ->where('city', '!=', '')
+            ->union(JobListing::active()->hiring()->toBase()
+                ->selectRaw('lower(trim(city)) as town')
+                ->whereNotNull('city')
+                ->where('city', '!=', ''));
+
+        $karigars = User::where('role', UserRole::Worker->value);
 
         return Inertia::render('Welcome', [
             'stats' => [
                 'jobs' => JobListing::active()->hiring()->count(),
-                'workers' => User::where('role', UserRole::Worker->value)->count(),
+                'workers' => (clone $karigars)->count(),
+                // Only these may stand under "KYC Verified".
+                'verified_workers' => (clone $karigars)
+                    ->whereHas('kyc', fn ($kyc) => $kyc->where('status', KycStatus::Verified->value))
+                    ->count(),
                 'employers' => User::where('role', UserRole::Employer->value)->count(),
-                'cities' => $cities,
+                'cities' => DB::query()->fromSub($towns, 'towns')->count(),
             ],
             'latestJobs' => $latestJobs,
             // "First job post free" on the employer panel (Admin → Settings).

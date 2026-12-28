@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 import PageHeader from '@/components/PageHeader.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { keepMobileDigits } from '@/lib/phone';
 
 interface Member {
     id: number;
@@ -26,6 +27,11 @@ const form = useForm({
     phone: '',
     role: 'recruiter' as 'manager' | 'recruiter',
 });
+
+keepMobileDigits(
+    () => form.phone,
+    (digits) => (form.phone = digits),
+);
 
 const roleInfo: Record<string, { label: string; desc: string; pill: string }> = {
     manager: {
@@ -80,7 +86,7 @@ const remove = (member: Member) => {
                     <Label for="member_phone">{{ $t('team.mobileNumber') }}</Label>
                     <div class="flex items-center gap-2">
                         <span class="flex h-9 items-center rounded-md border bg-muted px-2.5 text-sm font-semibold text-muted-foreground">+91</span>
-                        <Input id="member_phone" v-model="form.phone" type="tel" inputmode="numeric" maxlength="10" placeholder="9876543210" />
+                        <Input id="member_phone" v-model="form.phone" type="tel" inputmode="numeric" placeholder="9876543210" />
                     </div>
                     <InputError :message="form.errors.phone" />
                 </div>

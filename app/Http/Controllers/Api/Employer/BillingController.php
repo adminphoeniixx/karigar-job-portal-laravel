@@ -15,6 +15,7 @@ use App\Services\Billing\SubscriptionCheckout;
 use App\Services\ContactUnlocks;
 use App\Services\JobPostingGate;
 use App\Services\RazorpayService;
+use App\Support\EmployerVerification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -174,6 +175,11 @@ class BillingController extends Controller
                 'message' => SubscriptionCheckout::alreadyOwnedMessage($active),
                 'code' => 'already_subscribed',
             ], 422);
+        }
+
+        // Its numbers would stay closed: said before the payment, not after it.
+        if ($plan->isDatabase() && $blocked = EmployerVerification::unlockBlockMessage($account)) {
+            return response()->json(['message' => $blocked, 'code' => 'verification_required'], 422);
         }
 
         $data = $request->validate([

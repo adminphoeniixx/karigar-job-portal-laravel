@@ -19,6 +19,16 @@ class MobileApps
 
     public const PLATFORMS = ['android', 'ios'];
 
+    /**
+     * The apps' own store pages, used while no link is saved in Admin →
+     * Settings. Without one the employer app showed "New version available"
+     * with no Update button.
+     */
+    private const STORE_PAGES = [
+        'worker' => ['android' => 'https://play.google.com/store/apps/details?id=com.superkarigar.workerapp'],
+        'employer' => ['android' => 'https://play.google.com/store/apps/details?id=com.superkarigar.employerapp'],
+    ];
+
     /** JSON: {app: {platform: {latest, min, store_url}}}. */
     public const VERSIONS_KEY = 'mobile_app_versions';
 
@@ -146,7 +156,7 @@ class MobileApps
             'min_version' => $row['min'],
             'update_available' => $available || $force,
             'force_update' => $force,
-            'store_url' => $row['store_url'],
+            'store_url' => $row['store_url'] ?? self::STORE_PAGES[$app][$platform] ?? null,
             'message' => self::appSettings()[$app]['update_message'],
         ];
     }

@@ -246,7 +246,13 @@ const failureLabel: Record<string, string> = {
     nothing_to_explain: 'Verified or under review by now',
     no_phone: 'No phone number',
     already_calling: 'Another call was already booked',
-    dial_failed: 'The line did not connect',
+    dial_failed: 'The voice server did not answer, so the phone never rang',
+    no_report: 'The voice server sent no result for this call',
+    no_answer: 'Nobody picked up, or the phone was off',
+    answer_timeout: 'Nobody picked up',
+    busy: 'On another call',
+    declined: 'They cut the call',
+    empty_transcript: 'Picked up, but nothing was said',
 };
 
 const pill = (call: CallRow) => {

@@ -17,6 +17,7 @@ use App\Services\AiCredits;
 use App\Services\AiMatcher;
 use App\Services\Screening\CallRecordings;
 use App\Services\Screening\ScreeningService;
+use App\Services\Screening\VoiceAgent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
@@ -347,6 +348,26 @@ it('tries again after a no-answer', function () {
     expect($retry)->attempt->toBe(2)->source->toBe('retry')
         ->and($retry->scheduled_at->isFuture())->toBeTrue();
     Notification::assertNothingSentTo($this->employer);
+});
+
+it('tries again later when the voice server is down', function () {
+    $this->mock(VoiceAgent::class, function ($agent) {
+        $agent->shouldReceive('configured')->andReturn(true);
+        $agent->shouldReceive('name')->andReturn('livekit');
+        $agent->shouldReceive('place')->andThrow(new RuntimeException('LiveKit failed (503)'));
+    });
+
+    expect(app(ScreeningService::class)->start($this->application))->status->toBe(ScreeningCallStatus::Failed)
+        ->and(ScreeningCall::where('status', ScreeningCallStatus::Scheduled)->sole())->attempt->toBe(2)->source->toBe('retry');
+});
+
+it('closes a call whose result never came, so the applicant can be called again', function () {
+    $call = placeCall();
+    $this->travel(11)->minutes();
+    $this->artisan('screening:place-due');
+
+    expect($call->refresh())->status->toBe(ScreeningCallStatus::Failed)->failure_reason->toBe('no_report')
+        ->and(ScreeningCall::where('status', ScreeningCallStatus::Scheduled)->sole()->attempt)->toBe(2);
 });
 
 it('gives up after the last attempt', function () {

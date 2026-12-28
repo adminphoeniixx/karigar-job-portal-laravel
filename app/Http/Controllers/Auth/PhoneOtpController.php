@@ -45,9 +45,7 @@ class PhoneOtpController extends Controller
             SecurityLog::record(SecurityLog::OTP_SEND_BLOCKED, ['limit' => 'number_and_ip'], $data['phone'], $request);
 
             return back()->withErrors([
-                'phone' => __('Too many OTPs requested. Try again in :seconds seconds.', [
-                    'seconds' => RateLimiter::availableIn($key),
-                ]),
+                'phone' => OtpGuard::waitMessage(RateLimiter::availableIn($key)),
             ]);
         }
 
@@ -55,7 +53,7 @@ class PhoneOtpController extends Controller
         if ($wait = OtpGuard::sendBlockedFor($data['phone'], $request->ip())) {
             SecurityLog::record(SecurityLog::OTP_SEND_BLOCKED, ['limit' => 'number_or_ip'], $data['phone'], $request);
 
-            return back()->withErrors(['phone' => __('Too many OTPs requested. Try again in :seconds seconds.', ['seconds' => $wait])]);
+            return back()->withErrors(['phone' => OtpGuard::waitMessage($wait)]);
         }
 
         RateLimiter::hit($key, 60);
@@ -89,9 +87,7 @@ class PhoneOtpController extends Controller
             SecurityLog::record(SecurityLog::OTP_VERIFY_BLOCKED, ['limit' => 'number_and_ip'], $data['phone'], $request);
 
             return back()->withErrors([
-                'otp' => __('Too many attempts. Try again in :seconds seconds.', [
-                    'seconds' => RateLimiter::availableIn($key),
-                ]),
+                'otp' => OtpGuard::waitMessage(RateLimiter::availableIn($key)),
             ]);
         }
 
@@ -99,7 +95,7 @@ class PhoneOtpController extends Controller
         if ($wait = OtpGuard::verifyBlockedFor($data['phone'])) {
             SecurityLog::record(SecurityLog::OTP_VERIFY_BLOCKED, ['limit' => 'number_locked'], $data['phone'], $request);
 
-            return back()->withErrors(['otp' => __('Too many attempts. Try again in :seconds seconds.', ['seconds' => $wait])]);
+            return back()->withErrors(['otp' => OtpGuard::waitMessage($wait)]);
         }
 
         RateLimiter::hit($key, 60);
@@ -107,7 +103,7 @@ class PhoneOtpController extends Controller
         $result = $msg91->verifyOtp($data['phone'], $data['otp']);
 
         if (! $result['status']) {
-            OtpGuard::wrongCode($data['phone']);
+            OtpGuard::wrongCode($data['phone'], $data['otp']);
 
             return back()->withErrors(['otp' => $result['message']]);
         }

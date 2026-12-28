@@ -109,7 +109,9 @@ class KycSubmission
                 continue;
             }
 
-            self::setNumber($kyc, $doc, $request->validated(KycRequirements::DOCUMENTS[$doc]['number_field']));
+            // The photo of a number already on file comes without the number.
+            $number = $request->validated(KycRequirements::DOCUMENTS[$doc]['number_field']);
+            self::setNumber($kyc, $doc, $number ?? ($doc === 'aadhaar' ? $kyc->aadhaar_number : null));
         }
 
         $kyc->business_type = $businessType;

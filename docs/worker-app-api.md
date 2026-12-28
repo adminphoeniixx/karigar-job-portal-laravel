@@ -10,6 +10,7 @@ using Inertia/Fortify sessions — this API is additive and independent.
 - **Always send:** `Accept: application/json`
 
 Validation errors return `422` with `{ "message": ..., "errors": { field: [msg] } }`.
+A whole request of 70 MB or more gets `413` with a `message`; a file over its own limit is a `422`.
 Auth failures return `401`; role/permission failures `403`.
 
 ---
@@ -40,6 +41,14 @@ Verify OTP → issue a token. Registers the account on first login.
   "user": { "id": 5, "name": "Worker 3210", "phone": "9876543210", "role": "worker", "locale": "en", "avatar_url": null, "rating": { "average": 0, "count": 0 } }
 }
 ```
+
+`422` on `otp`, ready to show as it is. It comes in the language of the
+`X-Locale` header (without it: Hindi in this app):
+- wrong code, or a code older than 15 minutes (Resend sends the **same** code
+  again until then, so a late first SMS still works);
+- too many tries: 8 different wrong codes lock the number for a while. The same
+  wrong code sent again counts once. Empty the boxes after a wrong code;
+- the number has an employer account: it is sent to its own app.
 
 ### `POST /auth/logout` 🔒
 Revoke the current token. → `{ "message": "Logged out." }`
@@ -461,17 +470,19 @@ with `return_url_prefix`, then call:
 ### `GET /kyc/digilocker/{reference}` → `{ status: initiated|passed|invalid|error, name, masked_aadhaar, message, kyc }`
 
 ### `GET /kyc`
-`{ "kyc": null | { "status", "auto_verified", "documents": [{ ..., "check" }], "has_missing_documents", "remarks", ... }, "required_documents": ["aadhaar", "pan"], "digilocker": { available, verified, name, masked_aadhaar }, "auto_verification_enabled", "verification": { required, status, can_apply, message } }`
+`{ "kyc": null | { "status", "auto_verified", "documents": [{ ..., "check" }], "has_missing_documents", "remarks", ... }, "required_documents": ["aadhaar"], "digilocker": { available, verified, name, masked_aadhaar }, "auto_verification_enabled", "verification": { required, status, can_apply, message } }`
 
 ### `POST /kyc` (multipart)
-Per document (`aadhaar`, `pan`) either the number (`aadhaar_number` / `pan_number`)
-+ `{doc}_doc` (photo **optional**), or `{doc}_missing=1` + `{doc}_alt_type`,
-`{doc}_alt_number` (optional), `{doc}_alt_doc` (required), `{doc}_reason`. Files
-jpg/png/pdf ≤5 MB. Once `digilocker.verified` is true, leave `aadhaar_number`
-out. → `201 { "message", "kyc": {...}, "verification": {...} }`; `kyc.status`
-is `verified` straight away when PAN and DigiLocker Aadhaar check out and the
-names agree, `pending` otherwise. A PAN the Income Tax record does not know is
-`422` on `pan_number`. Raw numbers are encrypted at rest and never returned.
+Aadhaar only: no PAN is asked of a karigar. Either `aadhaar_number` (12 digits,
+the last one a check digit) + `aadhaar_doc`, or `aadhaar_missing=1` +
+`aadhaar_alt_type`, `aadhaar_alt_number` (optional), `aadhaar_alt_doc` (required),
+`aadhaar_reason`. Files jpg/png/pdf ≤5 MB. The photo is optional while
+`verification.photo_required.worker` in `GET /reference` is `false`; when an admin
+turns it on, a number without a photo is `422` on `aadhaar_doc`. `aadhaar_doc`
+alone adds the photo to a number already sent. Once `digilocker.verified` is true,
+leave `aadhaar_number` out. → `201 { "message", "kyc": {...}, "verification": {...} }`;
+only DigiLocker verifies by itself, anything typed is `pending` for an admin. Raw
+numbers are encrypted at rest and never returned.
 
 ---
 
@@ -587,7 +598,9 @@ needs help.
 Launch check, public. → `{ "app", "platform", "installed_version", "latest_version", "min_version",
 "update_available", "force_update", "store_url", "message" }`. `force_update` means the installed
 version is below the admin's minimum: block the app until updated. Versions are set in
-Admin → Settings → Mobile apps; unset values come back `null`. `422` for an unknown app/platform.
+Admin → Settings → Mobile apps; unset values come back `null`, except `store_url` on Android, which falls
+back to the app's own Play Store page. Send the version of the installed build, not a fixed one. `422` for
+an unknown app/platform.
 
 ### `GET /app/maintenance?app=worker`
 Launch check, public. → `{ "app": "worker", "maintenance": bool, "message": string|null, "until": ISO 8601|null }`.

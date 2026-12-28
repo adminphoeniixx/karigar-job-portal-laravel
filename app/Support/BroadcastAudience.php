@@ -12,7 +12,8 @@ use Illuminate\Validation\Rule;
 /**
  * Who a message sent by hand goes to: the pushes on Admin → Push Notifications and
  * the emails on Admin → Email Templates. Karigars or employers, and of those
- * everyone, one person, a city, a category, or everyone at one point of their KYC.
+ * everyone, one person, a city, a category, everyone at one point of their KYC, or
+ * everyone who left sign-up halfway.
  *
  * Suspended accounts and employers' staff never get one. A group skips karigars who
  * switched "Available for work" off; one picked by name still gets it.
@@ -20,7 +21,7 @@ use Illuminate\Validation\Rule;
 final class BroadcastAudience
 {
     /** "worker" is one person, karigar or employer: the name is older than employers here. */
-    public const TYPES = ['all', 'worker', 'city', 'category', 'kyc'];
+    public const TYPES = ['all', 'worker', 'city', 'category', 'kyc', 'unfinished'];
 
     /**
      * The KYC states to choose from, worded to follow "Karigars" or "Employers".
@@ -67,6 +68,9 @@ final class BroadcastAudience
             'city' => $query->whereHas($profile, fn (Builder $p) => $p->where('city', $data['city'])),
             'category' => $query->whereHas($profile, fn (Builder $p) => $p->whereJsonContains($crafts, $data['category'])),
             'kyc' => self::atKyc($query, $data['kyc']),
+            'unfinished' => $role === UserRole::Worker
+                ? RequiredLocation::whereSignUpUnfinished($query)
+                : EmployerSetup::whereNeeded($query),
             default => null,
         };
 
@@ -142,6 +146,7 @@ final class BroadcastAudience
             'city' => "{$many}, city: ".($target['city'] ?? '—'),
             'category' => "{$many}, category: ".($target['category'] ?? '—'),
             'kyc' => "{$many}, ".(self::KYC[$target['kyc'] ?? ''] ?? 'KYC'),
+            'unfinished' => "{$many}, profile not finished",
             default => 'All '.strtolower($many),
         };
     }
@@ -161,9 +166,12 @@ final class BroadcastAudience
     {
         match ($state) {
             'none' => $query->whereDoesntHave('kyc'),
-            // Sent, but without one of the documents, and nobody has decided on it yet.
+            // Sent, but without one of the documents (or an Aadhaar number typed
+            // without its photo), and nobody has decided on it yet.
             'missing' => $query->whereHas('kyc', fn (Builder $k) => $k
-                ->where('status', KycStatus::Pending->value)->where('has_missing_documents', true)),
+                ->where('status', KycStatus::Pending->value)
+                ->where(fn (Builder $q) => $q->where('has_missing_documents', true)
+                    ->orWhere(fn (Builder $n) => $n->whereNotNull('aadhaar_number')->whereNull('aadhaar_doc_path')))),
             default => $query->whereHas('kyc', fn (Builder $k) => $k->where('status', $state)),
         };
     }

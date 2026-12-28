@@ -118,10 +118,12 @@ class LiveKitVoiceAgent implements VoiceAgent
     public function parseWebhook(array $payload): ScreeningResult
     {
         $slot = $payload['proposed_interview_at'] ?? null;
+        $status = ScreeningCallStatus::tryFrom((string) ($payload['status'] ?? '')) ?? ScreeningCallStatus::Completed;
+        [$status, $failureReason] = $this->missed($status, $payload['failure_reason'] ?? null);
 
         return new ScreeningResult(
             providerCallId: (string) ($payload['call_id'] ?? ''),
-            status: ScreeningCallStatus::tryFrom((string) ($payload['status'] ?? '')) ?? ScreeningCallStatus::Completed,
+            status: $status,
             outcome: ScreeningOutcome::tryFrom((string) ($payload['outcome'] ?? '')),
             // The agent reports IST; a bare local time would otherwise be read
             // as UTC and book the interview five and a half hours early.
@@ -132,8 +134,30 @@ class LiveKitVoiceAgent implements VoiceAgent
             summary: $payload['summary'] ?? null,
             transcript: $payload['transcript'] ?? null,
             durationSeconds: isset($payload['duration_seconds']) ? (int) $payload['duration_seconds'] : null,
-            failureReason: $payload['failure_reason'] ?? null,
+            failureReason: $failureReason,
         );
+    }
+
+    /**
+     * A call nobody took comes back as "failed" with the phone network's own
+     * words for it. That is a missed call or a busy line, not a fault of ours,
+     * and the admin's counts and the employer's screens tell them apart.
+     *
+     * @return array{ScreeningCallStatus, ?string}
+     */
+    private function missed(ScreeningCallStatus $status, ?string $reason): array
+    {
+        if ($status !== ScreeningCallStatus::Failed || str_starts_with((string) $reason, 'agent_error')) {
+            return [$status, $reason];
+        }
+
+        return match (1) {
+            preg_match('/\bbusy\b/i', (string) $reason) => [ScreeningCallStatus::Busy, 'busy'],
+            preg_match('/\bdeclined?\b|\brejected\b/i', (string) $reason) => [ScreeningCallStatus::Busy, 'declined'],
+            // Not "Service Unavailable" or "Server Time-out": those are the carrier's own trouble.
+            preg_match('/temporarily unavailable|request time-?out|request terminated|no answer|not answered|deadline exceeded/i', (string) $reason) => [ScreeningCallStatus::NoAnswer, 'no_answer'],
+            default => [$status, $reason],
+        };
     }
 
     /**

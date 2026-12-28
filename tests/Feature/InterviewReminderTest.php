@@ -211,3 +211,16 @@ it('tells the employer when the karigar could not be reached at all', function (
     expect(InterviewReminderCall::count())->toBe(1);
     Notification::assertSentTo($this->employer, InterviewReminderCallCompleted::class, fn ($n) => str_contains($n->toArray($this->employer)['message'], 'could not reach Ramesh Kumar'));
 });
+
+it('closes a reminder call whose result never came, and tries once more while there is time', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-17 10:00', 'Asia/Kolkata'));
+    $this->artisan('interviews:remind');
+    $call = InterviewReminderCall::sole();
+    expect($call->status)->toBe(ScreeningCallStatus::Dialing);
+
+    $this->travel(11)->minutes();
+    $this->artisan('interviews:remind');
+
+    expect($call->refresh())->status->toBe(ScreeningCallStatus::Failed)->failure_reason->toBe('no_report')
+        ->and(InterviewReminderCall::where('status', ScreeningCallStatus::Scheduled)->sole()->attempt)->toBe(2);
+});

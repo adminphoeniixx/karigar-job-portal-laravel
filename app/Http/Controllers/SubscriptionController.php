@@ -10,6 +10,7 @@ use App\Services\Billing\Gst;
 use App\Services\Billing\OrderHistory;
 use App\Services\Billing\SubscriptionCheckout;
 use App\Services\RazorpayService;
+use App\Support\EmployerVerification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -60,6 +61,11 @@ class SubscriptionController extends Controller
 
         if ($active = SubscriptionCheckout::alreadyOwned($account, $plan)) {
             return back()->with('toast', ['type' => 'error', 'message' => SubscriptionCheckout::alreadyOwnedMessage($active)]);
+        }
+
+        // Its numbers would stay closed: said before the payment, not after it.
+        if ($plan->isDatabase() && $blocked = EmployerVerification::unlockBlockMessage($account)) {
+            return back()->with('toast', ['type' => 'error', 'message' => $blocked]);
         }
 
         $data = $request->validate([

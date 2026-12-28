@@ -28,8 +28,10 @@ type SettingKey =
     | 'kyc_verification_enabled'
     | 'worker_verification_enabled'
     | 'employer_verification_required'
+    | 'employer_unlock_verification_required'
     | 'worker_verification_required'
     | 'kyc_auto_verify_enabled'
+    | 'worker_kyc_photo_required'
     | 'kyc_photo_send_back_enabled'
     | 'ai_job_check_enabled'
     | 'ai_auto_shortlist_enabled'
@@ -70,8 +72,10 @@ const form = reactive({
     kyc_verification_enabled: props.settings.kyc_verification_enabled,
     worker_verification_enabled: props.settings.worker_verification_enabled,
     employer_verification_required: props.settings.employer_verification_required,
+    employer_unlock_verification_required: props.settings.employer_unlock_verification_required,
     worker_verification_required: props.settings.worker_verification_required,
     kyc_auto_verify_enabled: props.settings.kyc_auto_verify_enabled,
+    worker_kyc_photo_required: props.settings.worker_kyc_photo_required,
     kyc_photo_send_back_enabled: props.settings.kyc_photo_send_back_enabled,
     ai_job_check_enabled: props.settings.ai_job_check_enabled,
     ai_auto_shortlist_enabled: props.settings.ai_auto_shortlist_enabled,
@@ -123,6 +127,15 @@ const toggles: { key: SettingKey; title: string; description: string }[] = [
             'verification is off.',
     },
     {
+        key: 'employer_unlock_verification_required',
+        title: 'Employers must be verified to open karigar numbers',
+        description:
+            'When on, an employer can open a karigar\'s number in the Karigar Database only once their business ' +
+            'verification is approved, even with a paid plan, and cannot buy a database plan before that. Numbers ' +
+            'already opened, and karigars who applied to their jobs, stay visible. When off, a plan is enough. Has ' +
+            'no effect while KYC verification is off.',
+    },
+    {
         key: 'worker_verification_required',
         title: 'Karigars must be verified to apply',
         description:
@@ -138,6 +151,15 @@ const toggles: { key: SettingKey; title: string; description: string }[] = [
             'For employers, a PAN that matches the one in the same DigiLocker is verified with it. If every document checks out and the names ' +
             'match, the user is verified instantly; anything else (other PANs, GSTINs, alternate IDs, ' +
             'Aadhaar typed by hand) still comes to KYC Review. When off, everything waits for you as before.',
+    },
+    {
+        key: 'worker_kyc_photo_required',
+        title: 'Karigars must send an Aadhaar photo',
+        description:
+            'When on, a karigar who types their Aadhaar number must also upload a photo or PDF of the card; without one ' +
+            'there is nothing to check the number against. Verifying with DigiLocker never needs a photo. When off, the ' +
+            'photo is optional. KYC already sent is not touched. Karigar app builds before 1.0.3 still show the photo ' +
+            'as optional and ask for it only after Submit.',
     },
     {
         key: 'kyc_photo_send_back_enabled',

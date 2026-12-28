@@ -11,7 +11,7 @@ interface Person {
 }
 
 // Who a push or an email goes to: karigars or employers, then all of them, one person, a
-// city, a category, or everyone at one point of their KYC.
+// city, a category, everyone at one point of their KYC, or everyone who left sign-up halfway.
 const form = defineModel<Audience>({ required: true });
 
 const props = defineProps<{
@@ -30,6 +30,7 @@ const types = computed(() => [
     { value: 'city' as const, label: 'By city' },
     { value: 'category' as const, label: 'By category' },
     { value: 'kyc' as const, label: 'By KYC' },
+    { value: 'unfinished' as const, label: 'Profile not finished' },
 ]);
 
 const query = ref('');
@@ -141,5 +142,9 @@ const chip = (on: boolean) => [
             </select>
             <p v-if="errors?.kyc" class="mt-1 text-xs text-rose-500">{{ errors.kyc }}</p>
         </div>
+
+        <p v-if="form.audience === 'unfinished'" class="text-xs text-muted-foreground">
+            {{ form.role === 'employer' ? 'Employers with no business name or legal name saved yet.' : 'Karigars with no state, city or skills saved yet.' }}
+        </p>
     </div>
 </template>

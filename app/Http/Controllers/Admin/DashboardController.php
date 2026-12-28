@@ -8,13 +8,16 @@ use App\Enums\KycStatus;
 use App\Enums\ScreeningCallStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\RazorpayWebhookController;
 use App\Models\Invoice;
 use App\Models\JobApplication;
 use App\Models\JobListing;
 use App\Models\KycDocument;
+use App\Models\Setting;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Models\VerificationCall;
+use App\Services\RazorpayService;
 use App\Support\JobModeration;
 use App\Support\LocalTime;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,7 +30,7 @@ class DashboardController extends Controller
     /**
      * Admin overview: platform-wide counts, revenue, and recent signups.
      */
-    public function index(): Response
+    public function index(RazorpayService $razorpay): Response
     {
         // Plans being used right now. A row can still say "active" long after
         // its period ended, so the status alone is not enough: entitled() also
@@ -86,6 +89,9 @@ class DashboardController extends Controller
                 'today' => VerificationCall::where('started_at', '>=', LocalTime::now()->startOfDay()->utc())->count(),
                 'booked' => VerificationCall::where('status', ScreeningCallStatus::Scheduled)->count(),
             ],
+            // A renewal is recorded only from Razorpay's own message. With none
+            // ever received, employers are charged and their plans still end.
+            'razorpaySilent' => $razorpay->configured() && blank(Setting::get(RazorpayWebhookController::LAST_AT_KEY)),
             'today' => LocalTime::now()->toDateString(),
             'signupsByLocation' => $this->signupsByLocation(),
             'recentUsers' => User::latest()->limit(8)->get(['id', 'name', 'email', 'phone', 'role', 'created_at', 'suspended_at'])

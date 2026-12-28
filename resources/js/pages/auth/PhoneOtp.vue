@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
 import { ArrowLeft, MessageSquareText, Smartphone } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { keepMobileDigits } from '@/lib/phone';
 
 const props = defineProps<{ role: 'worker' | 'employer' }>();
 
@@ -27,6 +28,13 @@ const form = useForm({
     phone: '',
     otp: '',
 });
+
+keepMobileDigits(
+    () => form.phone,
+    (digits) => (form.phone = digits),
+);
+
+const focusOtp = () => nextTick(() => document.getElementById('otp')?.focus());
 
 // Resend cooldown
 const cooldown = ref(0);
@@ -50,13 +58,36 @@ const sendOtp = () => {
             step.value = 'otp';
             form.otp = '';
             startCooldown();
+            focusOtp();
         },
     });
 };
 
 const verify = () => {
-    form.post(`/${props.role}/otp/verify`, { preserveScroll: true });
+    if (form.processing) {
+        return;
+    }
+
+    form.post(`/${props.role}/otp/verify`, {
+        preserveScroll: true,
+        // Ready for the next try, not one more tap on the same wrong code.
+        onError: () => {
+            form.reset('otp');
+            focusOtp();
+        },
+    });
 };
+
+// On a phone the keyboard covers the button, so the fourth digit (typed or
+// filled in from the SMS) sends the code, as in the apps.
+watch(
+    () => form.otp,
+    (code) => {
+        if (/^\d{4}$/.test(code)) {
+            verify();
+        }
+    },
+);
 
 const editNumber = () => {
     step.value = 'phone';
@@ -84,7 +115,7 @@ const editNumber = () => {
                         v-model="form.phone"
                         type="tel"
                         inputmode="numeric"
-                        maxlength="10"
+                        autocomplete="tel-national"
                         placeholder="9876543210"
                         autofocus
                         required

@@ -273,6 +273,8 @@ class ScreeningService
                 'failure_reason' => 'dial_failed',
                 'ended_at' => now(),
             ]);
+            // The voice server was down, the phone never rang: tried again later.
+            $this->scheduleRetry($call->setRelation('application', $application));
 
             return $call;
         }
@@ -445,6 +447,22 @@ class ScreeningService
         };
 
         return in_array($mode, ReferenceData::INTERVIEW_MODES, true) ? $mode : null;
+    }
+
+    /**
+     * Close the calls whose result never came, so the applicant can be called
+     * again. One they had picked up is left for the employer to call.
+     */
+    public function closeLost(): void
+    {
+        foreach (CallLine::lost(ScreeningCall::class) as $call) {
+            $answered = $call->status === ScreeningCallStatus::InProgress;
+            $call->update(['status' => ScreeningCallStatus::Failed, 'failure_reason' => 'no_report', 'ended_at' => now()]);
+
+            if (! $answered) {
+                $this->scheduleRetry($call);
+            }
+        }
     }
 
     /**

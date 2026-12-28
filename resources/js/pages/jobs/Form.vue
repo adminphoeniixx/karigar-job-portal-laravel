@@ -75,6 +75,7 @@ import {
     WORK_DAYS_PER_WEEK,
 } from '@/lib/jobDetails';
 import { plainText } from '@/lib/formattedText';
+import { keepMobileDigits } from '@/lib/phone';
 import { plainNumber } from '@/lib/utils';
 
 interface Job {
@@ -308,6 +309,11 @@ const form = useForm({
     qualifications: props.job?.qualifications ?? [],
     certifications: props.job?.certifications ?? [],
 });
+
+keepMobileDigits(
+    () => form.contact_phone,
+    (digits) => (form.contact_phone = digits),
+);
 
 type JobFormData = ReturnType<typeof form.data>;
 type JobFormKey = keyof JobFormData;
@@ -2544,7 +2550,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                                 </div>
                                 <div class="grid content-start gap-2">
                                     <Label for="contact_phone">{{ $t('jobForm.phoneWorkersCall') }} <span class="text-rose-600">*</span></Label>
-                                    <Input id="contact_phone" v-model="form.contact_phone" type="tel" maxlength="10" placeholder="98765 43210" />
+                                    <Input id="contact_phone" v-model="form.contact_phone" type="tel" placeholder="98765 43210" />
                                     <p class="text-xs text-muted-foreground">{{ $t('jobForm.phonePublicHint') }}</p>
                                     <InputError :message="form.errors.contact_phone" />
                                 </div>

@@ -69,6 +69,7 @@ const props = defineProps<{
     reference: {
         business_types: { key: string; label: string; documents: DocKey[] }[];
         worker_documents: DocKey[];
+        photo_required: Record<'employer' | 'worker', boolean>;
         documents: DocSpec[];
     };
 }>();
@@ -78,6 +79,8 @@ defineOptions({
 });
 
 const isEmployer = props.role === 'employer';
+// Always of an employer; of a karigar when the admin says so.
+const photoRequired = props.reference.photo_required[isEmployer ? 'employer' : 'worker'];
 const editing = ref(false);
 
 // A GST record DigiLocker just fetched fills in what the trip there lost.
@@ -163,6 +166,14 @@ const offerDigilockerWhilePending = computed(
     () => props.digilocker.available && !props.digilocker.verified && props.kyc?.status === 'pending' && aadhaarAsked.value,
 );
 
+// A number typed without its photo: there is nothing to check it against.
+const photoMissing = (d: DocSummary) =>
+    props.kyc?.status === 'pending' && !d.missing && !d.has_file && d.type !== 'address_proof' && d.check?.via !== 'digilocker';
+const lacksPhoto = computed(() => !!props.kyc?.documents.some(photoMissing));
+
+// The Aadhaar number on file stays when only the photo is sent.
+const aadhaarOnFile = computed(() => props.kyc?.documents.find((d) => d.type === 'aadhaar' && !d.missing)?.number ?? null);
+
 const checkLine = (d: DocSummary): { tone: 'ok' | 'warn'; text: string } | null => {
     if (!d.check) {
         return null;
@@ -238,6 +249,10 @@ const submit = () =>
                         <AlertTriangle v-else class="size-3.5" />
                         {{ checkLine(d)!.text }}
                     </span>
+                    <span v-if="photoMissing(d)" class="mt-0.5 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
+                        <AlertTriangle class="size-3.5" />
+                        Photo not sent yet. Upload it so that we can verify you.
+                    </span>
                 </li>
                 <li v-if="kyc.status === 'rejected' && kyc.remarks" class="text-rose-600 dark:text-rose-400">Reason: {{ kyc.remarks }}</li>
             </ul>
@@ -247,7 +262,7 @@ const submit = () =>
                 class="mt-3 text-sm font-semibold text-primary underline-offset-2 hover:underline"
                 @click="editing = true"
             >
-                Edit and resubmit
+                {{ lacksPhoto ? 'Upload the photo' : 'Edit and resubmit' }}
             </button>
         </div>
 
@@ -386,11 +401,12 @@ const submit = () =>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label :for="numberField(spec)">Number</Label>
-                        <Input :id="numberField(spec)" v-model="form[numberField(spec)] as string" :placeholder="spec.hint" class="uppercase" />
+                        <Input :id="numberField(spec)" v-model="form[numberField(spec)] as string" :placeholder="(spec.key === 'aadhaar' && aadhaarOnFile) || spec.hint" class="uppercase" />
+                        <p v-if="spec.key === 'aadhaar' && aadhaarOnFile" class="text-xs text-muted-foreground">Leave it empty to keep this number and send only the photo.</p>
                         <InputError :message="err(numberField(spec))" />
                     </div>
                     <div class="grid gap-2">
-                        <Label>Photo / PDF <span v-if="!isEmployer || (spec.key === 'gst' && gstVerified)" class="font-normal text-muted-foreground">(optional)</span></Label>
+                        <Label>Photo / PDF <span v-if="(!photoRequired && !lacksPhoto) || (spec.key === 'gst' && gstVerified)" class="font-normal text-muted-foreground">(optional)</span></Label>
                         <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed bg-muted/30 px-4 py-2.5 text-xs transition hover:border-orange-500/50">
                             <Upload class="size-4 text-orange-500" />
                             <span class="truncate">{{ fileName(`${spec.key}_doc`) ?? (hasStoredFile(spec.key, false) ? 'On file — upload to replace' : 'Upload image / PDF') }}</span>

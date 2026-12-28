@@ -5,7 +5,9 @@ namespace App\Http\Requests;
 use App\Models\KycCheck;
 use App\Models\KycDocument;
 use App\Models\User;
+use App\Rules\BusinessName;
 use App\Rules\SafeUpload;
+use App\Rules\ValidAadhaar;
 use App\Rules\ValidGstin;
 use App\Services\Kyc\KycAutoVerifier;
 use App\Support\Gstin;
@@ -96,10 +98,11 @@ class KycSubmitRequest extends FormRequest
         $rules = [];
         // Employers send proof of everything; karigars keep the lighter form.
         $strict = KycRequirements::proofRequired($this->role());
+        $photo = KycRequirements::photoRequired($this->role());
 
         if ($this->role() === 'employer') {
             $rules['business_type'] = ['required', 'string', Rule::in(array_keys(KycRequirements::BUSINESS_TYPES))];
-            $rules['legal_name'] = ['required', 'string', 'max:150'];
+            $rules['legal_name'] = ['required', 'string', 'min:2', 'max:150', new BusinessName];
             $rules['registered_address'] = ['required', 'string', 'max:500'];
         }
 
@@ -137,12 +140,19 @@ class KycSubmitRequest extends FormRequest
             // A photo already on file (a resubmission) need not be sent again.
             $hasDoc = $kyc?->{KycDocument::pathColumn($doc)} !== null;
 
+            // The photo of a number already sent: it is not typed again.
+            $numberOnFile = $doc === 'aadhaar' && $kyc?->aadhaar_number !== null && $this->hasFile('aadhaar_doc');
+
             $rules[$spec['number_field']] = [
-                $aadhaarViaDigilocker ? 'nullable' : 'required', 'string',
-                // A GSTIN also has a state code and a check character to get right.
-                $doc === 'gst' ? new ValidGstin : 'regex:/'.$spec['pattern'].'/',
+                $aadhaarViaDigilocker || $numberOnFile ? 'nullable' : 'required', 'string',
+                // A GSTIN and an Aadhaar number also have a check character to get right.
+                match ($doc) {
+                    'gst' => new ValidGstin,
+                    'aadhaar' => new ValidAadhaar($this->user()?->locale),
+                    default => 'regex:/'.$spec['pattern'].'/',
+                },
             ];
-            $rules[$doc.'_doc'] = [$strict && ! $vouched && ! $hasDoc ? 'required' : 'nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120', new SafeUpload];
+            $rules[$doc.'_doc'] = [$photo && ! $vouched && ! $hasDoc ? 'required' : 'nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120', new SafeUpload];
         }
 
         return $rules;
@@ -177,7 +187,7 @@ class KycSubmitRequest extends FormRequest
     {
         return [
             'pan_number.regex' => 'PAN must be in the format ABCDE1234F.',
-            'aadhaar_number.regex' => 'Aadhaar must be exactly 12 digits.',
+            'aadhaar_doc.required' => trans('kyc.aadhaar_photo', [], $this->user()?->locale),
             '*_alt_type.required' => 'Pick which document you are sending instead.',
             '*_alt_number.required' => 'Enter the number of the document you are sending instead.',
             '*_alt_doc.required' => 'Upload a photo of the document you are sending instead.',

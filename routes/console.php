@@ -48,6 +48,8 @@ Schedule::command('karigars:locate --sync')->hourly()->withoutOverlapping();
 // AI screening calls booked for a time (by the employer, or asked for outside
 // calling hours) are dialled here once that time comes.
 Artisan::command('screening:place-due', function (ScreeningService $screening) {
+    $screening->closeLost();
+
     $due = ScreeningCall::where('status', ScreeningCallStatus::Scheduled)
         ->where('scheduled_at', '<=', now())
         ->orderBy('scheduled_at')
@@ -68,7 +70,9 @@ Artisan::command('screening:place-due', function (ScreeningService $screening) {
     $this->info("Placed {$placed} scheduled screening calls.");
 })->purpose('Dial the AI screening calls whose booked time has come');
 
-Schedule::command('screening:place-due')->everyMinute()->withoutOverlapping();
+// The three call sweeps let go of their lock after ten minutes: a run that was
+// killed half way would hold every call up for Laravel's default of a day.
+Schedule::command('screening:place-due')->everyMinute()->withoutOverlapping(10);
 
 // AI calls that explain KYC: books one for accounts made after the admin
 // switch went on that are still not verified a day later (or were turned
@@ -80,7 +84,7 @@ Artisan::command('verification-calls:run', function (VerificationCalls $calls) {
     $this->info("Booked {$counts['booked']} verification calls, dialled {$counts['placed']} booked ones.");
 })->purpose('Book and dial the AI calls that explain KYC to unverified accounts');
 
-Schedule::command('verification-calls:run')->everyMinute()->withoutOverlapping();
+Schedule::command('verification-calls:run')->everyMinute()->withoutOverlapping(10);
 
 // Interview day: from 07:30 IST, remind the karigar and the employer about
 // every interview booked for today (once per interview time), book the AI
@@ -92,7 +96,7 @@ Artisan::command('interviews:remind', function (InterviewReminders $reminders) {
     $this->info("Reminded {$counts['reminded']} interviews, booked {$counts['booked']} reminder calls, dialled {$counts['placed']}.");
 })->purpose('Send the interview-day reminders and dial the AI reminder calls');
 
-Schedule::command('interviews:remind')->everyMinute()->withoutOverlapping();
+Schedule::command('interviews:remind')->everyMinute()->withoutOverlapping(10);
 
 // A job safety check that never ran (the queue was down, or the dispatch was
 // lost) leaves the job on "Checking…" for good: queue it again. One still

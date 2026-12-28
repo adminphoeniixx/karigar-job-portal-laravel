@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\User;
 use App\Models\WorkerProfile;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * A karigar's state and city are compulsory (27 Dec 2026). 45 of 102 karigars
@@ -21,6 +22,19 @@ class RequiredLocation
     public static function signUpUnfinished(User $user): bool
     {
         return $user->isWorker() && (self::missing($user->workerProfile) || empty($user->workerProfile->skills));
+    }
+
+    /**
+     * The karigars {@see signUpUnfinished()} is true for, as a query.
+     *
+     * @param  Builder<User>  $karigars
+     */
+    public static function whereSignUpUnfinished(Builder $karigars): void
+    {
+        $karigars->whereDoesntHave('workerProfile', fn (Builder $done) => $done
+            ->where('state', '!=', '')
+            ->where('city', '!=', '')
+            ->whereRaw("cast(skills as text) not in ('', '[]', 'null')"));
     }
 
     /**
