@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { HardHat, MapPin } from '@lucide/vue';
 import { ref } from 'vue';
 import AdminFilterBar from '@/components/AdminFilterBar.vue';
 import AdminPager from '@/components/AdminPager.vue';
+import AiCallBoard from '@/components/AiCallBoard.vue';
 import AiCallCell from '@/components/AiCallCell.vue';
 import type { AiCall } from '@/components/AiCallCell.vue';
 import AiCallTabs from '@/components/AiCallTabs.vue';
@@ -14,7 +15,6 @@ import DocumentViewer from '@/components/DocumentViewer.vue';
 import type { AccountDocuments } from '@/components/DocumentViewer.vue';
 import FilterField from '@/components/FilterField.vue';
 import FilterSearch from '@/components/FilterSearch.vue';
-import KycCallNote from '@/components/KycCallNote.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import PlaceFilter from '@/components/PlaceFilter.vue';
 import { useListFilters } from '@/composables/useListFilters';
@@ -68,7 +68,7 @@ const kycPill: Record<string, string> = {
     <div class="flex w-full flex-col gap-6 p-4 md:p-6 lg:p-8">
         <PageHeader :icon="HardHat" title="Karigars" description="All karigar accounts with skill & location filters" :count="workers.total" />
 
-        <KycCallNote :rule="callRule" />
+        <AiCallBoard :rule="callRule" @changed="router.reload({ only: ['workers', 'callCounts'] })" />
 
         <AdminFilterBar :active="countOf(all)" :more="countOf(extra)" @clear="clear">
             <FilterSearch v-model="form.q" placeholder="Name, phone, email…" />

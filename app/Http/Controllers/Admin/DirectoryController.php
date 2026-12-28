@@ -178,7 +178,12 @@ class DirectoryController extends Controller
             ->when(in_array($filters['call'] ?? null, self::CALL_MADE, true), fn (Builder $q) => $q->orderByDesc(VerificationCall::query()
                 ->selectRaw('max(started_at)')
                 ->whereColumn('verification_calls.user_id', 'users.id')
-                ->whereNotIn('status', VerificationCall::NOT_DIALLED)));
+                ->whereNotIn('status', VerificationCall::NOT_DIALLED)))
+            // "Call booked" is a queue: who is rung next comes first.
+            ->when(($filters['call'] ?? null) === 'booked', fn (Builder $q) => $q->orderBy(VerificationCall::query()
+                ->selectRaw('min(scheduled_at)')
+                ->whereColumn('verification_calls.user_id', 'users.id')
+                ->where('status', ScreeningCallStatus::Scheduled->value)));
 
         $joined->apply($query);
     }

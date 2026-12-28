@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { Building2, Check, ImagePlus, MapPin, Pencil, Trash2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AdminFilterBar from '@/components/AdminFilterBar.vue';
 import AdminPager from '@/components/AdminPager.vue';
+import AiCallBoard from '@/components/AiCallBoard.vue';
 import AiCallCell from '@/components/AiCallCell.vue';
 import type { AiCall } from '@/components/AiCallCell.vue';
 import AiCallTabs from '@/components/AiCallTabs.vue';
@@ -15,7 +16,6 @@ import DocumentViewer from '@/components/DocumentViewer.vue';
 import type { AccountDocuments } from '@/components/DocumentViewer.vue';
 import FilterField from '@/components/FilterField.vue';
 import FilterSearch from '@/components/FilterSearch.vue';
-import KycCallNote from '@/components/KycCallNote.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import PlaceFilter from '@/components/PlaceFilter.vue';
 import SkillTagInput from '@/components/SkillTagInput.vue';
@@ -178,7 +178,7 @@ const inputClass = 'w-full rounded-xl border bg-background px-3 py-2 text-sm foc
     <div class="flex w-full flex-col gap-6 p-4 md:p-6 lg:p-8">
         <PageHeader :icon="Building2" title="Employers" description="All employer accounts with location filters" :count="employers.total" />
 
-        <KycCallNote :rule="callRule" />
+        <AiCallBoard :rule="callRule" @changed="router.reload({ only: ['employers', 'callCounts'] })" />
 
         <AdminFilterBar :active="countOf(all)" :more="countOf(extra)" @clear="clear">
             <FilterSearch v-model="form.q" placeholder="Name, company, phone, email…" />

@@ -876,3 +876,48 @@ it('lists the calls made above the booked ones, however late they were booked', 
     $this->actingAs($this->admin)->get('/admin/verification-calls?tab=calls')->assertInertia(fn ($page) => $page
         ->where('calls.data', fn ($rows) => collect($rows)->pluck('id')->all() === [$live->id, $newer->id, $older->id, $soon->id, $far->id]));
 });
+
+it('shows who is on the line, who is next and the calls of today on the live board', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-28 11:00', 'Asia/Kolkata'));
+    $user = unverifiedKarigar(['name' => 'Savita']);
+    $row = ['kyc_state' => 'not_started', 'source' => 'auto', 'provider' => 'stub'];
+    $made = $user->verificationCalls()->create([...$row, 'status' => 'completed', 'response' => 'positive', 'duration_seconds' => 90, 'started_at' => now()->subHour()]);
+    $user->verificationCalls()->create([...$row, 'status' => 'busy', 'started_at' => now()->subDay()]);
+    $late = $user->verificationCalls()->create([...$row, 'status' => 'scheduled', 'scheduled_at' => now()->addDay()]);
+    $soon = $user->verificationCalls()->create([...$row, 'status' => 'scheduled', 'attempt' => 2, 'scheduled_at' => now()->addMinutes(5)]);
+
+    $this->actingAs($this->admin)->getJson('/admin/verification-calls/board')->assertOk()
+        ->assertJsonPath('live', null)
+        ->assertJsonPath('next.0.id', $soon->id)
+        ->assertJsonPath('next.0.user.name', 'Savita')
+        ->assertJsonPath('next.0.city', 'Jaipur')
+        ->assertJsonPath('next.1.id', $late->id)
+        ->assertJsonPath('booked', 2)
+        // Yesterday's and tomorrow's are not on today's strip.
+        ->assertJsonCount(2, 'today')
+        ->assertJsonPath('today.0.id', $made->id)
+        ->assertJsonPath('today.0.result', 'positive')
+        ->assertJsonPath('today.1.result', 'booked');
+
+    $soon->update(['status' => 'dialing', 'started_at' => now()]);
+    $this->getJson('/admin/verification-calls/board')->assertJsonPath('live.id', $soon->id)->assertJsonPath('next.0.id', $late->id);
+
+    // Booked calls are not "called": one person, three calls made, two of them today.
+    $this->get('/admin/verification-calls')->assertInertia(fn ($page) => $page
+        ->where('summary.people', 1)->where('summary.calls', 3)->where('summary.today', 2));
+
+    $this->actingAs(roleAdmin(['karigars' => 'view']))->getJson('/admin/verification-calls/board')->assertForbidden();
+    $this->actingAs($user)->getJson('/admin/verification-calls/board')->assertForbidden();
+});
+
+it('lists the karigars with a booked call in the order they are rung', function () {
+    $row = ['kyc_state' => 'not_started', 'source' => 'auto', 'provider' => 'stub', 'status' => 'scheduled'];
+    $second = unverifiedKarigar();
+    $first = unverifiedKarigar(['phone' => '9876500012']);
+    $second->verificationCalls()->create([...$row, 'scheduled_at' => now()->addHours(2)]);
+    $first->verificationCalls()->create([...$row, 'scheduled_at' => now()->addHour()]);
+    unverifiedKarigar(['phone' => '9876500013']);
+
+    $this->actingAs($this->admin)->get('/admin/karigars?call=booked')->assertInertia(fn ($page) => $page
+        ->where('workers.data', fn ($rows) => collect($rows)->pluck('id')->all() === [$first->id, $second->id]));
+});

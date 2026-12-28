@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\VerificationCall;
+use App\Services\Screening\CallLine;
 use App\Services\Screening\CallPreferences;
 use App\Services\Screening\CallRecordings;
 use App\Services\Screening\VoiceAgent;
@@ -149,6 +150,81 @@ class VerificationCallController extends Controller
         return back()->with('toast', ['type' => 'success', 'message' => __('The booked call was cancelled.')]);
     }
 
+    /**
+     * The live board above the lists (28 Dec 2026): who is on the line, who is
+     * rung next and when, and every call of today. The page asks for it every
+     * few seconds while it is open, so it reads calls and names, nothing more.
+     */
+    public function board(): JsonResponse
+    {
+        [$from, $to] = self::indianDay();
+        $with = ['user:id,name,role', 'user.workerProfile:id,user_id,city', 'user.employerProfile:id,user_id,city,company_name'];
+        $live = VerificationCall::with($with)->whereIn('status', self::BUCKETS['ringing'])->latest('id')->first();
+        $booked = fn () => VerificationCall::where('status', ScreeningCallStatus::Scheduled);
+        $today = VerificationCall::with('user:id,name')
+            ->where('status', '!=', ScreeningCallStatus::Cancelled)
+            ->whereBetween(DB::raw('coalesce(started_at, scheduled_at)'), [$from, $to])
+            ->orderByRaw('coalesce(started_at, scheduled_at)')
+            ->get(['id', 'user_id', 'status', 'response', 'duration_seconds', 'started_at', 'scheduled_at']);
+        [$start, $end] = CallPreferences::defaults()->window();
+
+        return response()->json([
+            'now' => now()->toIso8601String(),
+            'on' => VerificationCalls::autoEnabled(),
+            'window' => ['start' => $start, 'end' => $end],
+            'live' => $live ? $this->boardCall($live) : null,
+            // Our one line can also be taken by an employer's screening call.
+            'line_busy' => $live === null && CallLine::busy(),
+            'next' => $booked()->with($with)
+                // The order the sweep dials in.
+                ->orderByRaw('case when scheduled_at <= ? and source = ? then 0 else 1 end', [now(), 'admin'])
+                ->orderBy('scheduled_at')->orderBy('id')
+                ->limit(5)->get()->map(fn (VerificationCall $call) => $this->boardCall($call)),
+            'booked' => $booked()->count(),
+            'today' => $today->map(fn (VerificationCall $call) => [
+                'id' => $call->id,
+                'user' => ['id' => $call->user_id, 'name' => $call->user?->name ?? 'Deleted account'],
+                'at' => ($call->started_at ?? $call->scheduled_at)?->toIso8601String(),
+                'result' => match ($call->status) {
+                    ScreeningCallStatus::Scheduled => 'booked',
+                    ScreeningCallStatus::Completed => $call->response ?? 'neutral',
+                    ScreeningCallStatus::NoAnswer, ScreeningCallStatus::Busy => 'missed',
+                    ScreeningCallStatus::Failed => 'failed',
+                    default => 'live',
+                },
+                'seconds' => $call->duration_seconds,
+            ]),
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function boardCall(VerificationCall $call): array
+    {
+        $user = $call->user;
+        $employer = $user?->isEmployer() ?? false;
+
+        return [
+            'id' => $call->id,
+            'user' => ['id' => $call->user_id, 'name' => ($employer ? $user->employerProfile?->company_name : null) ?: ($user?->name ?? 'Deleted account')],
+            'role' => $employer ? 'employer' : 'karigar',
+            'city' => $employer ? $user->employerProfile?->city : $user?->workerProfile?->city,
+            'attempt' => $call->attempt,
+            'at' => ($call->started_at ?? $call->scheduled_at)?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Today in India, start and end, as the database keeps time.
+     *
+     * @return array{CarbonImmutable, CarbonImmutable}
+     */
+    private static function indianDay(): array
+    {
+        $day = CarbonImmutable::now(config('app.display_timezone'))->startOfDay();
+
+        return [$day->setTimezone(config('app.timezone')), $day->endOfDay()->setTimezone(config('app.timezone'))];
+    }
+
     /** Every call to one account, for the popup on the Karigars and Employers lists. */
     public function history(User $user): JsonResponse
     {
@@ -207,10 +283,11 @@ class VerificationCallController extends Controller
             ->min('scheduled_at');
 
         return [
-            'calls' => VerificationCall::count(),
-            'people' => VerificationCall::query()->distinct()->count('user_id'),
-            'today' => VerificationCall::query()
-                ->where('created_at', '>=', now()->timezone(config('app.display_timezone'))->startOfDay())
+            // Calls made. The booked ones have their own number, first in the row.
+            'calls' => VerificationCall::whereNotIn('status', VerificationCall::NOT_DIALLED)->count(),
+            'people' => VerificationCall::whereNotIn('status', VerificationCall::NOT_DIALLED)->distinct()->count('user_id'),
+            'today' => VerificationCall::whereNotIn('status', VerificationCall::NOT_DIALLED)
+                ->where('started_at', '>=', self::indianDay()[0])
                 ->count(),
             'booked' => (int) $byStatus->get(ScreeningCallStatus::Scheduled->value, 0),
             'next_booked_at' => $nextBooked === null ? null : CarbonImmutable::parse($nextBooked)->toIso8601String(),

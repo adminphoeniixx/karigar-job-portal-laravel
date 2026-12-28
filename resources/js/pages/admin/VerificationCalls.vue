@@ -4,6 +4,7 @@ import { AlertTriangle, CalendarClock, ChevronDown, Pencil, PhoneCall, X } from 
 import { computed, ref } from 'vue';
 import AdminFilterBar from '@/components/AdminFilterBar.vue';
 import AdminPager from '@/components/AdminPager.vue';
+import AiCallBoard from '@/components/AiCallBoard.vue';
 import DateRangeFilter from '@/components/DateRangeFilter.vue';
 import FilterSearch from '@/components/FilterSearch.vue';
 import PageHeader from '@/components/PageHeader.vue';
@@ -227,6 +228,8 @@ const writeReport = () => {
             <AlertTriangle class="mt-0.5 size-4 shrink-0" />
             <p>No voice provider is set up here, so calls are recorded but nobody's phone rings.</p>
         </div>
+
+        <AiCallBoard v-if="verificationEnabled" :rule="rule" on-calls-page @changed="router.reload({ only: ['calls', 'accounts', 'summary', 'analysis'] })" />
 
         <!-- What happened so far -->
         <div class="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">

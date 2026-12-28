@@ -358,6 +358,7 @@ Route::middleware(['auth', 'role:admin', 'admin.two_factor', 'admin.access'])->p
     // AI calls that explain KYC to accounts that have not done it.
     Route::get('verification-calls', [AdminVerificationCallController::class, 'index'])->name('verification-calls.index');
     Route::get('verification-calls/calls/{call}/recording', [AdminVerificationCallController::class, 'recording'])->name('verification-calls.recording');
+    Route::get('verification-calls/board', [AdminVerificationCallController::class, 'board'])->name('verification-calls.board');
     Route::get('verification-calls/{user}/history', [AdminVerificationCallController::class, 'history'])->whereNumber('user')->name('verification-calls.history');
     Route::post('verification-calls/report', [AdminVerificationCallController::class, 'report'])->middleware('throttle:6,1,kyc-call-report')->name('verification-calls.report');
     Route::post('verification-calls/{user}', [AdminVerificationCallController::class, 'store'])->name('verification-calls.store');
