@@ -6,6 +6,7 @@ use App\Enums\KycStatus;
 use App\Models\KycDocument;
 use App\Models\Setting;
 use App\Notifications\KycReviewedNotification;
+use App\Services\Kyc\AadhaarPhotoApproval;
 use App\Services\Kyc\DocumentPhotoCheck;
 use App\Services\Kyc\DocumentReader;
 use App\Services\Kyc\LockedDocumentException;
@@ -14,6 +15,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -23,7 +25,9 @@ use Throwable;
  * One job per photo, on a queue with a single low-priority worker, so many
  * uploads at once wait in line and do not slow the site. With "Send wrong
  * document photos back" on in Admin → Settings, a waiting submission with a
- * wrong photo is turned down once all its photos are read.
+ * wrong photo is turned down once all its photos are read. With "Approve clear
+ * Aadhaar photos" on, a karigar whose card reads without a doubt is approved
+ * ({@see AadhaarPhotoApproval}); the rest wait for an admin.
  */
 class CheckKycPhoto implements ShouldQueue
 {
@@ -76,9 +80,13 @@ class CheckKycPhoto implements ShouldQueue
 
         $fixed = in_array($photo['document'], ['aadhaar', 'pan', 'gst'], true);
         $result = DocumentPhotoCheck::UNREADABLE;
+        $card = $this->key === 'aadhaar' && AadhaarPhotoApproval::applies($kyc);
+        $seen = '';
+        $after = 0;
 
         try {
-            $reader->read(KycSubmission::DISK, $photo['path'], function (string $text) use ($photo, &$result): bool {
+            $reader->read(KycSubmission::DISK, $photo['path'], function (string $text) use ($photo, $kyc, $card, &$result, &$seen, &$after): bool {
+                $seen .= "\n".$text;
                 $found = DocumentPhotoCheck::judge($photo['document'], $text, $photo['number']);
 
                 // A later reading (the photo turned) replaces an earlier one only when it saw more.
@@ -86,14 +94,25 @@ class CheckKycPhoto implements ShouldQueue
                     $result = $found;
                 }
 
+                // The number is there; one more reading may show the name or the
+                // date of birth this one missed.
+                if ($card && $result === DocumentPhotoCheck::OK) {
+                    return $after++ > 0 || AadhaarPhotoApproval::verdict($kyc, $seen) === AadhaarPhotoApproval::CLEAR;
+                }
+
                 return in_array($found, [DocumentPhotoCheck::OK, DocumentPhotoCheck::WRONG_NUMBER], true)
                     || ($found === DocumentPhotoCheck::NUMBER_UNREAD && $photo['number'] === null);
             }, $fixed ? 'eng' : 'eng+hin');
         } catch (LockedDocumentException) {
             $result = DocumentPhotoCheck::LOCKED;
+        } catch (RuntimeException $e) {
+            // Out of time on that extra reading: what was read still stands.
+            if ($result !== DocumentPhotoCheck::OK) {
+                throw $e;
+            }
         }
 
-        $this->finish($result);
+        $this->finish($result, $card ? $seen : null);
     }
 
     public function failed(?Throwable $e): void
@@ -101,16 +120,37 @@ class CheckKycPhoto implements ShouldQueue
         $this->finish(DocumentPhotoCheck::ERROR);
     }
 
-    private function finish(string $result): void
+    /** @param  string|null  $card  the text read off a karigar's Aadhaar, when it may settle the KYC */
+    private function finish(string $result, ?string $card = null): void
     {
-        $sentBack = DB::transaction(function () use ($result): ?KycDocument {
+        $settled = DB::transaction(function () use ($result, $card): ?KycDocument {
             $kyc = KycDocument::lockForUpdate()->find($this->kycId);
 
             if ($kyc === null || ($kyc->photo_checks[$this->key]['file'] ?? null) !== $this->file) {
                 return null;
             }
 
-            $kyc->photo_checks = [...$kyc->photo_checks, $this->key => ['file' => $this->file, 'result' => $result, 'checked_at' => now()->toIso8601String()]];
+            // Judged on what is on file now: the number, the name or the KYC
+            // itself may have changed while the photo was being read.
+            $verdict = $card !== null && AadhaarPhotoApproval::applies($kyc) ? AadhaarPhotoApproval::verdict($kyc, $card) : null;
+            $approve = $verdict === AadhaarPhotoApproval::CLEAR && AadhaarPhotoApproval::enabled();
+            $kyc->photo_checks = [...$kyc->photo_checks, $this->key => array_filter([
+                'file' => $this->file, 'result' => $result, 'checked_at' => now()->toIso8601String(),
+                'verdict' => $verdict, 'approved' => $approve ?: null,
+            ], fn ($value) => $value !== null)];
+
+            if ($approve) {
+                $kyc->fill([
+                    'auto_verified' => true,
+                    'status' => KycStatus::Verified,
+                    'reviewed_by' => null,
+                    'reviewed_at' => now(),
+                    'remarks' => null,
+                ])->save();
+
+                return $kyc;
+            }
+
             $remarks = $this->reasonToSendBack($kyc);
 
             if ($remarks === null) {
@@ -130,7 +170,11 @@ class CheckKycPhoto implements ShouldQueue
             return $kyc;
         });
 
-        $sentBack?->user?->notify(new KycReviewedNotification($sentBack));
+        if ($settled?->status === KycStatus::Verified) {
+            $settled->user?->workerProfile?->searchable();
+        }
+
+        $settled?->user?->notify(new KycReviewedNotification($settled));
     }
 
     /** What to tell the user, or null when the submission stays as it is. */

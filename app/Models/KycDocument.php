@@ -174,6 +174,18 @@ class KycDocument extends Model
     }
 
     /**
+     * What stands between the Aadhaar photo and an approval without an admin
+     * (an {@see AadhaarPhotoApproval} verdict), or `approved`; null when it was
+     * not weighed.
+     */
+    public function photoVerdict(string $key): ?string
+    {
+        $check = $this->photoResult($key) !== null ? $this->photo_checks[$key] : [];
+
+        return ($check['approved'] ?? false) ? 'approved' : ($check['verdict'] ?? null);
+    }
+
+    /**
      * Column holding one document's proof file.
      */
     public static function pathColumn(string $doc): string
@@ -242,7 +254,7 @@ class KycDocument extends Model
             return $entry + [
                 'number' => $number,
                 'has_file' => self::pathFor($this, $doc) !== null,
-                ...($forAdmin ? ['photo_check' => $this->photoResult($doc)] : []),
+                ...($forAdmin ? ['photo_check' => $this->photoResult($doc), 'photo_verdict' => $this->photoVerdict($doc)] : []),
                 'alternate' => null,
                 'check' => $this->checkSummary($doc, $forAdmin),
             ];

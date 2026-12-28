@@ -6,7 +6,7 @@ use App\Models\User;
 
 /** 27 Dec 2026: a company was saved as an email and had no legal name; both are now mandatory. */
 beforeEach(function () {
-    config(['scout.driver' => 'null', 'services.employer_setup_required' => true]);
+    config(['scout.driver' => 'null', 'services.employer_setup_required' => true, 'services.employer_kyc_at_sign_up_since' => '2099-01-01']);
     Setting::set('employer_verification_enabled', '1');
 });
 

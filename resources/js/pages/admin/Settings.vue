@@ -32,6 +32,7 @@ type SettingKey =
     | 'worker_verification_required'
     | 'kyc_auto_verify_enabled'
     | 'worker_kyc_photo_required'
+    | 'kyc_photo_auto_approve_enabled'
     | 'kyc_photo_send_back_enabled'
     | 'ai_job_check_enabled'
     | 'ai_auto_shortlist_enabled'
@@ -76,6 +77,7 @@ const form = reactive({
     worker_verification_required: props.settings.worker_verification_required,
     kyc_auto_verify_enabled: props.settings.kyc_auto_verify_enabled,
     worker_kyc_photo_required: props.settings.worker_kyc_photo_required,
+    kyc_photo_auto_approve_enabled: props.settings.kyc_photo_auto_approve_enabled,
     kyc_photo_send_back_enabled: props.settings.kyc_photo_send_back_enabled,
     ai_job_check_enabled: props.settings.ai_job_check_enabled,
     ai_auto_shortlist_enabled: props.settings.ai_auto_shortlist_enabled,
@@ -160,6 +162,15 @@ const toggles: { key: SettingKey; title: string; description: string }[] = [
             'there is nothing to check the number against. Verifying with DigiLocker never needs a photo. When off, the ' +
             'photo is optional. KYC already sent is not touched. Karigar app builds before 1.0.3 still show the photo ' +
             'as optional and ask for it only after Submit.',
+    },
+    {
+        key: 'kyc_photo_auto_approve_enabled',
+        title: 'Approve clear Aadhaar photos',
+        description:
+            'When on, a karigar’s Aadhaar photo is read on our own server (it never goes to an outside company) and approved ' +
+            'by itself when all of it is clear: it is an Aadhaar card, the full number is the one typed, the name is the ' +
+            'account’s name, the card is on no other account, and the age is 18 or more. Anything in doubt waits for you in ' +
+            'KYC Review with the reason. It cannot tell an edited photo from a real one; only DigiLocker can.',
     },
     {
         key: 'kyc_photo_send_back_enabled',

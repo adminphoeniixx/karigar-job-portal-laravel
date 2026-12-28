@@ -43,6 +43,7 @@ class AdminDocuments
                     // An Aadhaar number stays masked, as in KYC review.
                     'number' => $key === 'aadhaar' ? $kyc->masked_aadhaar : $photo['number'],
                     'photo_check' => $kyc->photoResult($key),
+                    'photo_verdict' => $kyc->photoVerdict($key),
                 ];
             }
 
@@ -58,7 +59,7 @@ class AdminDocuments
         }
 
         if ($user->isWorker() && filled($user->workerProfile?->resume_path)) {
-            $files[] = ['key' => 'resume', 'label' => 'Résumé', 'url' => route('admin.karigars.resume', $user), 'number' => null, 'photo_check' => null];
+            $files[] = ['key' => 'resume', 'label' => 'Résumé', 'url' => route('admin.karigars.resume', $user), 'number' => null, 'photo_check' => null, 'photo_verdict' => null];
         }
 
         return [

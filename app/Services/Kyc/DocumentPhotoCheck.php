@@ -139,6 +139,16 @@ final class DocumentPhotoCheck
         };
     }
 
+    /**
+     * The complete Aadhaar numbers on the photo, exactly as printed.
+     *
+     * @return list<string>
+     */
+    public static function aadhaarsOn(string $text): array
+    {
+        return self::numbersOn('aadhaar', $text);
+    }
+
     /** @return list<string> */
     private static function matches(string $pattern, string $text): array
     {

@@ -13,8 +13,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useAdminAccess } from '@/composables/useAdminAccess';
 import { useListFilters } from '@/composables/useListFilters';
 import { adminDateTime } from '@/lib/adminDate';
-import { photoText, photoTone, photoWrong } from '@/lib/kycPhoto';
-import type { PhotoCheck } from '@/lib/kycPhoto';
+import { photoText, photoTone, photoWrong, verdictText, verdictTone } from '@/lib/kycPhoto';
+import type { PhotoCheck, PhotoVerdict } from '@/lib/kycPhoto';
 
 interface DocSummary {
     type: 'aadhaar' | 'pan' | 'gst' | 'address_proof';
@@ -26,6 +26,8 @@ interface DocSummary {
     has_file: boolean;
     // What our own server read off the photo; null when it was not checked.
     photo_check: PhotoCheck | null;
+    // Why the photo alone did not approve it, or that it did (Aadhaar of a karigar only).
+    photo_verdict?: PhotoVerdict | null;
     alternate: { type: string; label: string; number: string | null; has_file: boolean; reason: string | null } | null;
     // What Decentro found; null when the number was not checked automatically.
     check: {
@@ -322,6 +324,7 @@ const docTone = (d: DocSummary) => {
                                 <CircleCheck v-else-if="d.photo_check === 'ok'" class="size-3.5 shrink-0" />
                                 {{ photoText[d.photo_check] }}
                             </div>
+                            <div v-if="d.photo_verdict" class="mt-1.5 rounded-lg px-2 py-1.5 text-xs font-medium" :class="verdictTone(d.photo_verdict)">{{ verdictText[d.photo_verdict] }}</div>
                             <template v-if="d.missing && d.alternate">
                                 <div class="mt-1 font-medium">Not available → {{ d.alternate.label }}</div>
                                 <div v-if="d.alternate.number" class="font-mono text-xs">{{ d.alternate.number }}</div>

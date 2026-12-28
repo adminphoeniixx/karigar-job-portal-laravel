@@ -5,11 +5,11 @@ import { computed, ref, watch } from 'vue';
 import PdfPreview from '@/components/PdfPreview.vue';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAdminAccess } from '@/composables/useAdminAccess';
-import { photoText, photoTone } from '@/lib/kycPhoto';
-import type { PhotoCheck } from '@/lib/kycPhoto';
+import { photoText, photoTone, verdictText, verdictTone } from '@/lib/kycPhoto';
+import type { PhotoCheck, PhotoVerdict } from '@/lib/kycPhoto';
 
 export interface AccountDocuments {
-    files: { key: string; label: string; url: string; number: string | null; photo_check: PhotoCheck | null }[];
+    files: { key: string; label: string; url: string; number: string | null; photo_check: PhotoCheck | null; photo_verdict: PhotoVerdict | null }[];
     // Documents with no photo, in words: "Aadhaar card: only the number, no photo".
     without_file: string[];
     digilocker: { state: 'verified' | 'opened' | 'failed' | 'not_used'; text: string } | null;
@@ -136,6 +136,7 @@ const tool = 'inline-flex size-9 items-center justify-center rounded-lg border b
             <div class="flex min-h-6 flex-wrap items-center gap-3 text-sm">
                 <span v-if="file?.number">Number given: <span class="font-mono font-semibold">{{ file.number }}</span></span>
                 <span v-if="file?.photo_check" class="rounded-lg px-2 py-1 text-xs font-medium" :class="photoTone(file.photo_check)">{{ photoText[file.photo_check] }}</span>
+                <span v-if="file?.photo_verdict" class="rounded-lg px-2 py-1 text-xs font-medium" :class="verdictTone(file.photo_verdict)">{{ verdictText[file.photo_verdict] }}</span>
                 <span
                     v-if="person.documents.digilocker && file?.key !== 'resume'"
                     class="rounded-lg px-2 py-1 text-xs font-medium"

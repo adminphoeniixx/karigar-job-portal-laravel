@@ -23,3 +23,10 @@ legal name cannot be changed there and a different one is refused (`422`).
 
 Accounts made before 28 Dec 2026, 5 PM IST (`EMPLOYER_KYC_AT_SIGN_UP_SINCE`)
 with a finished form are never held back.
+
+## "I don't have this"
+
+With no skip, a business without a GST number needs the way the website has:
+a toggle on every numbered document that sends `{doc}_missing: 1`,
+`{doc}_alt_type` (a key of that document's `alternates` in `/reference`),
+`{doc}_alt_number` and `{doc}_alt_doc` instead. The app has it again.

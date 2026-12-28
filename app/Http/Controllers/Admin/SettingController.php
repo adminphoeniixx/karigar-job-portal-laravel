@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Services\ApplicantAccess;
 use App\Services\Billing\Gst;
 use App\Services\JobModerator;
+use App\Services\Kyc\AadhaarPhotoApproval;
 use App\Services\Kyc\DecentroClient;
 use App\Services\Kyc\DigilockerClient;
 use App\Services\Kyc\KycAutoVerifier;
@@ -47,6 +48,7 @@ class SettingController extends Controller
                 ),
                 'kyc_auto_verify_enabled' => Setting::bool(KycAutoVerifier::ENABLED_KEY, true),
                 KycRequirements::WORKER_PHOTO_KEY => KycRequirements::photoRequired('worker'),
+                AadhaarPhotoApproval::ENABLED_KEY => AadhaarPhotoApproval::enabled(),
                 CheckKycPhoto::SEND_BACK_KEY => Setting::bool(CheckKycPhoto::SEND_BACK_KEY, false),
                 'ai_job_check_enabled' => JobModerator::enabled(),
                 // Without keys the auto-verify switch does nothing; the page says so.
@@ -93,6 +95,7 @@ class SettingController extends Controller
             'worker_verification_required' => ['sometimes', 'boolean'],
             'kyc_auto_verify_enabled' => ['sometimes', 'boolean'],
             KycRequirements::WORKER_PHOTO_KEY => ['sometimes', 'boolean'],
+            AadhaarPhotoApproval::ENABLED_KEY => ['sometimes', 'boolean'],
             CheckKycPhoto::SEND_BACK_KEY => ['sometimes', 'boolean'],
             'ai_job_check_enabled' => ['sometimes', 'boolean'],
             'ai_auto_shortlist_enabled' => ['required', 'boolean'],
@@ -117,7 +120,7 @@ class SettingController extends Controller
         if (isset($data['employer_verification_required'])) {
             Setting::set('employer_verification_required', $data['employer_verification_required'] ? '1' : '0');
         }
-        foreach (['worker_verification_required' => WorkerVerification::KEY, 'kyc_auto_verify_enabled' => KycAutoVerifier::ENABLED_KEY, CheckKycPhoto::SEND_BACK_KEY => CheckKycPhoto::SEND_BACK_KEY, KycRequirements::WORKER_PHOTO_KEY => KycRequirements::WORKER_PHOTO_KEY, EmployerVerification::UNLOCK_KEY => EmployerVerification::UNLOCK_KEY, 'ai_job_check_enabled' => JobModerator::ENABLED_KEY] as $field => $key) {
+        foreach (['worker_verification_required' => WorkerVerification::KEY, 'kyc_auto_verify_enabled' => KycAutoVerifier::ENABLED_KEY, AadhaarPhotoApproval::ENABLED_KEY => AadhaarPhotoApproval::ENABLED_KEY, CheckKycPhoto::SEND_BACK_KEY => CheckKycPhoto::SEND_BACK_KEY, KycRequirements::WORKER_PHOTO_KEY => KycRequirements::WORKER_PHOTO_KEY, EmployerVerification::UNLOCK_KEY => EmployerVerification::UNLOCK_KEY, 'ai_job_check_enabled' => JobModerator::ENABLED_KEY] as $field => $key) {
             if (isset($data[$field])) {
                 Setting::set($key, $data[$field] ? '1' : '0');
             }
