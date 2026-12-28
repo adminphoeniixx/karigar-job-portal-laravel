@@ -60,7 +60,7 @@ const failureLabel: Record<string, string> = {
     voicemail: 'An answering machine (voicemail) picked up, so we hung up',
     busy: 'On another call',
     declined: 'They cut the call',
-    empty_transcript: 'Picked up, but nothing was said',
+    empty_transcript: 'Picked up, but no talk was recorded (the AI may have had no voice)',
 };
 
 export const pill = (call: CallRow) => {

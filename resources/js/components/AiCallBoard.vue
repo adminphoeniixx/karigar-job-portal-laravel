@@ -2,7 +2,7 @@
 // The live board of the AI's KYC calls, above the lists: who is on the line or rung next, with
 // a running clock, who follows, and the whole day as one strip where a bar is a call.
 import { Link } from '@inertiajs/vue3';
-import { PhoneCall, PhoneOutgoing } from '@lucide/vue';
+import { AlertTriangle, PhoneCall, PhoneOutgoing } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AiCallDialog from '@/components/AiCallDialog.vue';
 import KycCallNote from '@/components/KycCallNote.vue';
@@ -28,6 +28,8 @@ interface Board {
     window: { start: string; end: string };
     live: BoardCall | null;
     line_busy: boolean;
+    // The AI has no voice, so no call goes out until it is back.
+    voice_down: { since: string; no_credit: boolean; reason: string } | null;
     next: BoardCall[];
     booked: number;
     today: { id: number; user: { id: number; name: string }; at: string; result: Result; seconds: number | null }[];
@@ -170,6 +172,19 @@ const press = (c: Board['today'][number]) => {
     <KycCallNote v-if="!allowed || (board && !board.on && !board.live && !next && !board.today.length)" :rule="rule" />
 
     <section v-else class="overflow-hidden rounded-2xl bg-sidebar text-white shadow-sm" aria-label="AI calls, live">
+        <div v-if="board?.voice_down" role="alert" class="flex items-start gap-3 bg-rose-600 px-5 py-4 text-sm md:px-6">
+            <AlertTriangle class="mt-0.5 size-5 shrink-0" />
+            <div>
+                <p class="font-semibold">
+                    {{ board.voice_down.no_credit ? 'AI calls are stopped: the voice company (Inworld) has no credit left' : 'AI calls are stopped: the AI’s voice is not working' }}
+                </p>
+                <p class="mt-0.5 text-white/90">
+                    Since {{ when(board.voice_down.since) }}. Nobody is being rung, and the booked calls keep their place.
+                    {{ board.voice_down.no_credit ? 'Add credit in the Inworld account whose key the calls use.' : `The voice company answered: ${board.voice_down.reason || 'nothing'}.` }}
+                    The voice is tried again every 10 minutes in calling hours, and calls start again by themselves once it works.
+                </p>
+            </div>
+        </div>
         <div class="grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
             <!-- Now, or next -->
             <div class="flex min-h-40 flex-col justify-center gap-1 p-5 md:p-6">

@@ -215,6 +215,10 @@ class InterviewReminders
             return $call;
         }
 
+        if (CallLine::closed()) {
+            return $call;
+        }
+
         $script = InterviewReminderScript::for($application);
 
         $taken = CallLine::take(fn () => $call->update([

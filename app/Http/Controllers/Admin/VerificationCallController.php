@@ -13,6 +13,7 @@ use App\Services\Screening\CallLine;
 use App\Services\Screening\CallPreferences;
 use App\Services\Screening\CallRecordings;
 use App\Services\Screening\VoiceAgent;
+use App\Services\Screening\VoiceHealth;
 use App\Services\Verification\CallAnalysis;
 use App\Services\Verification\VerificationCalls;
 use App\Support\AdminList;
@@ -168,6 +169,7 @@ class VerificationCallController extends Controller
             ->orderByRaw('coalesce(started_at, scheduled_at)')
             ->get(['id', 'user_id', 'status', 'response', 'duration_seconds', 'started_at', 'scheduled_at']);
         [$start, $end] = CallPreferences::defaults()->window();
+        $voice = VoiceHealth::down();
 
         return response()->json([
             'now' => now()->toIso8601String(),
@@ -175,7 +177,12 @@ class VerificationCallController extends Controller
             'window' => ['start' => $start, 'end' => $end],
             'live' => $live ? $this->boardCall($live) : null,
             // Our one line can also be taken by an employer's screening call.
-            'line_busy' => $live === null && CallLine::busy(),
+            'line_busy' => $live === null && $voice === null && CallLine::busy(),
+            'voice_down' => $voice === null ? null : [
+                'since' => $voice['since']->toIso8601String(),
+                'no_credit' => $voice['no_credit'],
+                'reason' => $voice['reason'],
+            ],
             'next' => $booked()->with($with)
                 // The order the sweep dials in.
                 ->orderByRaw('case when scheduled_at <= ? and source = ? then 0 else 1 end', [now(), 'admin'])

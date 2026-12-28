@@ -38,6 +38,8 @@ from livekit import api
 from livekit.agents import (
     Agent,
     AgentSession,
+    APIConnectOptions,
+    APIStatusError,  # noqa: F401 - what a refusing vendor raises; the tests use it
     JobContext,
     WorkerOptions,
     cli,
@@ -312,6 +314,40 @@ def build_llm() -> llm_module.LLM:
     )
 
 
+async def voice_problem(meta: dict[str, Any]) -> str | None:
+    """
+    Why the AI could not speak on this call, or None when it can.
+
+    Tried before dialling. On 2026-12-28 the voice vendor's credit ran out and
+    the calls went on: people picked up to silence. Asked for as one short clip,
+    not over the call's streaming socket, because that one hides the vendor's
+    status (a 402 comes back as "Connection error"). Two tries, so that one
+    dropped request does not hold the calls up.
+    """
+    problem = ""
+
+    for _ in range(2):
+        try:
+            voice = build_tts(meta)
+
+            try:
+                clip = voice.synthesize("जी", conn_options=APIConnectOptions(max_retry=0, timeout=8))
+                frame = await asyncio.wait_for(clip.collect(), timeout=10)
+            finally:
+                await voice.aclose()
+
+            if frame.duration > 0:
+                return None
+
+            problem = "no sound came back"
+        except Exception as e:  # noqa: BLE001 - whatever it is, there is no voice
+            status = getattr(e, "status_code", None)
+            words = getattr(e, "message", "") or str(e) or type(e).__name__
+            problem = f"{status} {words}" if status and status > 0 else words
+
+    return problem[:180]
+
+
 async def entrypoint(ctx: JobContext) -> None:
     meta: dict[str, Any] = load_metadata(ctx)
     # No dial block means nobody is being rung: we are in console mode or an
@@ -324,6 +360,13 @@ async def entrypoint(ctx: JobContext) -> None:
     if dial is None:
         logger.info("rehearsal mode — no phone line, talking to whoever is here")
         await converse(ctx, meta, call_id)
+        return
+
+    # No voice, no call. Laravel books it again and holds the others.
+    if problem := await voice_problem(meta):
+        logger.error("no voice, not dialling: %s", problem, extra={"call_id": call_id})
+        await report(call_id, status="failed", failure_reason=f"voice_down: {problem}")
+        ctx.shutdown()
         return
 
     # Dial from here rather than from Laravel so the agent is already in the

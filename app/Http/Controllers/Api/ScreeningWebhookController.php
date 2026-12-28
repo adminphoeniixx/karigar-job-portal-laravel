@@ -10,6 +10,7 @@ use App\Models\VerificationCall;
 use App\Services\Screening\CallRecordings;
 use App\Services\Screening\InterviewReminders;
 use App\Services\Screening\ScreeningService;
+use App\Services\Screening\VoiceHealth;
 use App\Services\Verification\VerificationCalls;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,6 +41,15 @@ class ScreeningWebhookController extends Controller
         }
 
         $result = $screening->agent()->parseWebhook($payload);
+
+        $rung = collect([ScreeningCall::class, VerificationCall::class, InterviewReminderCall::class])
+            ->map(fn (string $model) => $model::where('provider_call_id', $result->providerCallId)->first())
+            ->first(fn ($call) => $call !== null);
+
+        // The AI had no voice, so nobody was rung: the call is booked again.
+        if ($rung !== null && VoiceHealth::note($rung, $result)) {
+            return response()->json(['handled' => true]);
+        }
 
         // "They picked up": only the status moves, so the apps can say "On
         // call" instead of "Dialing" for the whole call. Nothing is finished,

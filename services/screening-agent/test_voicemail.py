@@ -128,5 +128,34 @@ class Calls(unittest.IsolatedAsyncioTestCase):
         delete.assert_not_awaited()
 
 
+class Voice(unittest.IsolatedAsyncioTestCase):
+    """No voice, no call: tried before the phone rings."""
+
+    async def dial(self, *clips):
+        voice = NS(aclose=mock.AsyncMock(), synthesize=lambda *_, **__: NS(collect=mock.AsyncMock(side_effect=[clips_left.pop(0)])))
+        clips_left, dialled = list(clips), mock.AsyncMock()
+        report, converse = mock.AsyncMock(), mock.AsyncMock()
+        ctx = NS(
+            connect=mock.AsyncMock(), shutdown=mock.Mock(), api=NS(sip=NS(create_sip_participant=dialled)),
+            wait_for_participant=mock.AsyncMock(return_value=NS(identity="worker")),
+        )
+        meta = {"room": "r", "dial": {"sip_trunk_id": "t", "sip_call_to": "+910000000000", "participant_identity": "worker", "participant_name": "x"}}
+
+        with mock.patch.multiple(agent, load_metadata=lambda _: meta, build_tts=lambda _: voice, report=report, converse=converse):
+            await agent.entrypoint(ctx)
+
+        return dialled, report
+
+    async def test_no_credit_rings_nobody(self):
+        refused = agent.APIStatusError("Payment Required", status_code=402)
+        dialled, report = await self.dial(refused, refused)
+        dialled.assert_not_awaited()
+        report.assert_awaited_once_with("r", status="failed", failure_reason="voice_down: 402 Payment Required")
+
+    async def test_one_dropped_request_does_not_stop_the_call(self):
+        dialled, _ = await self.dial(OSError("reset"), NS(duration=0.4))
+        dialled.assert_awaited_once()
+
+
 if __name__ == "__main__":
     unittest.main()

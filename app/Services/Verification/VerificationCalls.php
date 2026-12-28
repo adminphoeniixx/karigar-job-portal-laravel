@@ -630,7 +630,7 @@ class VerificationCalls
         $placed = 0;
 
         foreach ($due as $call) {
-            if ($placed > 0 || CallLine::busy() || CallLine::employerCallWaiting()) {
+            if ($placed > 0 || CallLine::closed() || CallLine::busy() || CallLine::employerCallWaiting()) {
                 break;
             }
 

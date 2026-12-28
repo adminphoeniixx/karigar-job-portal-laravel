@@ -60,7 +60,7 @@ Artisan::command('screening:place-due', function (ScreeningService $screening) {
 
     foreach ($due as $call) {
         // One number, one call at a time: the rest wait for the next minute.
-        if (CallLine::busy()) {
+        if (CallLine::closed() || CallLine::busy()) {
             break;
         }
 

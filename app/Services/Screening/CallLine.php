@@ -6,6 +6,7 @@ use App\Enums\ScreeningCallStatus;
 use App\Models\InterviewReminderCall;
 use App\Models\ScreeningCall;
 use App\Models\VerificationCall;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -27,9 +28,19 @@ class CallLine
 
     private const ON_THE_LINE = [ScreeningCallStatus::Queued, ScreeningCallStatus::Dialing, ScreeningCallStatus::InProgress];
 
+    /** Whether the next call has to wait: somebody is on the line, or the AI has no voice. */
     public static function busy(): bool
     {
-        return collect(self::queries())->contains(fn (Builder $calls) => $calls->exists());
+        return VoiceHealth::held() || collect(self::queries())->contains(fn (Builder $calls) => $calls->exists());
+    }
+
+    /**
+     * Whether it is outside calling hours. A booked call is always given a time
+     * inside them, but one that had to wait can come up after closing.
+     */
+    public static function closed(): bool
+    {
+        return CallPreferences::defaults()->nextCallableTime(CarbonImmutable::now())->isFuture();
     }
 
     /**
