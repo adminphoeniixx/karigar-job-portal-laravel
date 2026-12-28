@@ -57,6 +57,7 @@ const failureLabel: Record<string, string> = {
     no_report: 'The voice server sent no result for this call',
     no_answer: 'Nobody picked up, or the phone was off',
     answer_timeout: 'Nobody picked up',
+    voicemail: 'An answering machine (voicemail) picked up, so we hung up',
     busy: 'On another call',
     declined: 'They cut the call',
     empty_transcript: 'Picked up, but nothing was said',

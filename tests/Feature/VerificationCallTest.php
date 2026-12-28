@@ -646,6 +646,18 @@ it('closes a call whose result never came, and rings again only if nobody had pi
         ->and($service->blocker($talked->user->fresh()))->toBeNull();
 });
 
+it('takes a voicemail for a missed call and rings again', function () {
+    $call = app(VerificationCalls::class)->call(unverifiedKarigar(), 'admin', $this->admin);
+
+    $this->postJson('/api/v1/webhooks/screening-call', [
+        'call_id' => $call->provider_call_id, 'status' => 'no_answer', 'failure_reason' => 'voicemail',
+        'transcript' => 'user: Please leave a message after the tone.', 'duration_seconds' => 9,
+    ], ['X-Screening-Signature' => 'test-secret'])->assertOk();
+
+    expect($call->refresh())->status->toBe(ScreeningCallStatus::NoAnswer)->failure_reason->toBe('voicemail')->outcome->toBeNull()
+        ->and(VerificationCall::whereKeyNot($call->id)->sole())->attempt->toBe(2)->status->toBe(ScreeningCallStatus::Scheduled);
+});
+
 it('counts a phone nobody answered as not picked up, not as a failure of ours', function (string $said, ScreeningCallStatus $status, string $reason) {
     $result = app(LiveKitVoiceAgent::class)->parseWebhook(['call_id' => 'screening-kyc-1-x', 'status' => 'failed', 'failure_reason' => $said]);
 

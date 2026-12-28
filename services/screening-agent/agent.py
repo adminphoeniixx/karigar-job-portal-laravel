@@ -25,6 +25,7 @@ from logging.handlers import RotatingFileHandler
 import os
 import re
 import time
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -400,6 +401,37 @@ def _held_back(buffer: str) -> int:
     return 0
 
 
+# What an answering machine says and a person on the phone does not. The Hindi
+# speech model writes an English greeting in Devanagari ("ट्रू कॉलर वॉइसमेल.
+# प्लीज़ लीव योर म…", call #94, 2026-12-28), so both scripts are here. Whole
+# phrases, never single words like "message" or "record": hanging up on a
+# karigar is far worse than two minutes spent on a machine.
+VOICEMAIL = re.compile(
+    unicodedata.normalize("NFC", r"voice\s?-?mail|answering machine|\bmail\s?box\b"
+    r"|(?:after|at) the (?:tone|beep)"
+    r"|(?:leave|record) (?:me |us )?(?:a|your|the) (?:\w+ )?(?:message|voice)"
+    r"|person you(?:'re| are| have)? (?:are )?(?:trying|called|calling)"
+    r"|call has been forwarded"
+    r"|(?:वॉ|वा|वो|व्वा)(?:इस|यस|इज़|यज)\s?-?मे(?:ल|इल)|मेल\s?बॉक्स"
+    r"|(?:आफ्टर|एट|ऐट) (?:द|दी) (?:टोन|बीप)"
+    r"|(?:लीव|रिकॉर्ड) (?:अ|ए|योर|यौर|युअर) (?:मै|मे|वॉ)"
+    r"|(?:टोन|बीप) के बाद"
+    r"|(?:संदेश|सन्देश|मैसेज) (?:छोड़ें|छोड़िए|छोड़िये|रिकॉर्ड करें|रिकॉर्ड कीजिए)"
+    r"|आप जिस (?:व्यक्ति|नंबर|ग्राहक|उपभोक्ता|सब्सक्राइबर).*(?:उपलब्ध नहीं|संपर्क|स्विच|नेटवर्क|पहुँच|पहुंच)"),
+    re.IGNORECASE,
+)
+
+# A machine speaks first. Past this, the word is a person's own.
+VOICEMAIL_WINDOW = 60.0
+
+
+def is_voicemail(heard: str) -> bool:
+    # "ड़" and friends come as one character or as two; compare them alike.
+    text = unicodedata.normalize("NFC", heard).replace("\u2019", "'")
+
+    return VOICEMAIL.search(re.sub(r"[\s.,!?।]+", " ", text)) is not None
+
+
 class ScreeningAgent(Agent):
     """
     The agent, with the model's text scrubbed on its way out.
@@ -663,11 +695,46 @@ async def converse(ctx: JobContext, meta: dict[str, Any], call_id: str | None) -
 
     session.on("close", on_close)
 
+    # An answering machine: hang up at once instead of asking it, over and
+    # over, whether it opened the account (140 seconds of call #94). Read from
+    # the live transcript, not left to the model, which takes it for a person
+    # on a bad line.
+    voicemail = asyncio.Event()
+    heard: list[str] = []
+
+    def on_transcript(ev: Any) -> None:
+        text = getattr(ev, "transcript", "") or ""
+
+        if voicemail.is_set() or time.monotonic() - talk_started > VOICEMAIL_WINDOW:
+            return
+
+        # A greeting read out in pieces still makes one sentence.
+        if is_voicemail(" ".join([*heard, text])):
+            heard.append(text)
+            logger.info("reached a voicemail; hanging up", extra={"call_id": call_id})
+            voicemail.set()
+        elif getattr(ev, "is_final", False):
+            heard.append(text)
+
+    session.on("user_input_transcribed", on_transcript)
+
     # The fixed opening line. Said, not generated, so every worker hears the
     # same introduction and the same check that it is the right person.
-    await session.say(meta["greeting"], allow_interruptions=True)
+    # Not waited out on a machine: it is hung up on mid-greeting.
+    greeting = asyncio.create_task(_say(session, meta["greeting"]))
+    await asyncio.wait(
+        [greeting, voiced := asyncio.create_task(voicemail.wait())],
+        return_when=asyncio.FIRST_COMPLETED,
+    )
+    voiced.cancel()
+
+    if greeting.done():
+        greeting.result()
+    else:
+        greeting.cancel()
 
     waits = [
+        asyncio.create_task(voicemail.wait()),
         asyncio.create_task(disconnected.wait()),
         asyncio.create_task(finished.wait()),
         asyncio.create_task(broken.wait()),
@@ -697,7 +764,7 @@ async def converse(ctx: JobContext, meta: dict[str, Any], call_id: str | None) -
     # worth waiting on when we are the ones ending the call — the agent chose
     # to, or the backstop fired: if the worker already hung up there is nobody
     # left to hear it.
-    if (finished.is_set() or timed_out) and not disconnected.is_set() and not broken.is_set():
+    if (finished.is_set() or timed_out) and not voicemail.is_set() and not disconnected.is_set() and not broken.is_set():
         # Stop listening before waiting. The goodbye used to be as
         # interruptible as any other reply, so a worker saying "ठीक है, ठीक
         # है" over it — four words, past the interruption threshold — stopped
@@ -760,7 +827,9 @@ async def converse(ctx: JobContext, meta: dict[str, Any], call_id: str | None) -
         # can hold audio for most of a second. Two seconds of slack keeps the
         # last word of the goodbye; a moment of silence before the click is
         # what a person leaves anyway.
-        await asyncio.sleep(2)
+        # A machine gets no such courtesy.
+        if not voicemail.is_set():
+            await asyncio.sleep(2)
 
         try:
             await ctx.api.room.delete_room(api.DeleteRoomRequest(room=ctx.room.name))
@@ -790,7 +859,17 @@ async def converse(ctx: JobContext, meta: dict[str, Any], call_id: str | None) -
     # closed, so audio.ogg is complete, and a slow or failed upload cannot cost
     # the call its outcome.
     async def finish() -> None:
-        if broken.is_set():
+        if voicemail.is_set():
+            # Nobody was reached: a missed call, which Laravel rings again and
+            # never charges for. No model needed to read that.
+            await report(
+                call_id,
+                status="no_answer",
+                failure_reason="voicemail",
+                transcript=transcript_of(session) or "user: " + " ".join(heard),
+                duration_seconds=talk_seconds,
+            )
+        elif broken.is_set():
             await report(
                 call_id,
                 status="failed",
@@ -806,6 +885,18 @@ async def converse(ctx: JobContext, meta: dict[str, Any], call_id: str | None) -
     ctx.shutdown()
 
 
+async def _say(session: AgentSession, text: str) -> None:
+    await session.say(text, allow_interruptions=True)
+
+
+def transcript_of(session: AgentSession) -> str:
+    return "\n".join(
+        f"{item.role}: {item.text_content}"
+        for item in session.history.items
+        if getattr(item, "text_content", None)
+    )
+
+
 async def extract(session: AgentSession, meta: dict[str, Any]) -> dict[str, Any]:
     """
     Turn the conversation into the fields Laravel stores.
@@ -814,11 +905,7 @@ async def extract(session: AgentSession, meta: dict[str, Any]) -> dict[str, Any]
     the agent's job during the call is to sound like a person, and asking it to
     emit JSON while talking makes it stilted.
     """
-    transcript = "\n".join(
-        f"{item.role}: {item.text_content}"
-        for item in session.history.items
-        if getattr(item, "text_content", None)
-    )
+    transcript = transcript_of(session)
 
     if not transcript.strip():
         return {"status": "failed", "failure_reason": "empty_transcript"}
