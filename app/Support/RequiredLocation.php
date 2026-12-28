@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\User;
 use App\Models\WorkerProfile;
+use App\Rules\PersonName;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -18,10 +19,10 @@ class RequiredLocation
         return $profile === null || blank($profile->state) || blank($profile->city);
     }
 
-    /** Sign-up was left unfinished: the app opens its sign-up form again. */
+    /** Sign-up was left unfinished (no name, place or work): the app opens its sign-up form again. */
     public static function signUpUnfinished(User $user): bool
     {
-        return $user->isWorker() && (self::missing($user->workerProfile) || empty($user->workerProfile->skills));
+        return $user->isWorker() && (! PersonName::isReal($user->name) || self::missing($user->workerProfile) || empty($user->workerProfile->skills));
     }
 
     /**
@@ -39,14 +40,14 @@ class RequiredLocation
 
     /**
      * State and city on the profile form: never emptied once saved, and asked
-     * for with the form's main answers until then. A single switch or pay
-     * change still saves without them.
+     * for with the skills until then. The name (first sign-up step), a single
+     * switch or a pay change still saves without them.
      *
      * @return array<string, list<string>>
      */
     public static function rules(User $user): array
     {
-        $need = self::missing($user->workerProfile) ? ['required_with:name,skills'] : ['sometimes', 'required'];
+        $need = self::missing($user->workerProfile) ? ['required_with:skills'] : ['sometimes', 'required'];
 
         return [
             'state' => [...$need, 'nullable', 'string', 'max:100'],

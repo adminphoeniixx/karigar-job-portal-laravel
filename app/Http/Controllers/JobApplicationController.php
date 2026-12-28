@@ -9,6 +9,7 @@ use App\Models\JobApplication;
 use App\Models\JobListing;
 use App\Models\Review;
 use App\Notifications\NewApplicationNotification;
+use App\Rules\PersonName;
 use App\Services\DatabaseShortlist;
 use App\Services\Screening\ScreeningService;
 use App\Support\RequiredLocation;
@@ -86,6 +87,10 @@ class JobApplicationController extends Controller
         }
 
         $worker = $request->user();
+
+        if (! PersonName::isReal($worker->name)) {
+            return to_route('worker.setup')->with('toast', ['type' => 'error', 'message' => PersonName::askMessage()]);
+        }
 
         if (RequiredLocation::missing($worker->workerProfile)) {
             return to_route('worker.setup')->with('toast', ['type' => 'error', 'message' => RequiredLocation::askMessage()]);

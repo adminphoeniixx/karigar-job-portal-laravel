@@ -13,13 +13,14 @@ import { minutes } from '@/lib/kycCall';
 interface BoardCall {
     id: number;
     user: { id: number; name: string };
+    name_missing: boolean;
     role: 'karigar' | 'employer';
     city: string | null;
     attempt: number;
     at: string;
 }
 
-type Result = 'positive' | 'neutral' | 'negative' | 'missed' | 'failed' | 'live' | 'booked';
+type Result = 'positive' | 'neutral' | 'negative' | 'unclear' | 'missed' | 'failed' | 'live' | 'booked';
 
 interface Board {
     now: string;
@@ -142,6 +143,7 @@ const looks: Record<Result, { label: string; bar: string }> = {
     positive: { label: 'Positive', bar: 'bg-emerald-400' },
     neutral: { label: 'Neutral', bar: 'bg-amber-400' },
     negative: { label: 'Negative', bar: 'bg-rose-400' },
+    unclear: { label: 'No clear answer', bar: 'bg-sky-400' },
     missed: { label: 'Not picked up', bar: 'bg-white/55' },
     failed: { label: 'Could not be placed', bar: 'bg-white/25' },
     live: { label: 'On the line', bar: 'bg-orange-400 animate-pulse motion-reduce:animate-none' },
@@ -149,7 +151,7 @@ const looks: Record<Result, { label: string; bar: string }> = {
 };
 // A longer talk is a taller bar; a phone nobody took stays short.
 const height = (c: Board['today'][number]) =>
-    ['positive', 'neutral', 'negative'].includes(c.result) ? Math.min(100, 45 + (c.seconds ?? 0) / 4) : c.result === 'live' ? 100 : c.result === 'booked' ? 12 : 28;
+    ['positive', 'neutral', 'negative', 'unclear'].includes(c.result) ? Math.min(100, 45 + (c.seconds ?? 0) / 4) : c.result === 'live' ? 100 : c.result === 'booked' ? 12 : 28;
 const counts = computed(() =>
     (Object.keys(looks) as Result[])
         .map((key) => ({ key, ...looks[key], n: board.value?.today.filter((c) => c.result === key).length ?? 0 }))
@@ -185,7 +187,7 @@ const press = (c: Board['today'][number]) => {
                         <div class="text-4xl font-bold tabular-nums md:text-5xl">{{ spell(-secondsTo(board.live.at)) }}</div>
                     </div>
                     <p class="text-sm text-white/60">
-                        {{ [board.live.role === 'employer' ? 'Employer' : 'Karigar', board.live.city, `try ${board.live.attempt}`].filter(Boolean).join(' · ') }} · since {{ when(board.live.at) }}
+                        <span v-if="board.live.name_missing" class="font-medium text-amber-300">Name not filled yet · </span>{{ [board.live.role === 'employer' ? 'Employer' : 'Karigar', board.live.city, `try ${board.live.attempt}`].filter(Boolean).join(' · ') }} · since {{ when(board.live.at) }}
                     </p>
                 </template>
 
@@ -197,7 +199,7 @@ const press = (c: Board['today'][number]) => {
                         <div v-else class="text-xl font-bold">{{ board.line_busy ? 'Waiting for the line' : 'Dialling…' }}</div>
                     </div>
                     <p class="text-sm text-white/60">
-                        {{ [next.role === 'employer' ? 'Employer' : 'Karigar', next.city, `try ${next.attempt}`].filter(Boolean).join(' · ') }} · at {{ when(next.at) }}
+                        <span v-if="next.name_missing" class="font-medium text-amber-300">Name not filled yet · </span>{{ [next.role === 'employer' ? 'Employer' : 'Karigar', next.city, `try ${next.attempt}`].filter(Boolean).join(' · ') }} · at {{ when(next.at) }}
                         <template v-if="board.line_busy"> · an employer's AI call is on the line</template>
                     </p>
                 </template>
@@ -218,7 +220,7 @@ const press = (c: Board['today'][number]) => {
                     <li v-for="c in following" :key="c.id" class="flex items-center gap-3">
                         <span class="w-28 shrink-0 text-white/60 tabular-nums">{{ when(c.at) }}</span>
                         <Link :href="`/admin/${c.role}s/${c.user.id}`" class="min-w-0 flex-1 truncate font-medium hover:underline">{{ c.user.name }}</Link>
-                        <span class="hidden max-w-32 truncate text-white/60 sm:block">{{ c.role === 'employer' ? 'Employer' : c.city }}</span>
+                        <span class="hidden max-w-32 truncate text-white/60 sm:block">{{ c.name_missing ? 'No name yet' : c.role === 'employer' ? 'Employer' : c.city }}</span>
                         <span v-if="c.attempt > 1" class="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-xs">try {{ c.attempt }}</span>
                     </li>
                     <li v-if="board && !following.length" class="text-white/60">Nobody else is waiting.</li>

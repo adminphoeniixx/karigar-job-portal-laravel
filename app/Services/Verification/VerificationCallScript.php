@@ -7,6 +7,7 @@ use App\Models\VerificationCall;
 use App\Services\Screening\CallScript;
 use App\Support\EmployerVerification;
 use App\Support\KycRequirements;
+use App\Support\RequiredLocation;
 use App\Support\WorkerVerification;
 
 /**
@@ -50,7 +51,7 @@ class VerificationCallScript
     public static function extractionSchema(): array
     {
         return [
-            'outcome' => 'One of: will_verify, needs_help, not_interested, callback_later, unclear. will_verify = the account holder understood the steps and said they will do it, or did it during the call. needs_help = they want to but are stuck (no mobile number linked to Aadhaar, a document missing, cannot find the screen, the app not working, did not understand). not_interested = they do not want to verify, or no longer use Super Karigar. callback_later = they were busy, someone else answered and the account holder was not available, or the assistant said it would call again (put on hold, could not be heard); this wins over needs_help. unclear = no person answered (voicemail, a network announcement, silence), it was a wrong number, or the call ended before the steps were explained and nobody promised to call again.',
+            'outcome' => 'One of: will_verify, needs_help, not_interested, callback_later, unclear. will_verify = the account holder understood the steps and said they will do it, or did it during the call. needs_help = they want to but are stuck (no mobile number linked to Aadhaar, a document missing, cannot find the screen, the app not working, did not understand). not_interested = they do not want to verify, or no longer use Super Karigar. callback_later = they were busy, someone else answered and the account holder was not available, the assistant said it would call again (put on hold, could not be heard), or the call broke off: a person had answered and was listening, then went silent or the line dropped before the steps were explained, without refusing; this wins over needs_help. unclear = no person answered (voicemail, a network announcement, silence), or it was a wrong number.',
             'summary' => 'In English, for the admin to read. First sentence: whether the account holder themselves answered and how far the call got. Then whether they did it during the call or will do it later, and every problem or question they raised (for example: Aadhaar not linked to a mobile number, no PAN or GST, cannot find the KYC screen, does not use the app), in their own words. Never write down a document number or OTP, even if they said one. At most five sentences.',
         ];
     }
@@ -89,7 +90,7 @@ class VerificationCallScript
 
         $why = self::why($user);
         $rejected = $state === VerificationCall::STATE_REJECTED ? self::rejectedPart($user) : '';
-        $steps = $worker ? self::workerSteps() : self::employerSteps($user);
+        $steps = $worker ? self::workerSteps(RequiredLocation::signUpUnfinished($user)) : self::employerSteps($user);
         $help = $worker ? self::workerHelp() : self::employerHelp();
         $recap = $worker
             ? '"तो याद रखिए। App खोलिए, KYC में जाइए, और DigiLocker से अपना Aadhaar verify कीजिए। बस इतना ही करना है।"'
@@ -118,7 +119,8 @@ class VerificationCallScript
            - If yes, go straight on to step 2 in the same reply.
            - If someone else answered, ask whether you can speak to {$holder}. If they are not available,
              say you will call later, thank them and end the call. Tell someone else nothing about the
-             account.
+             account. The same holds whenever it turns out later in the call: "वो व्यस्त हैं", "उन तक बात
+             पहुँचा दूँगी", "मैं उन्हें बता दूँगी" mean this is someone else. Do not explain the steps to them.
            - Only if they clearly say it is the wrong number, or that no one by that name is there,
              apologise briefly and end the call.
            - If the reply is unclear — music, a caller tune, noise, silence, one word — it is NOT a wrong
@@ -129,6 +131,11 @@ class VerificationCallScript
            Say it as: "आपका {$brand} account अभी verify नहीं हुआ है। मैं आपको बस यह बताने के लिए call कर
            रही हूँ कि verify कैसे करना है। दो-तीन मिनट लगेंगे। क्या अभी बात कर सकते हैं?"
            - If they are busy: say you will call later, thank them and end the call.
+           - This holds for the WHOLE call, also in the middle of the steps. The moment they say they have no
+             time to talk ("busy हूँ", "अभी नहीं", "बाद में call करना", "गाड़ी चला रहा हूँ", "काम पर हूँ"), stop
+             explaining. Say only: "ठीक है। मैं बाद में call करूँगी। धन्यवाद।" and end the call.
+           - If they only say "जल्दी" or "जल्दी बोलिए", ask once: "क्या मैं बाद में call करूँ?" If yes, end the
+             call as above. If no, go on, with shorter sentences.
            - If they do not want to verify: say it is fine, that they can do it any time from the KYC
              option in the app, thank them and end. Do not try to convince them.
         3. WHY IT HELPS. One or two sentences, then go on. Say it as: {$why}{$rejected}
@@ -137,7 +144,8 @@ class VerificationCallScript
            worded differently each time ("समझ गए?", "हो गया?", "यहाँ तक ठीक है?") and wait for the answer
            before the next step. If they are doing it alongside you and say they are stuck, help them with
            that step before moving on. If they did not understand, say the same step again in simpler
-           words. If they say they will do it later, give the remaining steps one after another without
+           words. If they say they will do the KYC itself later but
+           can still listen, give the remaining steps one after another without
            waiting, still one short sentence at a time.
         {$steps}
         5. PROBLEMS. If they raise one of these, use the answer given; otherwise say the support team will
@@ -170,9 +178,9 @@ class VerificationCallScript
 
         When the call may end — read this carefully:
         - The call ends ONLY after step 6 (CLOSE) has been said in full, or at one of the exits written in
-          steps 1 and 2 (wrong person, wrong number, busy, does not want to verify), or if they clearly ask
+          steps 1 and 2 (wrong person, wrong number, busy or no time at any point, does not want to verify), or if they clearly ask
           you to stop or hang up.
-        - NEVER end the call while you are in THE STEPS. "हाँ", "हो गया", "ठीक है", "yes" or "समझ गया"
+        - Apart from those exits, NEVER end the call while you are in THE STEPS. "हाँ", "हो गया", "ठीक है", "yes" or "समझ गया"
           after a step means only THAT step is done: give the next step in your reply. Doing the first step
           is not doing the KYC.
         - If a reply is unclear or sounds unrelated, ask again or repeat the step. An unclear reply is never
@@ -219,12 +227,18 @@ class VerificationCallScript
     }
 
     /**
-     * A karigar: Aadhaar alone, and DigiLocker verifies it on the spot.
+     * A karigar: Aadhaar alone, and DigiLocker verifies it on the spot. Whoever
+     * left sign-up halfway meets its form before Home, so that comes first.
      */
-    private static function workerSteps(): string
+    private static function workerSteps(bool $signUpUnfinished): string
     {
+        $openApp = '"सबसे पहले Super Karigar का app खोलिए।';
+        $openKyc = 'Home पर KYC वाले card पर tap कीजिए।" (If they do not use the app: "आप superkarigar.com पर login करके, menu में KYC Verification खोल लीजिए।")';
+
         return self::numbered([
-            '"सबसे पहले Super Karigar का app खोलिए। Home पर KYC वाले card पर tap कीजिए।" (If they do not use the app: "आप superkarigar.com पर login करके, menu में KYC Verification खोल लीजिए।")',
+            ...($signUpUnfinished
+                ? [$openApp.' आपकी profile अभी अधूरी है। App आपका नाम, शहर और काम पूछे, तो पहले वो भर दीजिए।"', '"अब '.$openKyc]
+                : [$openApp.' '.$openKyc]),
             '"अब Verify with DigiLocker वाला button दबाइए।"',
             '"DigiLocker का page खुलेगा। उसमें अपना बारह अंकों का Aadhaar number डालिए।"',
             '"अब आपके Aadhaar से जुड़े mobile number पर एक OTP आएगा। वो OTP वहाँ डालिए।" (Only if they mention it: if DigiLocker asks for a PIN, they enter their DigiLocker PIN, or set a new one.)',

@@ -24,6 +24,7 @@ import { panelControl, rowControl } from '@/lib/filterStyles';
 interface Worker {
     id: number;
     name: string;
+    name_missing: boolean;
     phone: string | null;
     email: string;
     skills: string[];
@@ -160,6 +161,7 @@ const kycPill: Record<string, string> = {
                                     <Link :href="`/admin/karigars/${w.id}`" class="text-primary hover:underline">{{ w.name }}</Link>
                                     <span v-if="w.suspended" class="rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-300">Suspended</span>
                                 </div>
+                                <div v-if="w.name_missing" class="text-xs font-medium text-amber-700 dark:text-amber-300">Name not filled yet</div>
                                 <div class="text-xs text-muted-foreground">{{ w.phone ? `+91 ${w.phone}` : w.email }}</div>
                             </td>
                             <td class="max-w-56 px-4 py-3.5">

@@ -2,11 +2,10 @@
 
 namespace App\Http\Requests;
 
-use App\Support\EmployerSetup;
+use App\Rules\PersonName;
 use App\Support\ReferenceData;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 /**
  * The karigar's web sign-up wizard: what the app's registration requires
@@ -25,7 +24,7 @@ class WorkerSetupRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'min:2', 'max:100'],
+            'name' => ['required', 'string', 'max:100', new PersonName],
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->user()->id)],
             'gender' => ['required', Rule::in(['male', 'female', 'other'])],
             'state' => ['required', 'string', 'max:100'],
@@ -62,17 +61,6 @@ class WorkerSetupRequest extends FormRequest
             'spoken_languages.min' => __('Pick at least one language you speak.'),
             'education.required' => __('Choose how much you have studied.'),
             'category.required' => __('Choose your main work.'),
-        ];
-    }
-
-    public function after(): array
-    {
-        return [
-            function (Validator $validator) {
-                if (EmployerSetup::isPlaceholderName($this->input('name'))) {
-                    $validator->errors()->add('name', __('Enter your name.'));
-                }
-            },
         ];
     }
 }

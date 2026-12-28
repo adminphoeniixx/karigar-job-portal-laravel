@@ -15,6 +15,7 @@ use App\Support\AdminDocuments;
 use App\Support\AdminList;
 use App\Support\AdminSearch;
 use App\Support\DayRange;
+use App\Support\EmployerSetup;
 use App\Support\ReferenceData;
 use App\Support\Verification;
 use Illuminate\Database\Eloquent\Builder;
@@ -342,6 +343,8 @@ class DirectoryController extends Controller
             ->through(fn (User $u) => [
                 'id' => $u->id,
                 'name' => $u->name,
+                // "Karigar 8379" is the system's stand-in: sign-up was left before the name.
+                'name_missing' => EmployerSetup::isPlaceholderName($u->name),
                 'phone' => $u->phone ?? $u->workerProfile?->phone,
                 'email' => $u->email,
                 'skills' => $u->workerProfile?->skills ?? [],

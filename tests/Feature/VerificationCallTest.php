@@ -906,7 +906,7 @@ it('shows who is on the line, who is next and the calls of today on the live boa
     $this->get('/admin/verification-calls')->assertInertia(fn ($page) => $page
         ->where('summary.people', 1)->where('summary.calls', 3)->where('summary.today', 2));
 
-    $this->actingAs(roleAdmin(['karigars' => 'view']))->getJson('/admin/verification-calls/board')->assertForbidden();
+    $this->actingAs(roleAdmin(['directory' => 'view']))->getJson('/admin/verification-calls/board')->assertForbidden();
     $this->actingAs($user)->getJson('/admin/verification-calls/board')->assertForbidden();
 });
 
@@ -920,4 +920,21 @@ it('lists the karigars with a booked call in the order they are rung', function 
 
     $this->actingAs($this->admin)->get('/admin/karigars?call=booked')->assertInertia(fn ($page) => $page
         ->where('workers.data', fn ($rows) => collect($rows)->pluck('id')->all() === [$first->id, $second->id]));
+});
+
+it('tells a karigar who left sign-up halfway to fill it in before the KYC', function () {
+    $unfinished = unverifiedKarigar(['name' => 'Karigar 8379']);
+    $done = unverifiedKarigar(['phone' => '9876500012']);
+    $done->workerProfile->update(['city' => 'Jaipur', 'state' => 'Rajasthan', 'skills' => ['Tailor']]);
+    $said = fn ($user) => VerificationCallScript::for($user->fresh(), 'not_started')->instructions;
+
+    expect($said($unfinished))->toContain('आपका नाम, शहर और काम पूछे')->toContain('b. "अब Home पर KYC वाले card')->toContain('menu में KYC Verification खोल लीजिए')
+        ->and($said($done))->not->toContain('आपका नाम, शहर और काम पूछे')->toContain('a. "सबसे पहले Super Karigar का app खोलिए। Home पर')
+        ->and($said($done))->toContain('ठीक है। मैं बाद में call करूँगी')->toContain('मैं उन्हें बता दूँगी');
+});
+
+it('keeps a talk without a clear answer apart from Neutral on the live board', function () {
+    unverifiedKarigar()->verificationCalls()->create(['kyc_state' => 'not_started', 'source' => 'auto', 'provider' => 'stub', 'status' => 'completed', 'outcome' => 'unclear', 'started_at' => now()]);
+
+    $this->actingAs($this->admin)->getJson('/admin/verification-calls/board')->assertJsonPath('today.0.result', 'unclear');
 });

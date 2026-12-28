@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\PersonName;
 use App\Rules\SafeUpload;
 use App\Support\ReferenceData;
 use App\Support\RequiredLocation;
@@ -35,7 +36,7 @@ class WorkerProfileUpdateRequest extends FormRequest
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->user()->id)],
             'phone' => ['nullable', 'string', 'max:20'],
             // As the app's Edit Profile has them (QA 17 Dec 2026).
-            'name' => ['nullable', 'string', 'min:2', 'max:100'],
+            'name' => ['sometimes', 'required', 'string', 'max:100', new PersonName],
             'gender' => ['nullable', Rule::in(['male', 'female', 'other'])],
             'education' => ['nullable', Rule::in(ReferenceData::EDUCATION_LEVELS)],
             'spoken_languages' => ['nullable', 'array', 'max:15'],
@@ -65,6 +66,6 @@ class WorkerProfileUpdateRequest extends FormRequest
     /** @return array<string, string> */
     public function messages(): array
     {
-        return RequiredLocation::messages();
+        return ['name.required' => __('Enter your full name.'), ...RequiredLocation::messages()];
     }
 }

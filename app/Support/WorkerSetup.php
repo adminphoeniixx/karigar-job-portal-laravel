@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Category;
 use App\Models\User;
+use App\Rules\PersonName;
 
 /**
  * Sign-up on the website, as in the karigar app (QA 17 Dec 2026): after the
@@ -31,7 +32,7 @@ class WorkerSetup
         $profile = $user->workerProfile;
 
         return $profile === null
-            || EmployerSetup::isPlaceholderName($user->name)
+            || ! PersonName::isReal($user->name)
             || blank($profile->gender)
             || blank($profile->state)
             || blank($profile->city)

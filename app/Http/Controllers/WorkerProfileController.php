@@ -10,7 +10,6 @@ use App\Support\KarigarArea;
 use App\Support\ReferenceData;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -60,11 +59,7 @@ class WorkerProfileController extends Controller
         $profile->fill($request->safe()->except('avatar', 'email', 'location_source', 'name'));
 
         if ($request->filled('name')) {
-            $name = trim((string) $request->validated('name'));
-            if (EmployerSetup::isPlaceholderName($name)) {
-                throw ValidationException::withMessages(['name' => __('Enter your name.')]);
-            }
-            $user->name = $name;
+            $user->name = trim((string) $request->validated('name'));
             $user->save();
         }
         KarigarArea::apply($profile, $request->validated(), app(Geocoder::class));

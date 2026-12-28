@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api;
 
+use App\Rules\PersonName;
 use App\Support\ReferenceData;
 use App\Support\RequiredLocation;
 use App\Support\WorkerProfileFields;
@@ -35,7 +36,7 @@ class WorkerProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['sometimes', 'string', 'max:100'],
+            'name' => ['sometimes', 'required', 'string', 'max:100', new PersonName],
             'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->user()->id)],
             'phone' => ['nullable', 'string', 'max:20'],
             'gender' => ['nullable', Rule::in(['male', 'female', 'other'])],
@@ -68,6 +69,6 @@ class WorkerProfileRequest extends FormRequest
     /** @return array<string, string> */
     public function messages(): array
     {
-        return RequiredLocation::messages();
+        return ['name.required' => __('Enter your full name.'), ...RequiredLocation::messages()];
     }
 }

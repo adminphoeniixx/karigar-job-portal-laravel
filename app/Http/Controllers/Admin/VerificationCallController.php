@@ -18,6 +18,7 @@ use App\Services\Verification\VerificationCalls;
 use App\Support\AdminList;
 use App\Support\AdminSearch;
 use App\Support\DayRange;
+use App\Support\EmployerSetup;
 use App\Support\Verification;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -187,7 +188,7 @@ class VerificationCallController extends Controller
                 'at' => ($call->started_at ?? $call->scheduled_at)?->toIso8601String(),
                 'result' => match ($call->status) {
                     ScreeningCallStatus::Scheduled => 'booked',
-                    ScreeningCallStatus::Completed => $call->response ?? 'neutral',
+                    ScreeningCallStatus::Completed => $call->response ?? 'unclear',
                     ScreeningCallStatus::NoAnswer, ScreeningCallStatus::Busy => 'missed',
                     ScreeningCallStatus::Failed => 'failed',
                     default => 'live',
@@ -206,6 +207,7 @@ class VerificationCallController extends Controller
         return [
             'id' => $call->id,
             'user' => ['id' => $call->user_id, 'name' => ($employer ? $user->employerProfile?->company_name : null) ?: ($user?->name ?? 'Deleted account')],
+            'name_missing' => EmployerSetup::isPlaceholderName($user?->name) && ! ($employer && $user->employerProfile?->company_name),
             'role' => $employer ? 'employer' : 'karigar',
             'city' => $employer ? $user->employerProfile?->city : $user?->workerProfile?->city,
             'attempt' => $call->attempt,

@@ -11,6 +11,7 @@ use App\Models\JobApplication;
 use App\Models\JobListing;
 use App\Models\Review;
 use App\Notifications\NewApplicationNotification;
+use App\Rules\PersonName;
 use App\Services\DatabaseShortlist;
 use App\Services\Screening\ScreeningService;
 use App\Support\RequiredLocation;
@@ -76,6 +77,10 @@ class ApplicationController extends Controller
         }
 
         $worker = $request->user();
+
+        if (! PersonName::isReal($worker->name)) {
+            return response()->json(['message' => PersonName::askMessage(), 'code' => 'name_required'], 422);
+        }
 
         if (RequiredLocation::missing($worker->workerProfile)) {
             return response()->json(['message' => RequiredLocation::askMessage(), 'code' => 'location_required'], 422);
