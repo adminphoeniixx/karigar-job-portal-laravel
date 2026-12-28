@@ -938,3 +938,13 @@ it('keeps a talk without a clear answer apart from Neutral on the live board', f
 
     $this->actingAs($this->admin)->getJson('/admin/verification-calls/board')->assertJsonPath('today.0.result', 'unclear');
 });
+
+it('rings again after a voicemail or silence, but not after a wrong number or a refusal', function (string $outcome, int $calls) {
+    $call = app(VerificationCalls::class)->call(unverifiedKarigar(), 'admin', $this->admin);
+
+    $this->postJson('/api/v1/webhooks/screening-call', [
+        'call_id' => $call->provider_call_id, 'status' => 'completed', 'outcome' => $outcome, 'transcript' => 'assistant: नमस्ते',
+    ], ['X-Screening-Signature' => 'test-secret'])->assertOk();
+
+    expect($call->fresh()->outcome)->toBe($outcome)->and(VerificationCall::count())->toBe($calls);
+})->with([['unclear', 2], ['wrong_number', 1], ['not_interested', 1], ['will_verify', 1]]);

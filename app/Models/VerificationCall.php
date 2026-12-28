@@ -43,9 +43,12 @@ class VerificationCall extends Model
     public const STATE_REJECTED = 'rejected';
 
     /** What the agent can say the call came to; see VerificationCallScript::extractionSchema(). */
-    public const OUTCOMES = ['will_verify', 'needs_help', 'not_interested', 'callback_later', 'unclear'];
+    public const OUTCOMES = ['will_verify', 'needs_help', 'not_interested', 'callback_later', 'unclear', 'wrong_number'];
 
     public const OUTCOME_CALLBACK = 'callback_later';
+
+    /** Picked up, but nobody was told anything: rung again like a call nobody took. */
+    public const NOT_REACHED = [self::OUTCOME_CALLBACK, 'unclear'];
 
     /** Booked, or cancelled before it was dialled: nobody's phone rang. */
     public const NOT_DIALLED = ['scheduled', 'cancelled'];

@@ -30,6 +30,7 @@ export const outcomeLabel: Record<string, string> = {
     not_interested: 'Not interested',
     callback_later: 'Call back later',
     unclear: 'Unclear',
+    wrong_number: 'Wrong number',
 };
 
 export const statusLabel: Record<string, string> = {

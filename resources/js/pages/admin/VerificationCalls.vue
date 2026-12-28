@@ -65,7 +65,7 @@ interface Summary {
     picked_up: number;
     not_picked: number;
     failed: number;
-    outcomes: Record<'will_verify' | 'needs_help' | 'callback_later' | 'not_interested' | 'unclear', number>;
+    outcomes: Record<'will_verify' | 'needs_help' | 'callback_later' | 'not_interested' | 'unclear' | 'wrong_number', number>;
 }
 
 const props = defineProps<{
@@ -274,6 +274,7 @@ const writeReport = () => {
                     <span class="rounded-full bg-muted px-2 py-0.5 text-muted-foreground ring-1 ring-border">Call back {{ summary.outcomes.callback_later }}</span>
                     <span class="rounded-full bg-rose-500/10 px-2 py-0.5 text-rose-600 ring-1 ring-rose-500/20 dark:text-rose-300">Not interested {{ summary.outcomes.not_interested }}</span>
                     <span class="rounded-full bg-muted px-2 py-0.5 text-muted-foreground ring-1 ring-border">Unclear {{ summary.outcomes.unclear }}</span>
+                    <span v-if="summary.outcomes.wrong_number" class="rounded-full bg-muted px-2 py-0.5 text-muted-foreground ring-1 ring-border">Wrong number {{ summary.outcomes.wrong_number }}</span>
                 </div>
             </div>
         </div>

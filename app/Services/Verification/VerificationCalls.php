@@ -486,8 +486,9 @@ class VerificationCalls
             rescue(fn () => AnalyseVerificationCall::dispatch($call->id));
         }
 
-        // Told "I will call you later", they are called later.
-        if ($result->status->isRetryable() || $call->outcome === VerificationCall::OUTCOME_CALLBACK) {
+        // Told "I will call you later", they are called later. So is whoever
+        // was never talked to: silence, a voicemail, a call that broke off.
+        if ($result->status->isRetryable() || in_array($call->outcome, VerificationCall::NOT_REACHED, true)) {
             $this->tryAgain($call);
         }
 

@@ -303,6 +303,7 @@ class VerificationCallController extends Controller
                 'callback_later' => (int) $outcomes->get('callback_later', 0),
                 'not_interested' => (int) $outcomes->get('not_interested', 0),
                 'unclear' => (int) $outcomes->get('unclear', 0),
+                'wrong_number' => (int) $outcomes->get('wrong_number', 0),
             ],
         ];
     }
