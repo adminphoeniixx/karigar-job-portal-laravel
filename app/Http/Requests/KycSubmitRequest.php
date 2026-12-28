@@ -12,6 +12,7 @@ use App\Rules\ValidGstin;
 use App\Services\Kyc\KycAutoVerifier;
 use App\Support\Gstin;
 use App\Support\KycRequirements;
+use App\Support\WorkerSetup;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -98,7 +99,8 @@ class KycSubmitRequest extends FormRequest
         $rules = [];
         // Employers send proof of everything; karigars keep the lighter form.
         $strict = KycRequirements::proofRequired($this->role());
-        $photo = KycRequirements::photoRequired($this->role());
+        // At sign-up a typed Aadhaar always comes with its photo.
+        $photo = KycRequirements::photoRequired($this->role()) || WorkerSetup::kycNeeded($this->user());
 
         if ($this->role() === 'employer') {
             $rules['business_type'] = ['required', 'string', Rule::in(array_keys(KycRequirements::BUSINESS_TYPES))];
@@ -187,6 +189,7 @@ class KycSubmitRequest extends FormRequest
     {
         return [
             'pan_number.regex' => 'PAN must be in the format ABCDE1234F.',
+            'aadhaar_number.required' => trans('kyc.aadhaar_number', [], $this->user()?->locale),
             'aadhaar_doc.required' => trans('kyc.aadhaar_photo', [], $this->user()?->locale),
             '*_alt_type.required' => 'Pick which document you are sending instead.',
             '*_alt_number.required' => 'Enter the number of the document you are sending instead.',

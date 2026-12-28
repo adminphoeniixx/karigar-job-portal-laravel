@@ -4,6 +4,8 @@ use App\Enums\JobStatus;
 use App\Enums\UserRole;
 use App\Models\Setting;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 
 /**
@@ -13,7 +15,7 @@ use Inertia\Testing\AssertableInertia;
  * "Jobs near …" picker.
  */
 beforeEach(function () {
-    config(['scout.driver' => 'null', 'services.worker_setup_required' => true]);
+    config(['scout.driver' => 'null', 'services.worker_setup_required' => true, 'services.worker_kyc_at_sign_up_since' => '2026-12-28 00:00:00']);
     Setting::set('kyc_verification_enabled', '1');
     Setting::set('worker_verification_enabled', '1');
 
@@ -62,7 +64,7 @@ it('asks for what the app requires', function () {
 });
 
 it('saves the profile with the main craft first and opens the job feed', function () {
-    $this->actingAs($this->worker)->post('/worker/setup', workerAnswers())->assertRedirect('/worker/jobs');
+    $this->actingAs($this->worker)->post('/worker/setup', workerAnswers())->assertRedirect('/kyc');
 
     $this->worker->refresh();
     $profile = $this->worker->workerProfile;
@@ -76,7 +78,10 @@ it('saves the profile with the main craft first and opens the job feed', functio
         ->and($profile->wage_type)->toBe('monthly')
         ->and($profile->available)->toBeTrue();
 
-    // Done: the wizard steps aside, and cannot be posted again.
+    // Done: the wizard steps aside, and cannot be posted again. The KYC is next.
+    $this->actingAs($this->worker)->get('/worker/jobs')->assertRedirect('/kyc');
+    $this->worker->kyc()->create(['status' => 'pending']);
+    $this->worker->refresh();
     $this->actingAs($this->worker)->get('/worker/setup')->assertRedirect('/worker/jobs');
     $this->actingAs($this->worker)->get('/worker/jobs')->assertOk();
     $this->actingAs($this->worker)->post('/worker/setup', workerAnswers())->assertNotFound();
@@ -92,6 +97,8 @@ it('goes on to verification when asked, only while it is on', function () {
 
 it('edits name, gender, education, languages and travel distance on the web profile', function () {
     $this->actingAs($this->worker)->post('/worker/setup', workerAnswers());
+    $this->worker->kyc()->create(['status' => 'pending']);
+    $this->worker->refresh();
 
     $this->actingAs($this->worker)->patch('/worker/profile', [
         'name' => 'Rakesh K', 'gender' => 'male', 'education' => '12th Pass',
@@ -109,6 +116,8 @@ it('edits name, gender, education, languages and travel distance on the web prof
 
 it('shows jobs near a place the karigar picks on Browse Jobs, and goes back', function () {
     $this->actingAs($this->worker)->post('/worker/setup', workerAnswers());
+    $this->worker->kyc()->create(['status' => 'pending']);
+    $this->worker->refresh();
 
     $employer = User::factory()->create(['role' => UserRole::Employer->value]);
     giveJobPlan($employer);
@@ -135,4 +144,60 @@ it('shows jobs near a place the karigar picks on Browse Jobs, and goes back', fu
     // The search box is JSON, and says why it refused.
     $this->actingAs($this->worker)->getJson('/worker/places?q=a')->assertStatus(422);
     $this->actingAs($this->worker)->getJson('/worker/places?q=Varanasi')->assertOk()->assertJsonStructure(['places']);
+});
+
+it('ends sign-up with the KYC: DigiLocker, or the Aadhaar number with its photo', function () {
+    Storage::fake('private');
+    $worker = $this->worker;
+    $this->actingAs($worker)->post('/worker/setup', workerAnswers())->assertRedirect('/kyc');
+    $worker->refresh();
+
+    foreach (['/dashboard', '/worker/jobs', '/worker/profile', '/messages'] as $page) {
+        $this->actingAs($worker)->get($page)->assertRedirect('/kyc');
+    }
+    $this->actingAs($worker)->get('/kyc')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('signingUp', true)
+        ->where('reference.photo_required.worker', true));
+
+    // The number alone does not do, though an older karigar's may.
+    $this->actingAs($worker)->post('/kyc', ['aadhaar_number' => '234123412346'])->assertSessionHasErrors('aadhaar_doc');
+    expect($worker->fresh()->kyc)->toBeNull();
+
+    $this->actingAs($worker)->post('/kyc', [
+        'aadhaar_number' => '234123412346',
+        'aadhaar_doc' => UploadedFile::fake()->image('aadhaar.jpg', 800, 500),
+    ])->assertSessionHasNoErrors()->assertRedirect('/worker/jobs');
+
+    // Sent is enough: nobody waits for the admin.
+    $worker->refresh();
+    expect($worker->kyc->status->value)->toBe('pending');
+    $this->actingAs($worker)->get('/worker/jobs')->assertOk();
+});
+
+it('tells the app that sign-up still waits for the KYC', function () {
+    $worker = $this->worker;
+    $needed = fn () => $this->actingAs($worker->fresh(), 'sanctum')->getJson('/api/v1/worker/profile')->assertOk()->json('data.kyc_needed');
+    $worker->update(['name' => 'Rakesh Kumar']);
+    $worker->workerProfile()->create(['state' => 'Rajasthan', 'city' => 'Jaipur', 'skills' => ['Tailoring'], 'gender' => 'male', 'spoken_languages' => ['Hindi']]);
+    expect($needed())->toBeTrue();
+
+    // An account from before the rule, once its form is filled in.
+    $worker->forceFill(['created_at' => '2026-12-20 10:00:00'])->save();
+    expect($needed())->toBeFalse();
+    $this->actingAs($worker->fresh())->get('/worker/jobs')->assertOk();
+    $worker->workerProfile()->update(['city' => null]);
+    expect($needed())->toBeTrue();
+    $worker->workerProfile()->update(['city' => 'Jaipur']);
+
+    $worker->forceFill(['created_at' => now()])->save();
+    config(['services.msg91.test_phone' => '9000000042']);
+    expect($needed())->toBeFalse();
+    config(['services.msg91.test_phone' => null]);
+
+    Setting::set('worker_verification_enabled', '0');
+    expect($needed())->toBeFalse();
+    Setting::set('worker_verification_enabled', '1');
+
+    $worker->kyc()->create(['status' => 'rejected']);
+    expect($needed())->toBeFalse();
 });

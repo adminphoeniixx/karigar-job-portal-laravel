@@ -9,6 +9,7 @@ use App\Services\Kyc\KycAutoVerifier;
 use App\Services\KycSubmission;
 use App\Support\EmployerVerification;
 use App\Support\KycRequirements;
+use App\Support\WorkerSetup;
 use App\Support\WorkerVerification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,12 @@ class KycController extends Controller
         $account = $user->isEmployer() ? $user->employerAccount() : $user;
         $profile = $user->isEmployer() ? $account->employerProfile : null;
         $kyc = $account->kyc;
+        $signingUp = WorkerSetup::kycNeeded($user);
+        $reference = KycRequirements::reference();
+
+        if ($signingUp) {
+            $reference['photo_required']['worker'] = true;
+        }
 
         return Inertia::render('kyc/Submit', [
             'role' => $user->isEmployer() ? 'employer' : 'worker',
@@ -49,19 +56,22 @@ class KycController extends Controller
             'digilocker' => KycAutoVerifier::digilockerSummary($account),
             'digilockerGst' => $user->isEmployer() ? KycAutoVerifier::gstSummary($account) : null,
             'autoVerify' => KycAutoVerifier::enabled(),
-            'reference' => KycRequirements::reference(),
+            'reference' => $reference,
+            // The last step of a karigar's sign-up: nothing else opens before it.
+            'signingUp' => $signingUp,
         ]);
     }
 
     public function store(KycSubmitRequest $request): RedirectResponse
     {
         $user = $request->user();
+        $signingUp = WorkerSetup::kycNeeded($user);
         $kyc = KycSubmission::save($request, $user->isEmployer() ? $user->employerAccount() : $user);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => $kyc->status === KycStatus::Verified
             ? __('You are verified.')
             : __('Submitted for review.')]);
 
-        return to_route('kyc.show');
+        return $signingUp ? redirect('/worker/jobs') : to_route('kyc.show');
     }
 }

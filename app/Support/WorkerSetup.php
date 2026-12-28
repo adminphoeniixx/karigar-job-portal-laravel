@@ -5,12 +5,14 @@ namespace App\Support;
 use App\Models\Category;
 use App\Models\User;
 use App\Rules\PersonName;
+use App\Services\Msg91Service;
+use Carbon\CarbonImmutable;
 
 /**
  * Sign-up on the website, as in the karigar app (QA 17 Dec 2026): after the
  * OTP a karigar fills in "Set up your profile" (name, gender, where they want
  * to work, languages, education, their craft) before anything else opens,
- * then Aadhaar / DigiLocker or "Skip for now". The web used to drop them on
+ * then Aadhaar through DigiLocker, or its number and photo. The web used to drop them on
  * an empty profile page as "Worker 0042", with nothing the job feed or an
  * employer could match on.
  *
@@ -38,6 +40,25 @@ class WorkerSetup
             || blank($profile->city)
             || empty($profile->spoken_languages)
             || empty($profile->skills);
+    }
+
+    /**
+     * Whether sign-up still waits for the KYC: DigiLocker, or an Aadhaar
+     * number with its photo. Sending it is enough, an admin's answer is not
+     * waited for. Accounts from before this rule are held only while their
+     * sign-up form itself is unfinished; the app testing number never is.
+     */
+    public static function kycNeeded(?User $user): bool
+    {
+        if (! config('services.worker_setup_required', true) || $user === null || ! $user->isWorker() || ! Verification::forWorkers()) {
+            return false;
+        }
+
+        $since = CarbonImmutable::parse(config('services.worker_kyc_at_sign_up_since'), config('app.display_timezone'));
+
+        return ($user->created_at?->gte($since) || RequiredLocation::signUpUnfinished($user))
+            && ! app(Msg91Service::class)->isTestPhone((string) $user->phone)
+            && $user->kyc === null;
     }
 
     /**

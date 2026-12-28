@@ -98,7 +98,7 @@ class SetupController extends Controller
         $profile->save();
         $user->setRelation('workerProfile', $profile);
 
-        if ($request->boolean('verify') && Verification::forWorkers()) {
+        if (($request->boolean('verify') && Verification::forWorkers()) || WorkerSetup::kycNeeded($user)) {
             return redirect('/kyc');
         }
 

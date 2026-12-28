@@ -9,7 +9,7 @@
  * 3 Languages spoken
  * 4 Education
  * 5 Main work (craft), skills, experience, expected salary
- * 6 Verify ID (DigiLocker / Aadhaar) or "Skip for now" — hidden while
+ * 6 Verify ID (DigiLocker, or the Aadhaar number and its photo) — hidden while
  *   karigar verification is switched off, as in the app.
  *
  * Nothing is saved until the end, like the app.
@@ -226,7 +226,7 @@ const fieldStep: Record<string, number> = {
     spoken_languages: 2, education: 3, category: 4, skills: 4, experience_years: 4, expected_wage: 4,
 };
 
-/** verify: "Verify now" on the last step; false: "Skip for now" / "Finish". */
+/** verify: "Verify now" on the last step; false: "Finish", while verification is off. */
 const submit = (verify: boolean) => {
     for (let n = 0; n <= lastWorkStep; n++) {
         const problem = problemOn(n);
@@ -456,11 +456,10 @@ const selectClass =
                     </div>
                 </template>
 
-                <!-- 6. Verify ID (optional) -->
+                <!-- 6. Verify ID: done on the next page, and nothing opens before it -->
                 <template v-else>
                     <div class="flex items-start justify-between gap-3">
                         <h2 class="text-lg font-bold">{{ t('workerSetup.s6Title') }}</h2>
-                        <span class="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">{{ t('workerSetup.optional') }}</span>
                     </div>
                     <p class="mt-1 text-sm text-muted-foreground"><BadgeCheck class="mr-1 inline size-4 text-emerald-600" />{{ t('workerSetup.s6Sub') }}</p>
                     <div class="mt-6 flex items-start gap-3 rounded-xl border p-4">
@@ -478,9 +477,6 @@ const selectClass =
                     </button>
                     <div class="flex-1" :class="step === 5 ? 'max-sm:hidden' : ''"></div>
                     <template v-if="step === 5">
-                        <button type="button" class="max-sm:flex-1 rounded-xl border px-5 py-2.5 text-sm font-semibold transition hover:bg-muted" :disabled="form.processing" @click="submit(false)">
-                            {{ t('setup.skip') }}
-                        </button>
                         <button type="button" class="inline-flex items-center justify-center max-sm:order-first max-sm:w-full gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-orange-600/25 transition hover:opacity-90 disabled:opacity-60" :disabled="form.processing" @click="submit(true)">
                             <ShieldCheck class="size-4" /> {{ form.processing ? t('setup.saving') : t('workerSetup.verifyNow') }}
                         </button>

@@ -10,6 +10,7 @@ use App\Services\Msg91Service;
 use App\Support\OtpGuard;
 use App\Support\RequiredLocation;
 use App\Support\SecurityLog;
+use App\Support\WorkerSetup;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -156,8 +157,9 @@ class OtpAuthController extends Controller
         return response()->json([
             'token' => $token,
             'is_new' => $isNew,
-            // Into the sign-up form: new accounts, and karigars who left it halfway.
-            'needs_registration' => $isNew || RequiredLocation::signUpUnfinished($user->load('workerProfile')),
+            // Into the sign-up form: new accounts, and karigars who left it
+            // halfway or before their KYC, its last step.
+            'needs_registration' => $isNew || RequiredLocation::signUpUnfinished($user->load('workerProfile')) || WorkerSetup::kycNeeded($user),
             'user' => new UserResource($user->load('workerProfile', 'employerProfile')),
         ]);
     }

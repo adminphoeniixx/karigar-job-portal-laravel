@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Api;
 
 use App\Models\WorkerProfile;
+use App\Support\WorkerSetup;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -51,6 +52,8 @@ class WorkerProfileResource extends JsonResource
             'payout_upi' => $this->payout_upi,
             'avatar_url' => $this->avatar_url,
             'completion' => $this->completionPercent(),
+            // Sign-up ends with the KYC: true until it is sent.
+            'kyc_needed' => WorkerSetup::kycNeeded($this->user),
         ];
     }
 

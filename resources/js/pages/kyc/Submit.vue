@@ -66,6 +66,7 @@ const props = defineProps<{
         business_type: string | null;
     } | null;
     autoVerify: boolean;
+    signingUp: boolean;
     reference: {
         business_types: { key: string; label: string; documents: DocKey[] }[];
         worker_documents: DocKey[];
@@ -217,8 +218,13 @@ const submit = () =>
             {{ verification.message }}
         </div>
 
+        <div v-if="signingUp" class="rounded-2xl border border-orange-500/30 bg-orange-500/10 px-4 py-3 text-sm text-orange-800 dark:text-orange-200">
+            <p class="font-semibold">{{ $t('workerSetup.kycLastTitle') }}</p>
+            <p class="mt-0.5">{{ $t('workerSetup.kycLastText') }}</p>
+        </div>
+
         <div
-            v-if="applyVerification && !applyVerification.can_apply && applyVerification.message"
+            v-else-if="applyVerification && !applyVerification.can_apply && applyVerification.message"
             class="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300"
         >
             {{ applyVerification.message }}
