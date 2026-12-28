@@ -90,7 +90,11 @@ class VerificationCallScript
 
         $why = self::why($user);
         $rejected = $state === VerificationCall::STATE_REJECTED ? self::rejectedPart($user) : '';
-        $steps = $worker ? self::workerSteps(RequiredLocation::signUpUnfinished($user)) : self::employerSteps($user);
+        $signUpUnfinished = RequiredLocation::signUpUnfinished($user);
+        $steps = $worker ? self::workerSteps($signUpUnfinished) : self::employerSteps($user);
+        $short = $worker
+            ? 'say all of it in one reply, in short sentences: "कोई बात नहीं। तो बस इतना याद रखिए। App खोलिए।'.($signUpUnfinished ? ' नाम, शहर और काम पूछे, तो भर दीजिए।' : '').' KYC वाले card पर tap कीजिए। Verify with DigiLocker दबाइए। Aadhaar number डालिए। Mobile पर आया OTP डालिए। और Allow दबा दीजिए। बस, आप verify हो जाएँगे।"'
+            : 'say "कोई बात नहीं। मैं छोटे में बता देती हूँ।" and give the steps below one after another without waiting, one short sentence each.';
         $help = $worker ? self::workerHelp() : self::employerHelp();
         $recap = $worker
             ? '"तो याद रखिए। App खोलिए, KYC में जाइए, और DigiLocker से अपना Aadhaar verify कीजिए। बस इतना ही करना है।"'
@@ -139,8 +143,12 @@ class VerificationCallScript
            - If they do not want to verify: say it is fine, that they can do it any time from the KYC
              option in the app, thank them and end. Do not try to convince them.
         3. WHY IT HELPS. One or two sentences, then go on. Say it as: {$why}{$rejected}
-        4. THE STEPS. Say it as: "मैं आपको एक-एक step बताती हूँ। आप चाहें तो साथ-साथ app में करते जाइए।"
-           Then give the steps below in this order, ONE STEP PER REPLY. End each step with a short check,
+        4. THE STEPS. First ask, and wait for the answer: "आप अभी मेरे साथ app में करेंगे, या बाद में?"
+           - LATER, or they are not sure: {$short} Then go to step 6, without its sum-up.
+           - NOW: say "ठीक है। Phone को speaker पर कर लीजिए, ताकि app देखते हुए मेरी आवाज़ आती रहे।" Then go
+             through the steps below. If they go quiet they are probably looking at the app: ask "मिल गया?"
+             before asking whether they are still there.
+           Give the steps below in this order, ONE STEP PER REPLY. End each step with a short check,
            worded differently each time ("समझ गए?", "हो गया?", "यहाँ तक ठीक है?") and wait for the answer
            before the next step. If they are doing it alongside you and say they are stuck, help them with
            that step before moving on. If they did not understand, say the same step again in simpler
@@ -249,12 +257,15 @@ class VerificationCallScript
 
     private const NO_NETWORK = 'Their internet or network is not working, or the page does not load: this is not a missing button and not an old app. Do not explain where the KYC card is and do not send them to the Play Store. Say: "कोई बात नहीं। लगता है अभी network नहीं आ रहा। जब net ठीक चले, तब app खोलकर यही step दोबारा कीजिए।" Then give the remaining steps one after another without waiting, and close.';
 
+    private const NO_TRUST = 'They do not trust the app, or are afraid to share their Aadhaar or details: do not argue and do not push. Say: "आपकी चिंता सही है। Verify करना बिल्कुल free है। हम phone पर कभी OTP या Aadhaar number नहीं माँगते। आप पहले superkarigar.com देख लीजिए, फिर आराम से कीजिए।" Say this once, also when they add that they cannot do it now; then thank them, say they can do it any time, and end the call.';
+
     private static function workerHelp(): string
     {
         return self::bullets([
             'No mobile number is linked to their Aadhaar, or the OTP does not come: "कोई बात नहीं। उसी KYC page पर अपना Aadhaar number डालिए, Aadhaar की photo लगाइए, और Submit कर दीजिए। हमारी team उसे check करके verify कर देगी।"',
             'They have no Aadhaar: "तो उसी page पर \'I don\'t have this\' वाला option चुनिए। फिर Voter ID, Driving licence, Passport या Ration card में से किसी एक का number और photo लगाकर Submit कीजिए। हमारी team उसे check करेगी।"',
             self::NO_NETWORK,
+            self::NO_TRUST,
             'They cannot find the KYC card: "App में नीचे Profile या menu में KYC Verification लिखा होगा। वहाँ tap कीजिए।"',
             'Their app is old or the button is missing: tell them to update the Super Karigar app from the Play Store first.',
         ]);
@@ -295,6 +306,7 @@ class VerificationCallScript
             'No residence proof at hand (individuals): "बिजली, पानी या gas का bill, rent agreement, Voter ID, Passport, Ration card या bank passbook, इनमें से कोई भी चलेगा, जिस पर आपका पता हो।"',
             'No mobile number linked to Aadhaar, or the OTP does not come: they can skip DigiLocker, type the Aadhaar number, add its photo and Submit; the team will check it.',
             self::NO_NETWORK,
+            self::NO_TRUST,
             'They are not the owner but a team member: only the account owner can do the business verification, so they should ask the owner to do it.',
         ]);
     }

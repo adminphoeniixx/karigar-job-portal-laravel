@@ -58,6 +58,7 @@ interface KycRow {
         registered_address: string | null;
     } | null;
     documents: DocSummary[];
+    digilocker: { state: 'verified' | 'opened' | 'failed' | 'not_used'; text: string } | null;
 }
 
 const props = defineProps<{
@@ -347,6 +348,7 @@ const docTone = (d: DocSummary) => {
                                 </a>
                                 <div v-else-if="!d.check?.verified" class="mt-2 text-xs text-rose-600">No file uploaded</div>
 
+                                <div v-if="d.type === 'aadhaar' && !d.check && row.digilocker" class="mt-2 rounded-lg bg-amber-500/10 px-2 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">{{ row.digilocker.text }}</div>
                                 <div v-if="d.check" class="mt-2 rounded-lg px-2 py-1.5 text-xs" :class="d.check.verified ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300' : 'bg-amber-500/10 text-amber-800 dark:text-amber-300'">
                                     <div class="flex items-center gap-1 font-semibold">
                                         <CircleCheck v-if="d.check.verified" class="size-3.5" />

@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\KycCheck;
 use App\Models\User;
 use App\Services\Kyc\DocumentPhotoCheck;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,7 +22,7 @@ class AdminDocuments
     private const PATHS = ['aadhaar_doc_path', 'pan_doc_path', 'gst_doc_path', 'address_proof_doc_path'];
 
     /**
-     * @return array{files: list<array<string, mixed>>, without_file: list<string>, kyc: array<string, mixed>|null}
+     * @return array{files: list<array<string, mixed>>, without_file: list<string>, kyc: array<string, mixed>|null, digilocker: array{state: string, text: string}|null}
      */
     public static function cell(User $user, bool $seesKyc): array
     {
@@ -63,8 +64,37 @@ class AdminDocuments
         return [
             'files' => $files,
             'without_file' => $withoutFile,
+            'digilocker' => $seesKyc ? self::digilocker($user) : null,
             'kyc' => $kyc !== null ? ['id' => $kyc->id, 'status' => $kyc->status->value, 'remarks' => $kyc->remarks] : null,
         ];
+    }
+
+    /**
+     * Whether the Aadhaar came from DigiLocker (28 Dec 2026: a photo that
+     * passes our own check reads like a verified Aadhaar, and is not one).
+     *
+     * @return array{state: string, text: string}|null
+     */
+    public static function digilocker(User $user): ?array
+    {
+        $state = match (true) {
+            ($user->kyc?->checks['aadhaar']['status'] ?? null) === KycCheck::PASSED => 'verified',
+            $user->latestDigilockerCheck !== null => match ($user->latestDigilockerCheck->status) {
+                KycCheck::PASSED => 'verified',
+                KycCheck::INITIATED => 'opened',
+                default => 'failed',
+            },
+            // Every karigar can use it; not every business is asked for an Aadhaar.
+            $user->isWorker() && $user->kyc !== null => 'not_used',
+            default => null,
+        };
+
+        return $state === null ? null : ['state' => $state, 'text' => [
+            'verified' => 'DigiLocker: verified',
+            'opened' => 'DigiLocker: opened, not finished',
+            'failed' => 'DigiLocker: tried, did not work',
+            'not_used' => 'DigiLocker: not used',
+        ][$state]];
     }
 
     /** @param  Builder<User>  $query */

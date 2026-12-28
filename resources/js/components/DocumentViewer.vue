@@ -12,6 +12,7 @@ export interface AccountDocuments {
     files: { key: string; label: string; url: string; number: string | null; photo_check: PhotoCheck | null }[];
     // Documents with no photo, in words: "Aadhaar card: only the number, no photo".
     without_file: string[];
+    digilocker: { state: 'verified' | 'opened' | 'failed' | 'not_used'; text: string } | null;
     kyc: { id: number; status: 'pending' | 'verified' | 'rejected'; remarks: string | null } | null;
 }
 
@@ -135,6 +136,12 @@ const tool = 'inline-flex size-9 items-center justify-center rounded-lg border b
             <div class="flex min-h-6 flex-wrap items-center gap-3 text-sm">
                 <span v-if="file?.number">Number given: <span class="font-mono font-semibold">{{ file.number }}</span></span>
                 <span v-if="file?.photo_check" class="rounded-lg px-2 py-1 text-xs font-medium" :class="photoTone(file.photo_check)">{{ photoText[file.photo_check] }}</span>
+                <span
+                    v-if="person.documents.digilocker && file?.key !== 'resume'"
+                    class="rounded-lg px-2 py-1 text-xs font-medium"
+                    :class="person.documents.digilocker.state === 'verified' ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300' : 'bg-amber-500/10 text-amber-800 dark:text-amber-300'"
+                    >{{ person.documents.digilocker.text }}</span
+                >
             </div>
 
             <div class="h-[56vh] min-h-64 shrink-0 overflow-auto rounded-lg bg-muted">

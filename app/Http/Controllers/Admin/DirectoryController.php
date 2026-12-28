@@ -65,6 +65,7 @@ class DirectoryController extends Controller
                 'employerProfile',
                 'workerProfile:id,user_id,phone,available,screening_calls_opted_out',
                 'kyc',
+                'latestDigilockerCheck',
                 'teamMembership',
                 'latestVerificationCall',
                 'latestDialledVerificationCall',
@@ -324,6 +325,7 @@ class DirectoryController extends Controller
             ->with(
                 'workerProfile:id,user_id,resume_path,skills,city,state,phone,available,experience_years,screening_calls_opted_out',
                 'kyc',
+                'latestDigilockerCheck',
                 'teamMembership',
                 'latestVerificationCall',
                 'latestDialledVerificationCall',

@@ -368,6 +368,13 @@ class User extends Authenticatable implements PasskeyUser
      * The newest one that was really dialled: a next try booked after it must
      * not hide how it went.
      */
+    /** Their last try at DigiLocker for the Aadhaar, finished or not. */
+    public function latestDigilockerCheck(): HasOne
+    {
+        return $this->hasOne(KycCheck::class)->ofMany(['id' => 'max'], fn ($checks) => $checks
+            ->where('document', 'aadhaar')->where('method', KycCheck::METHOD_DIGILOCKER));
+    }
+
     public function latestDialledVerificationCall(): HasOne
     {
         return $this->hasOne(VerificationCall::class)

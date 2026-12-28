@@ -948,3 +948,11 @@ it('rings again after a voicemail or silence, but not after a wrong number or a 
 
     expect($call->fresh()->outcome)->toBe($outcome)->and(VerificationCall::count())->toBe($calls);
 })->with([['unclear', 2], ['wrong_number', 1], ['not_interested', 1], ['will_verify', 1]]);
+
+it('asks now or later before the steps, and answers a karigar who does not trust the app', function () {
+    $said = VerificationCallScript::for(unverifiedKarigar(), 'not_started')->instructions;
+    $hirer = VerificationCallScript::for(unverifiedHirer(), 'not_started')->instructions;
+
+    expect($said)->toContain('आप अभी मेरे साथ app में करेंगे, या बाद में?')->toContain('नाम, शहर और काम पूछे, तो भर दीजिए।')->toContain('Allow दबा दीजिए')->toContain('आपकी चिंता सही है')
+        ->and($hirer)->toContain('मैं छोटे में बता देती हूँ')->toContain('आपकी चिंता सही है')->not->toContain('नाम, शहर और काम पूछे');
+});

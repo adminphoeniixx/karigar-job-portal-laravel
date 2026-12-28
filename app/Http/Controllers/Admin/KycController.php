@@ -8,6 +8,7 @@ use App\Models\KycDocument;
 use App\Notifications\KycReviewedNotification;
 use App\Services\KycSubmission;
 use App\Services\Verification\VerificationCalls;
+use App\Support\AdminDocuments;
 use App\Support\AdminList;
 use App\Support\AdminSearch;
 use App\Support\DayRange;
@@ -39,6 +40,7 @@ class KycController extends Controller
             'user.workerProfile:id,user_id,phone,available,screening_calls_opted_out',
             'user.teamMembership',
             'user.latestVerificationCall',
+            'user.latestDigilockerCheck',
         )
             ->when(in_array($status, array_column(KycStatus::cases(), 'value'), true),
                 fn ($q) => $q->where('status', $status))
@@ -105,6 +107,7 @@ class KycController extends Controller
                 'registered_address' => $profile?->registered_address,
             ] : null,
             'documents' => $kyc->documentsSummary($profile?->gstin, forAdmin: true),
+            'digilocker' => $user !== null ? AdminDocuments::digilocker($user->setRelation('kyc', $kyc)) : null,
         ];
     }
 

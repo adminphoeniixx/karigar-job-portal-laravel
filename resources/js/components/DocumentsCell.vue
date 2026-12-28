@@ -24,6 +24,7 @@ defineEmits<{ open: [key: string] }>();
             {{ f.label }}
         </button>
         <span v-for="line in documents.without_file" :key="line" class="text-xs text-muted-foreground">{{ line }}</span>
+        <span v-if="documents.digilocker" class="text-xs font-medium" :class="documents.digilocker.state === 'verified' ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'">{{ documents.digilocker.text }}</span>
         <span v-if="!documents.files.length && !documents.without_file.length" class="text-xs text-muted-foreground">None sent</span>
     </div>
 </template>

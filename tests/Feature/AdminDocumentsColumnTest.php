@@ -2,6 +2,7 @@
 
 use App\Enums\KycStatus;
 use App\Enums\UserRole;
+use App\Models\KycCheck;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -100,4 +101,22 @@ it('shows an employer’s documents without a query for each row', function () {
     $send();
     $send();
     expect($queries())->toBeLessThanOrEqual($one);
+});
+
+it('says whether the Aadhaar came from DigiLocker', function () {
+    $karigar = karigarWithAadhaar('kyc/a.jpg');
+    $this->actingAs(superAdmin());
+    $shows = function (string $state) {
+        $this->get('/admin/karigars')->assertInertia(fn ($page) => $page->where('workers.data.0.documents.digilocker.state', $state));
+        $this->get('/admin/kyc?status=all')->assertInertia(fn ($page) => $page->where('documents.data.0.digilocker.state', $state));
+    };
+    $try = fn (string $status) => KycCheck::create(['user_id' => $karigar->id, 'document' => 'aadhaar', 'method' => KycCheck::METHOD_DIGILOCKER, 'reference' => fake()->uuid(), 'status' => $status]);
+
+    $shows('not_used');
+    $try(KycCheck::INITIATED);
+    $shows('opened');
+    $try(KycCheck::ERROR);
+    $shows('failed');
+    $try(KycCheck::PASSED);
+    $shows('verified');
 });
