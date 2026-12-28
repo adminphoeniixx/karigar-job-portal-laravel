@@ -5,13 +5,15 @@ namespace App\Support;
 use App\Models\Category;
 use App\Models\User;
 use App\Rules\BusinessName;
+use App\Services\Msg91Service;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Sign-up on the website, as in the employer app (QA 17 Dec 2026): after the
  * OTP, an employer fills in "Set up your profile" (their name, who they hire
  * as, the business name, industry, where they are, which karigars they hire,
- * then GST/PAN or "Skip for now") before anything else opens. Until then the
+ * then GST/PAN and the documents) before anything else opens. Until then the
  * account was left as "Employer 1720" with no company name, and that showed
  * on its jobs.
  *
@@ -44,6 +46,26 @@ class EmployerSetup
 
         return $profile->hiring_as !== 'individual'
             && (! BusinessName::looksLikeName($profile->company_name) || blank($profile->legal_name));
+    }
+
+    /**
+     * Whether sign-up still waits for the KYC (28 Dec 2026, no more "Skip for
+     * now"): the business documents, or a household's proofs. Sending them is
+     * enough, an admin's answer is not waited for. Accounts that finished
+     * sign-up before this rule are never held; nor is the app testing number.
+     */
+    public static function kycNeeded(?User $user): bool
+    {
+        if (! config('services.employer_setup_required', true) || $user === null || ! $user->isEmployer()
+            || ! $user->employerAccount()->is($user) || ! Verification::enabled()) {
+            return false;
+        }
+
+        $since = CarbonImmutable::parse(config('services.employer_kyc_at_sign_up_since'), config('app.display_timezone'));
+
+        return ($user->created_at?->gte($since) || blank($user->employerProfile?->hiring_as))
+            && ! app(Msg91Service::class)->isTestPhone((string) $user->phone)
+            && $user->kyc === null;
     }
 
     /**

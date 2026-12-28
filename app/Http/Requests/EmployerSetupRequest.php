@@ -55,6 +55,14 @@ class EmployerSetupRequest extends EmployerProfileUpdateRequest
         ];
     }
 
+    protected function prepareForValidation(): void
+    {
+        parent::prepareForValidation();
+
+        // Step 5 cannot be skipped by who still owes the KYC.
+        $this->merge(['finish' => EmployerSetup::kycNeeded($this->user())]);
+    }
+
     public function withValidator(Validator $validator): void
     {
         parent::withValidator($validator);

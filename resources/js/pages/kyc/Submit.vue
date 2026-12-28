@@ -212,15 +212,15 @@ const submit = () =>
         />
 
         <div
-            v-if="verification && !verification.can_post_jobs && verification.message"
+            v-if="!signingUp && verification && !verification.can_post_jobs && verification.message"
             class="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300"
         >
             {{ verification.message }}
         </div>
 
         <div v-if="signingUp" class="rounded-2xl border border-orange-500/30 bg-orange-500/10 px-4 py-3 text-sm text-orange-800 dark:text-orange-200">
-            <p class="font-semibold">{{ $t('workerSetup.kycLastTitle') }}</p>
-            <p class="mt-0.5">{{ $t('workerSetup.kycLastText') }}</p>
+            <p class="font-semibold">{{ $t(isEmployer ? 'setup.kycLastTitle' : 'workerSetup.kycLastTitle') }}</p>
+            <p class="mt-0.5">{{ $t(isEmployer ? 'setup.kycLastText' : 'workerSetup.kycLastText') }}</p>
         </div>
 
         <div

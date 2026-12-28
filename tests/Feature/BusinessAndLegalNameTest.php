@@ -32,7 +32,7 @@ it('needs a business name and a legal name on sign-up', function (string $hiring
 
     $this->actingAs($employer)->post('/employer/setup', namedSetup(['hiring_as' => $hiringAs, 'company_name' => '', 'legal_name' => '']))
         ->assertSessionHasErrors(['company_name', 'legal_name']);
-    $this->post('/employer/setup', namedSetup(['hiring_as' => $hiringAs]))->assertRedirect('/dashboard');
+    $this->post('/employer/setup', namedSetup(['hiring_as' => $hiringAs, 'pan_number' => 'AAACH7409R']))->assertRedirect('/kyc');
 
     expect($employer->fresh()->employerProfile->legal_name)->toBe('Rare Threads LLP');
 })->with(['business', 'contractor']);
@@ -42,9 +42,10 @@ it('asks neither of someone hiring for their home', function () {
 
     $this->actingAs($employer)->post('/employer/setup', namedSetup([
         'hiring_as' => 'individual', 'company_name' => '', 'legal_name' => '', 'hiring_frequency' => 'occasional',
-    ]))->assertSessionHasNoErrors()->assertRedirect('/dashboard');
+    ]))->assertSessionHasNoErrors()->assertRedirect('/kyc');
 
-    $this->actingAs($employer->fresh())->get('/dashboard')->assertOk();
+    // Past the form: only the proofs are left.
+    $this->actingAs($employer->fresh())->get('/kyc')->assertOk();
 });
 
 it('refuses an email, phone number or link as a name', function (string $value) {

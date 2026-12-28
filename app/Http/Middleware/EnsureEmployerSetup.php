@@ -31,6 +31,15 @@ class EnsureEmployerSetup
             return redirect('/employer/setup');
         }
 
+        // The last step of sign-up: the KYC page stays open, the rest waits.
+        if ($request->is(...self::GATED) && ! $request->is('kyc', 'kyc/*', ...self::OPEN) && EmployerSetup::kycNeeded($request->user())) {
+            if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['message' => __('Send your documents to finish signing up.'), 'code' => 'kyc_required'], 409);
+            }
+
+            return redirect('/kyc');
+        }
+
         return $next($request);
     }
 }

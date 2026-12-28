@@ -8,8 +8,8 @@
  * 2 Business (name, industry, size) — or, for a household, type of work + how often
  * 3 Where: state, city, area, address, map pin
  * 4 Which karigars they hire
- * 5 GST / business PAN ("Verify & Finish") or proofs for a household — or "Skip for now".
- *    Hidden while verification is switched off, as in the app.
+ * 5 GST / business PAN or proofs for a household; the documents are sent on the next page.
+ *    Hidden from who owes no KYC.
  *
  * Nothing is saved until the end, like the app.
  */
@@ -286,7 +286,7 @@ const fieldStep: Record<string, number> = {
     state: 2, city: 2, area: 2, address: 2, latitude: 2, longitude: 2, hiring_categories: 3, gstin: 4, pan_number: 4,
 };
 
-/** verify: "Verify & Finish" / "Add proofs now"; false: "Skip for now". */
+/** verify: "Verify & Finish" / "Add proofs now"; false: "Finish", when no KYC is owed. */
 const submit = (verify: boolean) => {
     for (let n = 0; n < 4; n++) {
         const problem = problemOn(n);
@@ -548,7 +548,6 @@ const selectClass =
                 <template v-else-if="isIndividual">
                     <div class="flex items-center gap-2">
                         <h2 class="text-lg font-bold">{{ t('setup.s5IndTitle') }}</h2>
-                        <span class="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{{ t('setup.optional') }}</span>
                     </div>
                     <p class="mt-1 text-sm text-muted-foreground">{{ t('setup.s5IndSub') }}</p>
                     <div class="mt-6 grid gap-3">
@@ -600,9 +599,6 @@ const selectClass =
                     </button>
                     <div class="flex-1" :class="step === totalSteps - 1 && options.verification ? 'max-sm:hidden' : ''"></div>
                     <template v-if="step === totalSteps - 1 && options.verification">
-                        <button type="button" class="max-sm:flex-1 rounded-xl border px-5 py-2.5 text-sm font-semibold transition hover:bg-muted" :disabled="form.processing" @click="submit(false)">
-                            {{ t('setup.skip') }}
-                        </button>
                         <button type="button" class="inline-flex items-center justify-center max-sm:order-first max-sm:w-full gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-orange-600/25 transition hover:opacity-90 disabled:opacity-60" :disabled="form.processing" @click="submit(true)">
                             <Upload v-if="isIndividual" class="size-4" /> {{ form.processing ? t('setup.saving') : isIndividual ? t('setup.addProofs') : t('setup.verifyFinish') }}
                         </button>

@@ -7,6 +7,7 @@ use App\Http\Requests\KycSubmitRequest;
 use App\Http\Resources\Api\KycResource;
 use App\Services\Kyc\KycAutoVerifier;
 use App\Services\KycSubmission;
+use App\Support\EmployerSetup;
 use App\Support\EmployerVerification;
 use App\Support\KycRequirements;
 use App\Support\WorkerSetup;
@@ -30,7 +31,9 @@ class KycController extends Controller
         $account = $user->isEmployer() ? $user->employerAccount() : $user;
         $profile = $user->isEmployer() ? $account->employerProfile : null;
         $kyc = $account->kyc;
-        $signingUp = WorkerSetup::kycNeeded($user);
+        // Hiring for their own home: the type and the name are known already.
+        $household = $profile?->hiring_as === 'individual';
+        $signingUp = WorkerSetup::kycNeeded($user) || EmployerSetup::kycNeeded($user);
         $reference = KycRequirements::reference();
 
         if ($signingUp) {
@@ -42,8 +45,8 @@ class KycController extends Controller
             // Masked values only; raw numbers and file paths never leave the server.
             'kyc' => $kyc ? (new KycResource($kyc))->resolve($request) : null,
             'business' => $profile ? [
-                'business_type' => $profile->business_type,
-                'legal_name' => $profile->legal_name ?? $profile->company_name,
+                'business_type' => $profile->business_type ?? ($household ? 'individual' : null),
+                'legal_name' => $profile->legal_name ?? $profile->company_name ?? ($household ? $account->name : null),
                 'registered_address' => $profile->registered_address ?? $profile->address,
                 // The GST / PAN typed on sign-up step 5, so the proofs page
                 // asks only for the photos. Before the first submission only:
@@ -57,7 +60,7 @@ class KycController extends Controller
             'digilockerGst' => $user->isEmployer() ? KycAutoVerifier::gstSummary($account) : null,
             'autoVerify' => KycAutoVerifier::enabled(),
             'reference' => $reference,
-            // The last step of a karigar's sign-up: nothing else opens before it.
+            // The last step of sign-up: nothing else opens before it.
             'signingUp' => $signingUp,
         ]);
     }
@@ -65,13 +68,15 @@ class KycController extends Controller
     public function store(KycSubmitRequest $request): RedirectResponse
     {
         $user = $request->user();
-        $signingUp = WorkerSetup::kycNeeded($user);
+        $signingUp = WorkerSetup::kycNeeded($user) || EmployerSetup::kycNeeded($user);
         $kyc = KycSubmission::save($request, $user->isEmployer() ? $user->employerAccount() : $user);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => $kyc->status === KycStatus::Verified
             ? __('You are verified.')
             : __('Submitted for review.')]);
 
-        return $signingUp ? redirect('/worker/jobs') : to_route('kyc.show');
+        return $signingUp
+            ? redirect($user->isEmployer() ? '/dashboard' : '/worker/jobs')
+            : to_route('kyc.show');
     }
 }

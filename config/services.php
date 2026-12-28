@@ -67,6 +67,8 @@ return [
     // Karigar accounts made since then finish sign-up with their KYC (28 Dec
     // 2026, Indian time). Older ones are asked, never held back.
     'worker_kyc_at_sign_up_since' => env('WORKER_KYC_AT_SIGN_UP_SINCE', '2026-12-28 15:30:00'),
+    // The same for employers: their business documents, or a household's proofs.
+    'employer_kyc_at_sign_up_since' => env('EMPLOYER_KYC_AT_SIGN_UP_SINCE', '2026-12-28 17:00:00'),
 
     // Decentro checks PAN and GSTIN numbers against government records and
     // reads a verified Aadhaar out of the user's DigiLocker. Without a client

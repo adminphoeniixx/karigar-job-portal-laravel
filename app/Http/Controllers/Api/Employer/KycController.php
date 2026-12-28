@@ -9,6 +9,7 @@ use App\Http\Resources\Api\KycResource;
 use App\Models\User;
 use App\Services\Kyc\KycAutoVerifier;
 use App\Services\KycSubmission;
+use App\Support\EmployerSetup;
 use App\Support\EmployerVerification;
 use App\Support\KycRequirements;
 use Illuminate\Http\JsonResponse;
@@ -56,6 +57,8 @@ class KycController extends Controller
         $kyc = $account->kyc;
 
         return [
+            // Sign-up ends with the KYC: true until it is sent.
+            'kyc_needed' => EmployerSetup::kycNeeded($account),
             'business' => [
                 'business_type' => $profile?->business_type,
                 'legal_name' => $profile?->legal_name,

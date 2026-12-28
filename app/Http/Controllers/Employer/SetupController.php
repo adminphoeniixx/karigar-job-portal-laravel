@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\EmployerSetupRequest;
 use App\Rules\BusinessName;
 use App\Support\EmployerSetup;
-use App\Support\Verification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -50,7 +49,9 @@ class SetupController extends Controller
                 'gstin' => $profile->gstin ?? '',
                 'pan_number' => $profile->pan_number ?? '',
             ],
-            'options' => EmployerSetup::options(),
+            // Step 5 is the KYC: only for who still owes it. An older account
+            // here for its legal name alone is not asked.
+            'options' => ['verification' => EmployerSetup::kycNeeded($user)] + EmployerSetup::options(),
         ]);
     }
 
@@ -58,6 +59,8 @@ class SetupController extends Controller
     {
         $user = $request->user();
         abort_unless(EmployerSetup::needed($user), 404);
+
+        $kycNeeded = EmployerSetup::kycNeeded($user);
 
         $user->update(['name' => trim($request->validated('name'))]);
 
@@ -73,16 +76,15 @@ class SetupController extends Controller
             $data['hiring_frequency'] = null;
         }
 
-        // GST and PAN are only for "Verify & Finish".
-        if (! $request->boolean('finish')) {
+        // GST and PAN are only for step 5.
+        if (! $kycNeeded) {
             unset($data['gstin'], $data['pan_number']);
         }
 
         $user->employerProfile()->firstOrCreate([])->fill($data)->save();
 
-        // "Verify & Finish" / "Add proofs now" go on to the document photos,
-        // as the app opens its KYC screen (17 Dec QA: web finished without them).
-        if ($request->boolean('finish') && Verification::enabled()) {
+        // On to the document photos, the end of sign-up.
+        if ($kycNeeded) {
             if ($data['hiring_as'] !== 'individual') {
                 Inertia::flash('toast', ['type' => 'success', 'message' => __('Profile saved. Now add a photo of your GST certificate or PAN card.')]);
             }
