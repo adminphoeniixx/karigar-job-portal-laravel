@@ -19,6 +19,9 @@ interface Row {
     city: string | null;
     state: string | null;
     status: string;
+    applied: number;
+    shortlisted: number;
+    hired: number;
     created_at: string;
     joined: string;
     description: string | null;
@@ -122,7 +125,13 @@ const statusBadge: Record<string, string> = {
                         {{ j.employer ?? 'Unknown' }} · {{ [j.city, j.state].filter(Boolean).join(', ') || 'No location' }} · {{ j.joined }}
                     </div>
                 </div>
-                <div v-if="canManage" class="-ml-2.5 flex shrink-0 flex-wrap gap-1 sm:ml-0">
+                <dl class="flex shrink-0 gap-5 sm:ml-auto sm:gap-6">
+                    <div v-for="[label, count] in [['Applied', j.applied], ['Shortlisted', j.shortlisted], ['Hired', j.hired]] as [string, number][]" :key="label" class="flex flex-col-reverse sm:items-center">
+                        <dt class="text-xs text-muted-foreground">{{ label }}</dt>
+                        <dd class="text-base font-semibold tabular-nums" :class="{ 'text-muted-foreground': !count }">{{ count }}</dd>
+                    </div>
+                </dl>
+                <div v-if="canManage" class="-ml-2.5 flex shrink-0 flex-wrap gap-1 sm:ml-0 sm:min-w-28 sm:justify-end">
                     <template v-if="j.moderation_status === 'pending'">
                         <button class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-500/10" @click="approve(j)">
                             <Check class="size-3.5" /> Approve

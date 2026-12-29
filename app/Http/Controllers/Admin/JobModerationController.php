@@ -34,6 +34,13 @@ class JobModerationController extends Controller
 
         $jobs = $posted->apply(JobListing::query())
             ->with('employer:id,name')
+            // How the hiring goes. Everyone who applied counts, withdrawn too;
+            // shortlisted is everyone ever shortlisted, later hired or not.
+            ->withCount([
+                'applications',
+                'applications as shortlisted_count' => fn ($a) => $a->whereNotNull('shortlisted_at'),
+                'applications as hired_count' => fn ($a) => $a->inStage('hired'),
+            ])
             // The job's title, or the employer who posted it (name, company, phone, email).
             ->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($w) => $w
                 ->whereRaw('LOWER(title) LIKE ?', [AdminSearch::like($term)])
@@ -58,6 +65,9 @@ class JobModerationController extends Controller
                 'city' => $j->city,
                 'state' => $j->state,
                 'status' => $j->status->value,
+                'applied' => (int) $j->applications_count,
+                'shortlisted' => (int) $j->shortlisted_count,
+                'hired' => (int) $j->hired_count,
                 'created_at' => $j->created_at?->diffForHumans(),
                 'joined' => $j->created_at?->timezone(config('app.display_timezone'))->format('d M Y, h:i A'),
                 'description' => str($j->description)->limit(300)->value(),
