@@ -174,7 +174,7 @@ A person checks it, so an individual's submission always waits for review
 
 | Field | Rule |
 | --- | --- |
-| `aadhaar_number` / `pan_number` / `gstin` | required. Format from `pattern`. Spaces are stripped and letters are upper-cased on the server (a GSTIN also loses dots and dashes). A GSTIN must also have a real state code and the right check character (see below). |
+| `aadhaar_number` / `pan_number` / `gstin` | required, but `gstin` may be left out with its photo (2026-12-29, see [`employer-gst-optional.md`](app-updates/2026-12-29/employer-gst-optional.md)). Format from `pattern`. Spaces are stripped and letters are upper-cased on the server (a GSTIN also loses dots and dashes). A GSTIN must also have a real state code and the right check character (see below). |
 | `aadhaar_doc` / `pan_doc` / `gst_doc` | jpg / png / pdf, ≤ 5 MB. Required on the **first** submission. On a resubmission, leave it out to keep the file already on record. |
 
 **B. "I don't have it"**

@@ -13,7 +13,8 @@ use App\Models\Setting;
  * PAN + GST).
  *
  * Any numbered document may be marked "I don't have it": an alternate ID, its
- * photo and a reason go to the admin instead, who verifies it by hand. The
+ * photo and a reason go to the admin instead, who verifies it by hand. GST may
+ * simply be left out ({@see OPTIONAL}); a given one is still checked. The
  * residence proof has no number: the person picks which proof they send
  * (a bill, rent agreement, an ID with the address) and uploads it.
  */
@@ -117,6 +118,12 @@ class KycRequirements
         'address_proof' => [],
     ];
 
+    /**
+     * Documents that may be left out with nothing in their place (29 Dec 2026:
+     * many small businesses have no GST). An admin still approves the rest.
+     */
+    public const OPTIONAL = ['gst'];
+
     /** Business types whose verification is about the person, not a registered entity. */
     private const PERSONAL = ['individual'];
 
@@ -144,6 +151,11 @@ class KycRequirements
             // types existed): the business's own PAN and GST.
             default => ['pan', 'gst'],
         };
+    }
+
+    public static function optional(string $doc): bool
+    {
+        return in_array($doc, self::OPTIONAL, true);
     }
 
     /**
@@ -198,6 +210,8 @@ class KycRequirements
                     'number_field' => $doc['number_field'],
                     'pattern' => $doc['pattern'],
                     'hint' => $doc['hint'],
+                    // May be left empty: no number, photo or alternate needed.
+                    'optional' => self::optional($key),
                     'alternates' => collect(self::ALTERNATES[$key])
                         ->map(fn (string $label, string $alt) => ['key' => $alt, 'label' => $label])
                         ->values(),

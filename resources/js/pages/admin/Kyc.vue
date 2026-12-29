@@ -22,6 +22,8 @@ interface DocSummary {
     // A residence proof: which kind was sent (it has no number).
     proof_type_label?: string | null;
     missing: boolean;
+    // An optional document (GST) that was left out.
+    not_given?: boolean;
     number: string | null;
     has_file: boolean;
     // What our own server read off the photo; null when it was not checked.
@@ -128,6 +130,9 @@ const docTone = (d: DocSummary) => {
     if (photoWrong(d.photo_check)) {
         return 'bg-rose-500/10 text-rose-600 dark:text-rose-300';
     }
+    if (d.not_given) {
+        return 'bg-muted text-muted-foreground';
+    }
     if (d.missing) {
         return 'bg-amber-500/10 text-amber-700 dark:text-amber-300';
     }
@@ -222,7 +227,7 @@ const docTone = (d: DocSummary) => {
                             </td>
                             <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-1">
-                                    <span v-for="d in row.documents" :key="d.type" class="rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap" :class="docTone(d)" :title="d.photo_check ? `${d.label}. ${photoText[d.photo_check]}` : d.label">
+                                    <span v-for="d in row.documents" :key="d.type" class="rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap" :class="docTone(d)" :title="d.photo_check ? `${d.label}. ${photoText[d.photo_check]}` : d.not_given ? `${d.label}: not given` : d.label">
                                         {{ docShort[d.type] ?? d.label }}
                                     </span>
                                 </div>
@@ -338,6 +343,7 @@ const docTone = (d: DocSummary) => {
                                     <FileText class="size-3" /> View {{ d.alternate.label }}
                                 </a>
                             </template>
+                            <div v-else-if="d.not_given" class="mt-1 text-muted-foreground">Not given (optional)</div>
                             <template v-else>
                                 <div v-if="d.type === 'address_proof'" class="mt-1 font-medium">{{ d.proof_type_label ?? '—' }}</div>
                                 <div v-else class="mt-1 font-mono">{{ d.number ?? '—' }}</div>

@@ -185,8 +185,9 @@ it('opens the job form without a plan and saves a draft, but going live needs a 
         'vacancies' => 1,
         'status' => 'active',
         'contact_designation' => 'Owner',
-    ])->assertSessionHas('toast', fn ($toast) => $toast['type'] === 'error');
-    expect($this->employer->jobListings()->where('title', 'Live without a plan')->exists())->toBeFalse();
+    ])->assertSessionHas('toast', fn ($toast) => str_contains($toast['message'], 'saved in My Jobs'));
+    expect($this->employer->jobListings()->where('title', 'Live without a plan')->sole())
+        ->status->toBe(JobStatus::Draft)->published_at->toBeNull();
 });
 
 it('lets a subscribed employer post, edit and delete a job', function () {
@@ -253,7 +254,8 @@ it('enforces the plan job-post limit', function () {
         'title' => 'Second', 'description' => 'y', 'vacancies' => 1, 'status' => 'active', 'contact_designation' => 'Owner',
     ])->assertSessionHas('toast');
 
-    expect($this->employer->jobListings()->count())->toBe(1);
+    // Not live, but kept as a draft.
+    expect($this->employer->jobListings()->pluck('status', 'title')->all())->toBe(['First' => JobStatus::Active, 'Second' => JobStatus::Draft]);
 });
 
 it('stops a worker from posting jobs', function () {

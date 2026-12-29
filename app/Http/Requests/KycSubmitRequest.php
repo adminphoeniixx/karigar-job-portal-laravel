@@ -24,6 +24,9 @@ use Illuminate\Validation\Rule;
  * instead. An Aadhaar verified through DigiLocker needs no number at all.
  * A residence proof (individuals) is `address_proof_type` + `address_proof_doc`.
  *
+ * GST is optional: left empty, or marked missing with nothing in its place, it
+ * is not given. A given one (or an alternate) is checked like the others.
+ *
  * An employer must send a photo / PDF of every document and the number of an
  * alternate ID; a karigar's photo and alternate number stay optional (the
  * worker app does not ask for them). No reason is asked for a missing document
@@ -91,6 +94,21 @@ class KycSubmitRequest extends FormRequest
     }
 
     /**
+     * An optional document (GST) the user left out: no number and no photo,
+     * or "I don't have this" with nothing offered instead.
+     */
+    public function isLeftOut(string $doc): bool
+    {
+        if (! KycRequirements::optional($doc)) {
+            return false;
+        }
+
+        return $this->isMissing($doc)
+            ? blank($this->input($doc.'_alt_type')) && blank($this->input($doc.'_alt_number')) && ! $this->hasFile($doc.'_alt_doc')
+            : blank($this->input(KycRequirements::DOCUMENTS[$doc]['number_field'])) && ! $this->hasFile($doc.'_doc');
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function rules(): array
@@ -121,6 +139,10 @@ class KycSubmitRequest extends FormRequest
 
             $spec = KycRequirements::DOCUMENTS[$doc];
             $rules[$doc.'_missing'] = ['nullable', 'boolean'];
+
+            if ($this->isLeftOut($doc)) {
+                continue;
+            }
 
             if ($this->isMissing($doc)) {
                 $hasAltDoc = ($kyc?->missing_documents[$doc]['doc_path'] ?? null) !== null;
@@ -189,6 +211,7 @@ class KycSubmitRequest extends FormRequest
     {
         return [
             'pan_number.regex' => 'PAN must be in the format ABCDE1234F.',
+            'gstin.required' => 'Enter the GST number of this certificate, or remove the photo.',
             'aadhaar_number.required' => trans('kyc.aadhaar_number', [], $this->user()?->locale),
             'aadhaar_doc.required' => trans('kyc.aadhaar_photo', [], $this->user()?->locale),
             '*_alt_type.required' => 'Pick which document you are sending instead.',

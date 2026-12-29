@@ -708,10 +708,24 @@ const FEE_RECEIVERS = ['employer', 'contractor', 'consultancy', 'other'] as cons
 const qualificationOptions = computed(() => props.detailOptions.qualifications ?? ['Not required', '5th pass', '8th pass', '10th pass', '12th pass', 'ITI', 'Diploma', 'Graduate']);
 // The certificates that fit the craft, as in the app: a Tailor job was offered
 // a wireman licence, and a driving licence is under "Must have" already.
-// Bonus and overtime are said on step 1 ("Bonus / incentive on top");
-// offering them again as perks let the two disagree. As in the app.
+// What comes with the pay, each asked on its own under Pay on step 1
+// (29 Dec 2026), and saved with the perks. As in the app.
+const PAY_EXTRAS = ['Overtime pay', 'PF', 'ESI', 'Travel allowance', 'Accommodation'];
+const isPayExtra = (perk: string) => PAY_EXTRAS.some((extra) => extra.toLowerCase() === perk.toLowerCase());
+const hasPerk = (perk: string) => form.perks.some((p) => p.toLowerCase() === perk.toLowerCase());
+const togglePayExtra = (extra: string) => {
+    form.perks = hasPerk(extra) ? form.perks.filter((p) => p.toLowerCase() !== extra.toLowerCase()) : [...form.perks, extra];
+};
+// The other perks (step 3); the bonus has its own switch.
+const otherPerks = computed({
+    get: () => form.perks.filter((p) => !isPayExtra(p)),
+    set: (perks: string[]) => {
+        const typed = perks.filter((p) => isPayExtra(p) && !hasPerk(p));
+        form.perks = [...form.perks.filter(isPayExtra), ...typed, ...perks.filter((p) => !isPayExtra(p))];
+    },
+});
 const perkChoices = computed(() =>
-    props.perkOptions.filter((p) => form.perks.includes(p) || !['bonus', 'overtime pay', 'overtime'].includes(p.toLowerCase())),
+    props.perkOptions.filter((p) => !isPayExtra(p) && (form.perks.includes(p) || !['bonus', 'overtime'].includes(p.toLowerCase()))),
 );
 const certificationOptions = computed(() =>
     (props.detailOptions.certifications ?? []).filter((c) => {
@@ -778,7 +792,7 @@ const assetOptions = computed(() => ASSETS.map((asset) => ({ value: asset as str
 // A bonus or incentive on top of the monthly pay, asked right under it: up
 // to how much, and what for.
 const hasIncentive = ref(!!(props.job?.incentive_max || props.job?.incentive_min));
-const INCENTIVE_TYPES = ['Per-piece rate', 'Overtime', 'Performance bonus', 'Festival bonus', 'Commission'];
+const INCENTIVE_TYPES = ['Per-piece rate', 'Performance bonus', 'Festival bonus', 'Commission'];
 
 // The typed amount read back with commas: 1500 vs 15000 is easy to miss in the box.
 const amountEcho = (low: unknown, high: unknown) => {
@@ -1515,6 +1529,9 @@ const submit = () => {
 
     const options = {
         preserveScroll: true,
+        // Refused for now (not verified, no plan): the server keeps the job as a
+        // draft and opens it, so the form must start afresh as that draft's edit.
+        preserveState: 'errors' as const,
         onError: (errors: Record<string, string>) => {
             const first = Object.keys(errors)[0];
             if (first) goTo(stepOfField(first));
@@ -1816,6 +1833,22 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                             <InputError :message="form.errors.incentive_type" />
                         </div>
                     </div>
+
+                    <fieldset class="mt-5">
+                        <legend class="text-sm font-semibold">{{ $t('jobForm.payExtras') }}</legend>
+                        <p class="mt-0.5 text-xs text-muted-foreground">{{ $t('jobForm.payExtrasHint') }}</p>
+                        <div class="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            <label
+                                v-for="extra in PAY_EXTRAS"
+                                :key="extra"
+                                class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition"
+                                :class="hasPerk(extra) ? 'border-orange-500/40 bg-orange-500/5 font-semibold' : 'hover:border-orange-300'"
+                            >
+                                {{ $t(`jobForm.payExtra.${extra}`) }}
+                                <input type="checkbox" :checked="hasPerk(extra)" class="size-4 shrink-0 accent-orange-600" @change="togglePayExtra(extra)" />
+                            </label>
+                        </div>
+                    </fieldset>
                 </section>
 
                 <!-- Note for karigars: now part of the description (as in the app); a job saved with a note keeps its box -->
@@ -2303,7 +2336,7 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
                     <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
                         <Gift class="size-4 text-orange-500" /> {{ $t('jobs.perks') }}
                     </h2>
-                    <TagPicker v-model="form.perks" small :options="perkChoices" :placeholder="$t('jobForm.addPerkPlaceholder')" :add-label="$t('jobForm.add')" :max="15" :max-length="40" />
+                    <TagPicker v-model="otherPerks" small :options="perkChoices" :placeholder="$t('jobForm.addPerkPlaceholder')" :add-label="$t('jobForm.add')" :max="15" :max-length="40" />
                     <InputError :message="form.errors.perks" />
                 </section>
 

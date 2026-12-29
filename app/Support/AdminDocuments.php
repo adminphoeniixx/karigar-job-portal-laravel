@@ -52,6 +52,7 @@ class AdminDocuments
                     $withoutFile[] = match (true) {
                         ($document['check']['verified'] ?? false) && $document['check']['via'] === 'digilocker' => $document['label'].': from DigiLocker, no photo',
                         filled($document['number']) => $document['label'].': only the number, no photo',
+                        $document['not_given'] ?? false => $document['label'].': not given (optional)',
                         default => $document['label'].': not sent',
                     };
                 }

@@ -21,6 +21,8 @@ interface DocSummary {
     type: DocKey;
     label: string;
     missing: boolean;
+    // An optional document (GST) that was left out.
+    not_given?: boolean;
     number: string | null;
     has_file: boolean;
     alternate: { type: string; label: string; number: string | null; has_file: boolean; reason: string | null } | null;
@@ -44,6 +46,8 @@ interface DocSpec {
     // Null for the residence proof, which is a kind of proof and its file.
     number_field: string | null;
     hint: string;
+    // GST: may be left empty.
+    optional: boolean;
     alternates: { key: string; label: string }[];
     proof_types: { key: string; label: string }[] | null;
 }
@@ -102,8 +106,9 @@ const form = useForm<Record<string, string | boolean | File | null>>({
 
             return [
                 [`${d}_doc`, null],
-                [`${d}_missing`, previous?.missing ?? false],
-                [`${d}_alt_type`, ''],
+                // "I don't have a GST" stays ticked when it was left out.
+                [`${d}_missing`, (previous?.missing || previous?.not_given) ?? false],
+                [`${d}_alt_type`, previous?.alternate?.type ?? ''],
                 [`${d}_alt_number`, ''],
                 [`${d}_alt_doc`, null],
             ];
@@ -169,7 +174,7 @@ const offerDigilockerWhilePending = computed(
 
 // A number typed without its photo: there is nothing to check it against.
 const photoMissing = (d: DocSummary) =>
-    props.kyc?.status === 'pending' && !d.missing && !d.has_file && d.type !== 'address_proof' && d.check?.via !== 'digilocker';
+    props.kyc?.status === 'pending' && !d.missing && !d.not_given && !d.has_file && d.type !== 'address_proof' && d.check?.via !== 'digilocker';
 const lacksPhoto = computed(() => !!props.kyc?.documents.some(photoMissing));
 
 // The Aadhaar number on file stays when only the photo is sent.
@@ -244,6 +249,7 @@ const submit = () =>
                     <template v-if="d.missing && d.alternate">
                         not available — sent {{ d.alternate.label }}<span v-if="d.alternate.number" class="font-mono"> ({{ d.alternate.number }})</span>
                     </template>
+                    <template v-else-if="d.not_given">not given (optional)</template>
                     <template v-else-if="d.type === 'address_proof'">{{ d.proof_type_label ?? '—' }}</template>
                     <span v-else class="font-mono">{{ d.number ?? '—' }}</span>
                     <span
@@ -363,10 +369,10 @@ const submit = () =>
 
                 <template v-else>
                 <div class="mb-4 flex items-center justify-between gap-3">
-                    <h2 class="text-sm font-semibold">{{ spec.label }}</h2>
+                    <h2 class="text-sm font-semibold">{{ spec.label }} <span v-if="spec.optional" class="font-normal text-muted-foreground">(optional)</span></h2>
                     <label class="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
                         <input v-model="form[`${spec.key}_missing`]" type="checkbox" class="size-4 accent-orange-600" />
-                        I don't have this
+                        {{ spec.key === 'gst' ? "I don't have a GST" : "I don't have this" }}
                     </label>
                 </div>
 
@@ -383,6 +389,7 @@ const submit = () =>
                 </div>
 
                 <template v-else-if="!form[`${spec.key}_missing`]">
+                <p v-if="spec.optional" class="mb-4 text-xs text-muted-foreground">If you enter a GST number, add its certificate too.</p>
                 <div v-if="spec.key === 'aadhaar' && digilocker.available" class="mb-4 grid gap-2">
                     <button
                         type="button"
@@ -443,13 +450,15 @@ const submit = () =>
                 <div v-else class="grid gap-4">
                     <p class="flex items-start gap-2 rounded-xl bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
                         <FileQuestion class="mt-0.5 size-4 shrink-0" />
-                        Send another document instead. Our team will check it by hand.
+                        {{ spec.optional
+                            ? 'That is fine, you can submit without it. If you have another business proof, you can add it here.'
+                            : 'Send another document instead. Our team will check it by hand.' }}
                     </p>
                     <div class="grid gap-4 sm:grid-cols-2">
                         <div class="grid gap-2">
-                            <Label>Document you have</Label>
+                            <Label>Document you have <span v-if="spec.optional" class="font-normal text-muted-foreground">(optional)</span></Label>
                             <select v-model="form[`${spec.key}_alt_type`]" class="h-10 rounded-md border bg-background px-3 text-sm">
-                                <option value="" disabled>Select…</option>
+                                <option value="" :disabled="!spec.optional">{{ spec.optional ? 'None' : 'Select…' }}</option>
                                 <option v-for="a in spec.alternates" :key="a.key" :value="a.key">{{ a.label }}</option>
                             </select>
                             <InputError :message="err(`${spec.key}_alt_type`)" />

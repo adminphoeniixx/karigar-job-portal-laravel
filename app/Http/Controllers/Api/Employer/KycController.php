@@ -67,6 +67,8 @@ class KycController extends Controller
             ],
             'gstin' => $profile?->gstin,
             'required_documents' => KycRequirements::documentsFor('employer', $profile?->business_type),
+            // Of those, the ones that may be left out (GST).
+            'optional_documents' => KycRequirements::OPTIONAL,
             'kyc' => $kyc ? new KycResource($kyc) : null,
             'verification' => EmployerVerification::summary($account),
             'digilocker' => KycAutoVerifier::digilockerSummary($account),

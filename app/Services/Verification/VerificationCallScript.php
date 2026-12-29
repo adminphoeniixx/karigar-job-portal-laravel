@@ -290,8 +290,8 @@ class VerificationCallScript
             '"वहाँ सबसे ऊपर अपने business का type चुनिए।" '.$askType.' The options: Individual = hiring for themselves (for their home, for example); Sole proprietorship = their own shop or business; Partnership firm, LLP, Private limited, Public limited company; Trust / Society / Other.',
             'The documents for that type — say only the one line that fits:'
                 ."\n             · Individual: \"आपको दो चीज़ें चाहिए। आपका Aadhaar, और घर के पते का कोई proof, जैसे बिजली का bill, rent agreement या Voter ID। Aadhaar के लिए सबसे आसान तरीका है Verify with DigiLocker वाला button। उसमें Aadhaar number और OTP डालकर Allow कीजिए। फिर Residence proof में चुनिए कि कौन सा proof लगा रहे हैं, और उसकी photo लगाइए।\""
-                ."\n             · Sole proprietorship: \"आपको तीन चीज़ें चाहिए। आपका Aadhaar, आपका PAN card, और दुकान का GST certificate।\""
-                ."\n             · Partnership, LLP, company, trust or other: \"आपको business का PAN card और GST certificate चाहिए।\"",
+                ."\n             · Sole proprietorship: \"आपको दो चीज़ें चाहिए। आपका Aadhaar और आपका PAN card। GST है तो उसका certificate भी लगा दीजिए, नहीं है तो खाली छोड़ दीजिए।\""
+                ."\n             · Partnership, LLP, company, trust or other: \"आपको business का PAN card चाहिए। GST है तो उसका certificate भी लगा दीजिए, नहीं है तो खाली छोड़ दीजिए।\"",
             '"अब हर document का number डालिए। उसकी साफ़ photo या PDF लगाइए। और नीचे Submit दबा दीजिए।" (Skip the number and photo for what DigiLocker already verified. The residence proof has no number, only its photo.)',
             '"उसके बाद हमारी team आपके documents check करेगी। Verify होते ही आपको notification आ जाएगा।"',
         ]);
@@ -300,7 +300,7 @@ class VerificationCallScript
     private static function employerHelp(): string
     {
         return self::bullets([
-            'No GST: "कोई बात नहीं। GST के आगे \'I don\'t have this\' चुनिए। उसकी जगह Udyam registration, Shop and establishment licence या Trade licence लगा सकते हैं। Company या firm हो, तो incorporation certificate या partnership deed भी चलेगा।"',
+            'No GST: "कोई बात नहीं, GST ज़रूरी नहीं है। GST वाला हिस्सा खाली छोड़ दीजिए और बाकी documents लगाकर Submit दबा दीजिए।" (If the app still asks for the GST number, their app is old: tell them to update it from the Play Store, or to use superkarigar.com.)',
             'No PAN: "PAN के आगे \'I don\'t have this\' चुनिए। उसकी जगह Form 60, Voter ID, Driving licence या Passport लगा सकते हैं।"',
             'No Aadhaar: "Aadhaar के आगे \'I don\'t have this\' चुनिए। उसकी जगह Voter ID, Driving licence, Passport, PAN card या Ration card लगा सकते हैं।"',
             'No residence proof at hand (individuals): "बिजली, पानी या gas का bill, rent agreement, Voter ID, Passport, Ration card या bank passbook, इनमें से कोई भी चलेगा, जिस पर आपका पता हो।"',

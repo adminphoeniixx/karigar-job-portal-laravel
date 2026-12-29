@@ -195,7 +195,8 @@ class KycDocument extends Model
 
     /**
      * One entry per document this submission covers: given (masked number,
-     * whether a photo is on file) or missing (the alternate offered instead).
+     * whether a photo is on file), missing (the alternate offered instead) or,
+     * for an optional one (GST), not given at all.
      * Admins get the full numbers to check them by hand; Aadhaar stays masked.
      *
      * @param  string|null  $gstin  an employer's GSTIN, kept on its profile
@@ -251,9 +252,12 @@ class KycDocument extends Model
                 'gst' => $gstin,
             };
 
+            $hasFile = self::pathFor($this, $doc) !== null;
+
             return $entry + [
+                'not_given' => KycRequirements::optional($doc) && blank($number) && ! $hasFile,
                 'number' => $number,
-                'has_file' => self::pathFor($this, $doc) !== null,
+                'has_file' => $hasFile,
                 ...($forAdmin ? ['photo_check' => $this->photoResult($doc), 'photo_verdict' => $this->photoVerdict($doc)] : []),
                 'alternate' => null,
                 'check' => $this->checkSummary($doc, $forAdmin),

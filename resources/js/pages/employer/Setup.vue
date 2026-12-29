@@ -84,6 +84,15 @@ const form = useForm({
     finish: false,
 });
 
+// "I don't have a GST": the box closes and only the PAN is asked.
+const noGst = ref(false);
+watch(noGst, (none) => {
+    if (none) {
+        form.gstin = '';
+        form.clearErrors('gstin');
+    }
+});
+
 const isIndividual = computed(() => form.hiring_as === 'individual');
 const totalSteps = computed(() => (props.options.verification ? 5 : 4));
 const step = ref(0);
@@ -275,7 +284,7 @@ const gstPanProblem = (): string => {
     if (isIndividual.value) return '';
     const gst = taxId(form.gstin);
     const pan = taxId(form.pan_number);
-    if (!gst && !pan) return t('setup.errGstPan');
+    if (!gst && !pan) return t(noGst.value ? 'setup.errPan' : 'setup.errGstPan');
     if (pan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan)) return t('setup.errPan');
     return '';
 };
@@ -570,7 +579,10 @@ const selectClass =
                     <div class="mt-6 grid gap-4 sm:grid-cols-2">
                         <div class="grid gap-2">
                             <Label for="gstin">{{ t('setup.gst') }}</Label>
-                            <Input id="gstin" v-model="form.gstin" maxlength="15" class="uppercase" placeholder="22ABCDE1234F1ZA" />
+                            <Input id="gstin" v-model="form.gstin" maxlength="15" :disabled="noGst" class="uppercase" placeholder="22ABCDE1234F1ZA" />
+                            <label class="flex w-fit cursor-pointer items-center gap-2 text-sm">
+                                <input v-model="noGst" type="checkbox" class="size-4 accent-orange-600" /> {{ t('setup.noGst') }}
+                            </label>
                             <InputError :message="form.errors.gstin" />
                         </div>
                         <div class="grid gap-2">
@@ -579,7 +591,7 @@ const selectClass =
                             <InputError :message="form.errors.pan_number" />
                         </div>
                     </div>
-                    <p class="mt-2 text-xs text-muted-foreground">{{ t('setup.gstOrPan') }}</p>
+                    <p class="mt-2 text-xs text-muted-foreground">{{ t(noGst ? 'setup.noGstHint' : 'setup.gstOrPan') }}</p>
                     <div class="mt-4 flex items-start gap-3 rounded-xl border border-dashed p-4">
                         <Upload class="mt-0.5 size-5 shrink-0 text-orange-600" />
                         <div>

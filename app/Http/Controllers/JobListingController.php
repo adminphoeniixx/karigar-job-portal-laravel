@@ -211,10 +211,7 @@ class JobListingController extends Controller
             : null;
 
         if ($gate !== null && ! $gate['allowed']) {
-            return back()->with('toast', [
-                'type' => 'error',
-                'message' => $gate['message'],
-            ]);
+            return self::keptAsDraft($account, $request->validated(), $gate);
         }
 
         $data = $request->validated();
@@ -248,6 +245,33 @@ class JobListingController extends Controller
         Inertia::flash('toast', $this->savedToast($job, $check, $job->isDraft() ? __('Draft saved.') : __('Job posted.')));
 
         return to_route('jobs.index');
+    }
+
+    /**
+     * A job that may not go live yet (business not verified, no plan) is kept
+     * in Drafts, everything typed included: the employer leaves the form to
+     * sort that out and must find the job again (29 Dec 2026).
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array{message: ?string, code: ?string}  $gate
+     */
+    private static function keptAsDraft(User $account, array $data, array $gate, ?JobListing $job = null): RedirectResponse
+    {
+        $data['status'] = JobStatus::Draft->value;
+
+        // Never lose the job over AI calls the account has no credits for.
+        if (AiCredits::jobGate($account, $data, $job)) {
+            $data['ai_call_enabled'] = false;
+        }
+
+        $job === null ? $job = $account->jobListings()->create($data) : $job->update($data);
+
+        return to_route('jobs.edit', $job)->with('toast', [
+            'type' => 'info',
+            'message' => $gate['code'] === 'verification_required'
+                ? __('Your job is saved in My Jobs, under Drafts. You can post it once your business is verified.')
+                : __('Your job is saved in My Jobs, under Drafts.').' '.$gate['message'],
+        ]);
     }
 
     /**
@@ -305,7 +329,7 @@ class JobListingController extends Controller
         $gate = $goingLive ? JobPostingGate::evaluate($account) : null;
 
         if ($gate !== null && ! $gate['allowed']) {
-            return back()->with('toast', ['type' => 'error', 'message' => $gate['message']]);
+            return self::keptAsDraft($account, $request->validated(), $gate, $job);
         }
 
         $data = $request->validated();

@@ -192,6 +192,43 @@ it('does not ask an employer to upload a photo again that is already on file', f
     expect($this->employer->fresh()->kyc->pan_doc_path)->toBe('kyc/pan.jpg');
 });
 
+it('takes a business without a GST, and leaves it to an admin', function (array $gst) {
+    $this->actingAs($this->employer, 'sanctum')
+        ->post('/api/v1/employer/kyc', [
+            'business_type' => 'private_limited',
+            'legal_name' => 'Sri Sai Interiors Pvt Ltd',
+            'registered_address' => '14 MG Road, Bengaluru',
+            'pan_number' => 'AAFCS1234K',
+            'pan_doc' => photo(),
+            ...$gst,
+        ], ['Accept' => 'application/json'])
+        ->assertCreated()
+        ->assertJsonPath('optional_documents', ['gst'])
+        ->assertJsonPath('kyc.status', 'pending')
+        ->assertJsonPath('kyc.has_missing_documents', false)
+        ->assertJsonPath('kyc.documents.1.type', 'gst')
+        ->assertJsonPath('kyc.documents.1.not_given', true)
+        ->assertJsonPath('gstin', null);
+})->with([
+    'left empty' => [[]],
+    'empty strings' => [['gstin' => '', 'gst_missing' => '0']],
+    'marked "I don\'t have this"' => [['gst_missing' => '1']],
+]);
+
+it('still checks a GST that is given, and still needs the PAN', function () {
+    $send = fn (array $data) => $this->actingAs($this->employer, 'sanctum')->post('/api/v1/employer/kyc', [
+        'business_type' => 'llp',
+        'legal_name' => 'Sri Sai Interiors LLP',
+        'registered_address' => '14 MG Road, Bengaluru',
+        ...$data,
+    ], ['Accept' => 'application/json']);
+
+    $send(['gstin' => '29AAFCS1234K1Z8'])->assertJsonValidationErrors(['pan_number', 'pan_doc', 'gst_doc']);
+    $send(['gst_doc' => photo()])->assertJsonValidationErrors(['gstin']);
+    $send(['gstin' => '29AAFCS1234K1Z5'])->assertJsonValidationErrors(['gstin']);
+    $send(['gst_missing' => '1', 'gst_alt_type' => 'udyam'])->assertJsonValidationErrors(['gst_alt_number', 'gst_alt_doc']);
+});
+
 it('rejects a GSTIN that does not carry the PAN given', function () {
     $this->actingAs($this->employer, 'sanctum')
         ->post('/api/v1/employer/kyc', [
@@ -224,6 +261,23 @@ it('keeps an unverified employer from putting a job live, but saves drafts', fun
         ->getJson('/api/v1/employer/dashboard')
         ->assertJsonPath('verification.can_post_jobs', false)
         ->assertJsonPath('verification.status', 'not_submitted');
+});
+
+it('keeps the job of an unverified employer on the website as a draft', function () {
+    Setting::set('employer_verification_required', '1');
+
+    $this->actingAs($this->employer)->post('/employer/jobs', liveJob())
+        ->assertSessionHas('toast', fn ($t) => str_contains($t['message'], 'saved in My Jobs'));
+
+    $job = $this->employer->jobListings()->sole();
+    expect($job->isDraft())->toBeTrue()
+        ->and($job->title)->toBe(liveJob()['title'])
+        ->and($job->published_at)->toBeNull();
+
+    // Verified since: the same draft goes live, no second job.
+    $this->employer->kyc()->create(['pan_number' => 'AAFCS1234K', 'status' => KycStatus::Verified]);
+    $this->actingAs($this->employer->fresh())->patch("/employer/jobs/{$job->id}", liveJob())->assertRedirect('/employer/jobs');
+    expect($this->employer->jobListings()->sole()->published_at)->not->toBeNull();
 });
 
 it('lets a verified employer post', function () {

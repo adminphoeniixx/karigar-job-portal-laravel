@@ -91,7 +91,7 @@ it('gives an employer the documents of their business type, or asks for it', fun
 
     $unknown = VerificationCallScript::for(unverifiedHirer(), 'not_started')->instructions;
     expect($unknown)->toContain('आप अपने लिए hiring कर रहे हैं, या आपकी कोई दुकान, firm या company है?')
-        ->toContain('GST certificate');
+        ->toContain('GST ज़रूरी नहीं है');
 });
 
 it('tells a rejected account why, before the steps', function () {

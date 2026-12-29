@@ -235,14 +235,14 @@ it('counts only jobs published this billing cycle against the plan', function ()
     $this->actingAs($this->employer)->post('/employer/jobs', jobPayload())->assertSessionHasNoErrors();
     expect($this->employer->jobListings()->whereNotNull('published_at')->count())->toBe(3);
 
-    // The limit is 2: a third post this cycle is refused, a draft is not.
+    // The limit is 2: a third post this cycle is kept as a draft, and a draft is always saved.
     $this->actingAs($this->employer)->post('/employer/jobs', jobPayload())
-        ->assertSessionHas('toast', fn ($t) => $t['type'] === 'error');
+        ->assertSessionHas('toast', fn ($t) => str_contains($t['message'], 'You have used all 2 job posts'));
     $this->actingAs($this->employer)->post('/employer/jobs', jobPayload(['status' => 'draft']))
         ->assertRedirect('/employer/jobs');
 
-    expect($this->employer->jobListings()->count())->toBe(4)
-        ->and($this->employer->jobListings()->where('status', 'draft')->count())->toBe(1);
+    expect($this->employer->jobListings()->count())->toBe(5)
+        ->and($this->employer->jobListings()->where('status', 'draft')->count())->toBe(2);
 });
 
 it('checks the plan when a draft is published, and stamps it', function () {
@@ -260,10 +260,12 @@ it('checks the plan when a draft is published, and stamps it', function () {
     $this->employer->jobListings()->create(jobPayload());
     $second = $this->employer->jobListings()->create(jobPayload(['status' => 'draft']));
 
-    $this->actingAs($this->employer)->patch("/employer/jobs/{$second->id}", jobPayload())
-        ->assertSessionHas('toast', fn ($t) => $t['type'] === 'error');
+    $this->actingAs($this->employer)->patch("/employer/jobs/{$second->id}", jobPayload(['title' => 'Typed again']))
+        ->assertRedirect("/employer/jobs/{$second->id}/edit")
+        ->assertSessionHas('toast', fn ($t) => $t['type'] === 'info');
 
-    expect($second->fresh()->status)->toBe(JobStatus::Draft);
+    expect($second->fresh()->status)->toBe(JobStatus::Draft)
+        ->and($second->fresh()->title)->toBe('Typed again');
 });
 
 it('does not spend the free first post on a draft', function () {
