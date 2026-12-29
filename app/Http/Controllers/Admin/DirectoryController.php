@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\KycStatus;
 use App\Enums\ScreeningCallStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
@@ -204,7 +205,9 @@ class DirectoryController extends Controller
 
         match ($call) {
             'called' => $query->whereHas('verificationCalls', fn (Builder $c) => $c->whereNotIn('status', $notMade)),
-            'not_called' => $query->whereDoesntHave('verificationCalls', fn (Builder $c) => $c->whereNotIn('status', $notMade)),
+            // Still to be rung: a KYC already sent or verified needs no call.
+            'not_called' => $query->whereDoesntHave('verificationCalls', fn (Builder $c) => $c->whereNotIn('status', $notMade))
+                ->whereDoesntHave('kyc', fn (Builder $k) => $k->whereIn('status', [KycStatus::Verified->value, KycStatus::Pending->value])),
             'answered' => $newest(ScreeningCallStatus::Completed),
             'missed' => $newest(ScreeningCallStatus::NoAnswer, ScreeningCallStatus::Busy),
             'failed' => $newest(ScreeningCallStatus::Failed),
@@ -253,8 +256,8 @@ class DirectoryController extends Controller
     }
 
     /**
-     * The "AI call" cell on both lists: "Not called", or the newest call's result
-     * with the time it was made (IST). `next` is the coming KYC call; `why` says why
+     * The "AI call" cell on both lists: "Not called" ("No call needed" once the
+     * KYC is sent or verified), or the newest call's result with the time it was made (IST). `next` is the coming KYC call; `why` says why
      * none is coming, and both are null once the KYC is sent or verified. What was
      * said, and the popup, are for admins who may see the calls.
      *
@@ -277,7 +280,10 @@ class DirectoryController extends Controller
 
         // A booked call has not been made yet, so `next` tells about it.
         if ($call === null || $call->status === ScreeningCallStatus::Scheduled) {
-            return ['label' => 'Not called', 'tone' => 'muted', 'at' => null, ...$about];
+            // KYC sent or verified before any call: there is nothing to ring about.
+            return in_array($user->kyc?->status, [KycStatus::Verified, KycStatus::Pending], true)
+                ? ['label' => 'No call needed', 'tone' => 'emerald', 'at' => null, ...$about, 'why' => $next['label']]
+                : ['label' => 'Not called', 'tone' => 'muted', 'at' => null, ...$about];
         }
 
         $when = $call->started_at ?? $call->scheduled_at ?? $call->created_at;

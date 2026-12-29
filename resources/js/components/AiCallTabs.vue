@@ -13,7 +13,7 @@ const tabs: { key: string; label: string; hint: string; dot?: string }[] = [
     { key: 'missed', label: 'Not picked up', hint: 'No answer or busy' },
     { key: 'failed', label: 'Could not be placed', hint: 'The call did not go through' },
     { key: 'booked', label: 'Call booked', hint: 'Still to be called' },
-    { key: 'not_called', label: 'Not called yet', hint: 'Nobody has called them so far' },
+    { key: 'not_called', label: 'Not called yet', hint: 'KYC not done, and nobody has called them so far' },
 ];
 </script>
 
