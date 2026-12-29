@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label';
 import { findPlaceAt, useAreas } from '@/composables/useAreas';
 import { useMapPin } from '@/composables/useMapPin';
 import { citiesFor, indianStates } from '@/data/indianLocations';
+import { showFormErrors } from '@/lib/formErrors';
 import { plainNumber } from '@/lib/utils';
 
 interface WorkerProfile {
@@ -252,7 +253,7 @@ const submit = () => {
         spoken_languages: data.spoken_languages.length ? data.spoken_languages : '',
         shift_preferences: data.shift_preferences.length ? data.shift_preferences : '',
         _method: 'patch',
-    })).post('/worker/profile', { preserveScroll: true });
+    })).post('/worker/profile', { preserveScroll: true, onError: showFormErrors });
 };
 
 </script>

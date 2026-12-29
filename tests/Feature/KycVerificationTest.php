@@ -454,3 +454,25 @@ it('takes the missing photo alone, for a number already sent', function () {
 
     expect($this->worker->fresh()->kyc->aadhaar_number)->toBe('234123412346');
 });
+
+it('stops saying the team will check once an admin has decided', function () {
+    $employer = User::factory()->create(['role' => UserRole::Employer]);
+    $employer->employerProfile()->create(['company_name' => 'Rare Threads', 'business_type' => 'proprietorship']);
+    $error = ['status' => 'error', 'method' => 'registry', 'message' => 'Our team will check this number.'];
+    $kyc = $employer->kyc()->create([
+        'status' => KycStatus::Pending, 'business_type' => 'proprietorship', 'pan_number' => 'ABCDE1234F',
+        'checks' => ['pan' => $error],
+    ]);
+    $check = fn (bool $forAdmin = false) => collect($kyc->fresh()->documentsSummary(null, $forAdmin))->firstWhere('type', 'pan')['check'];
+
+    expect($check()['message'])->toBe('Our team will check this number.');
+
+    foreach ([KycStatus::Verified, KycStatus::Rejected] as $decided) {
+        $kyc->update(['status' => $decided]);
+        expect($check())->toBeNull()->and($check(true)['message'])->toBe('Our team will check this number.');
+    }
+
+    // What a lookup did confirm stays.
+    $kyc->update(['checks' => ['pan' => ['status' => 'passed', 'method' => 'registry']]]);
+    expect($check()['verified'])->toBeTrue();
+});

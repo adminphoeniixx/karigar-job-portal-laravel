@@ -74,6 +74,7 @@ import {
     minutesBetween,
     WORK_DAYS_PER_WEEK,
 } from '@/lib/jobDetails';
+import { showFormErrors } from '@/lib/formErrors';
 import { plainText } from '@/lib/formattedText';
 import { keepMobileDigits } from '@/lib/phone';
 import { plainNumber } from '@/lib/utils';
@@ -1470,18 +1471,28 @@ const submitAs = (status: 'draft' | 'active') => {
     submit();
 };
 
+// Opens the step that stops the save and says what is missing: an address
+// changed on step 1 looked unsaved when step 4 lacked an answer (29 Dec 2026).
+const refuse = (at: Step, errors: Record<string, string> = form.errors as Record<string, string>) => {
+    goTo(at);
+    nextTick(() => {
+        stepError.value = true;
+        showFormErrors(errors);
+    });
+};
+
 const submit = () => {
     if (form.status === 'draft') {
         if (!form.title.trim()) {
             form.setError('title', t('jobForm.titleRequired'));
-            goTo('basics');
+            refuse('basics');
             return;
         }
     } else if (neverPublished) {
         // Going live: every step must be complete.
         for (const s of ['basics', 'requirements', 'details', 'review'] as const) {
             if (!checkStep(s)) {
-                goTo(s);
+                refuse(s);
                 return;
             }
         }
@@ -1491,16 +1502,16 @@ const submit = () => {
         // designation; an older job may lack the last two.
         if (!form.category) {
             form.setError('category', t('jobForm.categoryRequired'));
-            goTo('basics');
+            refuse('basics');
             return;
         }
         if (form.reach === 'city' && !form.reach_city) {
             form.setError('reach_city', t('jobForm.reachCityRequired'));
-            goTo('requirements');
+            refuse('requirements');
             return;
         }
         if (!checkStep('review')) {
-            goTo('review');
+            refuse('review');
             return;
         }
     }
@@ -1534,7 +1545,7 @@ const submit = () => {
         preserveState: 'errors' as const,
         onError: (errors: Record<string, string>) => {
             const first = Object.keys(errors)[0];
-            if (first) goTo(stepOfField(first));
+            if (first) refuse(stepOfField(first), errors);
         },
         onSuccess: () => forgetDraft(),
     };

@@ -9,8 +9,10 @@ import PageHeader from '@/components/PageHeader.vue';
 import SkillTagInput from '@/components/SkillTagInput.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useAreas } from '@/composables/useAreas';
 import { useMapPin } from '@/composables/useMapPin';
 import { citiesFor, indianStates } from '@/data/indianLocations';
+import { showFormErrors } from '@/lib/formErrors';
 
 interface EmployerProfile {
     company_name: string | null;
@@ -23,6 +25,7 @@ interface EmployerProfile {
     gstin: string | null;
     phone: string | null;
     address: string | null;
+    area?: string | null;
     city: string | null;
     state: string | null;
     latitude: string | null;
@@ -64,6 +67,7 @@ const form = useForm<{
     gstin: string;
     phone: string;
     address: string;
+    area: string;
     city: string;
     state: string;
     latitude: number | string;
@@ -83,6 +87,7 @@ const form = useForm<{
     gstin: props.profile.gstin ?? '',
     phone: props.profile.phone ?? '',
     address: props.profile.address ?? '',
+    area: props.profile.area ?? '',
     city: props.profile.city ?? '',
     state: props.profile.state ?? '',
     latitude: props.profile.latitude ?? '',
@@ -120,6 +125,7 @@ const {
     lng: mapLng,
     locating,
     moveByHand,
+    placeAtNamedArea,
 } = useMapPin({
     lat: form.latitude ? Number(form.latitude) : null,
     lng: form.longitude ? Number(form.longitude) : null,
@@ -131,9 +137,35 @@ const {
     },
 });
 
+// The area under the city: it goes into the company address on jobs, so a
+// changed address needs it too.
+const {
+    loading: areasLoading,
+    names: areaChoices,
+    find: findArea,
+} = useAreas({
+    place: () => ({ state: form.state, city: form.city }),
+    chosen: () => form.area,
+    near: () => null,
+});
+watch(
+    () => form.city,
+    () => (form.area = ''),
+);
+watch(
+    () => form.area,
+    (name) => {
+        const area = findArea(name);
+        if (name) placeAtNamedArea(name, area?.latitude != null && area?.longitude != null ? { latitude: Number(area.latitude), longitude: Number(area.longitude) } : null);
+    },
+);
+
 // File uploads don't survive a real PATCH, so spoof it over POST.
 const submit = () =>
-    form.transform((data) => ({ ...data, _method: 'patch' })).post('/employer/profile', { preserveScroll: true });
+    form.transform((data) => ({ ...data, _method: 'patch' })).post('/employer/profile', {
+        preserveScroll: true,
+        onError: showFormErrors,
+    });
 </script>
 
 <template>
@@ -268,6 +300,21 @@ const submit = () =>
                             />
                             <InputError :message="form.errors.city" />
                         </div>
+                    </div>
+
+                    <div class="mt-4 grid gap-2">
+                        <Label for="area">{{ $t('setup.area') }}</Label>
+                        <CitySelect
+                            id="area"
+                            v-model="form.area"
+                            :cities="areaChoices"
+                            :disabled="!form.city || areasLoading"
+                            :placeholder="!form.city ? $t('jobForm.areaPickCity') : areasLoading ? $t('jobForm.areaLoading') : $t('jobForm.areaSelect')"
+                            :search-placeholder="$t('jobForm.areaSearch')"
+                            no-match-key="jobForm.areaNoMatch"
+                            allow-custom
+                        />
+                        <InputError :message="form.errors.area" />
                     </div>
 
                     <div class="mt-4 grid gap-2">

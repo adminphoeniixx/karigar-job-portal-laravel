@@ -267,7 +267,8 @@ class KycDocument extends Model
 
     /**
      * What the automatic check found for one document, or null when it was
-     * not checked (Aadhaar typed in by hand, Decentro switched off). The name
+     * not checked (Aadhaar typed in by hand, Decentro switched off), or when
+     * an admin has decided on what it could not settle. The name
      * on record goes to admins only.
      *
      * @return array<string, mixed>|null
@@ -280,10 +281,18 @@ class KycDocument extends Model
             return null;
         }
 
+        $verified = $check['status'] === KycCheck::PASSED && ($check['name_matches'] ?? true);
+
+        // An admin has decided: "our team will check" is over. Admins still
+        // see what the lookup said.
+        if (! $verified && ! $forAdmin && $this->status !== KycStatus::Pending) {
+            return null;
+        }
+
         return [
             'status' => $check['status'],
             'via' => $check['method'],
-            'verified' => $check['status'] === KycCheck::PASSED && ($check['name_matches'] ?? true),
+            'verified' => $verified,
             'name_matches' => $check['name_matches'] ?? null,
             'message' => $check['message'] ?? null,
             'checked_at' => $check['checked_at'] ?? null,
