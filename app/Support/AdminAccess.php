@@ -29,7 +29,7 @@ final class AdminAccess
      */
     public const SECTIONS = [
         'overview' => ['Overview', 'The dashboard numbers and charts.'],
-        'reports' => ['Reports', 'Filtered reports and CSV exports.'],
+        'reports' => ['Reports & city growth', 'Filtered reports, CSV exports, and which cities are ready for job post ads.'],
         'directory' => ['Employers & Karigars', 'The two directories. Managing lets the admin edit an employer’s company profile.'],
         'users' => ['Users', 'Suspend or reinstate accounts, add bonus contacts, delete accounts.'],
         'jobs' => ['Job moderation', 'Approve, reject, pause or reopen jobs held for the safety check.'],
@@ -57,6 +57,7 @@ final class AdminAccess
     private const PATHS = [
         'overview' => 'overview',
         'reports' => 'reports',
+        'city-growth' => 'reports',
         'employers' => 'directory',
         'karigars' => 'directory',
         'users' => 'users',

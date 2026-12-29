@@ -18,10 +18,12 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Models\VerificationCall;
 use App\Services\RazorpayService;
+use App\Support\CityGrowth;
 use App\Support\JobModeration;
 use App\Support\LocalTime;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -30,7 +32,7 @@ class DashboardController extends Controller
     /**
      * Admin overview: platform-wide counts, revenue, and recent signups.
      */
-    public function index(RazorpayService $razorpay): Response
+    public function index(Request $request, RazorpayService $razorpay): Response
     {
         // Plans being used right now. A row can still say "active" long after
         // its period ended, so the status alone is not enough: entitled() also
@@ -93,6 +95,10 @@ class DashboardController extends Controller
             // ever received, employers are charged and their plans still end.
             'razorpaySilent' => $razorpay->configured() && blank(Setting::get(RazorpayWebhookController::LAST_AT_KEY)),
             'today' => LocalTime::now()->toDateString(),
+            // Cities to run job post ads in, for admins who may open City Growth.
+            'readyCities' => $request->user()->adminCan('reports')
+                ? CityGrowth::cities()->where('status', 'ready')->take(5)->map(fn (array $c) => ['city' => $c['city'], 'karigars' => $c['karigars'], 'open_jobs' => $c['open_jobs']])->values()
+                : [],
             'signupsByLocation' => $this->signupsByLocation(),
             'recentUsers' => User::latest()->limit(8)->get(['id', 'name', 'email', 'phone', 'role', 'created_at', 'suspended_at'])
                 ->map(fn (User $u) => [

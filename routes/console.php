@@ -15,6 +15,7 @@ use App\Services\Screening\InterviewReminders;
 use App\Services\Screening\ScreeningService;
 use App\Services\Verification\VerificationCalls;
 use App\Support\ApiHits;
+use App\Support\CityGrowth;
 use App\Support\JobModeration;
 use App\Support\LocateByCity;
 use App\Support\SecurityLog;
@@ -198,6 +199,15 @@ Artisan::command('karigars:locate {--sync : Also re-sync the placed karigars in 
             : $this->info("Re-synced {$counts['synced']} karigars in search.");
     }
 })->purpose('Give karigars and employers without a map pin their city centre');
+
+// Cities that now have karigars enough for job post ads: tell the admins, once
+// per city (Admin → City Growth). In the morning, Indian time.
+Artisan::command('cities:recommend', function () {
+    $told = CityGrowth::announce();
+    $this->info($told === [] ? 'No new city is ready.' : 'Ready for job post ads: '.implode(', ', $told).'.');
+})->purpose('Tell the admins which cities are ready for job post ads');
+
+Schedule::command('cities:recommend')->dailyAt('10:00')->timezone(config('app.display_timezone'))->withoutOverlapping();
 
 // API call counts (Admin → API Hits) are only for spotting recent trouble.
 Artisan::command('api-hits:prune', function () {

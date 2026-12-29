@@ -399,6 +399,23 @@ HTML,
                 'is_active' => true,
             ],
             [
+                'key' => 'city_ready',
+                'name' => 'City ready for job post ads (to admins)',
+                'description' => 'Sent to admins once, when a city has enough karigars looking for work (Admin → City Growth).',
+                'subject' => '{{ city }} is ready for job post ads: {{ karigars }} karigars',
+                'body_html' => <<<'HTML'
+<p><strong>{{ city }}, {{ state }}</strong> now has <strong>{{ karigars }} karigars</strong> looking for work, and {{ open_jobs }} open jobs.</p>
+<p>Most common work: {{ crafts }}</p>
+<p>You can start ads for employers there. A text you can use:</p>
+<p style="border-left:3px solid #e5e5e5;padding-left:14px;color:#4a4a4a;">{{ ad_text }}</p>
+<p style="margin-top:24px;">
+  <a href="{{ action_url }}" style="display:inline-block;background:#bf3a16;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;">Open City Growth</a>
+</p>
+HTML,
+                'placeholders' => ['app_name', 'city', 'state', 'karigars', 'open_jobs', 'crafts', 'ad_text', 'action_url'],
+                'is_active' => true,
+            ],
+            [
                 'key' => 'job_review_needed',
                 'name' => 'Job needs review (to admins)',
                 'description' => 'Sent to every admin when the safety check holds a job. Approve or reject it in Admin → Job Moderation.',

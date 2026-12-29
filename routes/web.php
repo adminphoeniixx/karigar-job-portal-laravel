@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\AiCreditController as AdminAiCreditController;
 use App\Http\Controllers\Admin\ApiHitController as AdminApiHitController;
 use App\Http\Controllers\Admin\BillingController as AdminBillingController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
+use App\Http\Controllers\Admin\CityGrowthController as AdminCityGrowthController;
 use App\Http\Controllers\Admin\CouponController as AdminCouponController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\DirectoryController as AdminDirectoryController;
@@ -334,6 +335,11 @@ Route::middleware(['auth', 'role:admin', 'admin.two_factor', 'admin.access'])->p
     // Reports with data filters + CSV export
     Route::get('reports', [AdminReportController::class, 'index'])->name('reports.index');
     Route::get('reports/export', [AdminReportController::class, 'export'])->name('reports.export');
+
+    // Cities with karigars enough to run job post ads (29 Dec 2026).
+    Route::get('city-growth', [AdminCityGrowthController::class, 'index'])->name('city-growth.index');
+    Route::post('city-growth/target', [AdminCityGrowthController::class, 'target'])->name('city-growth.target');
+    Route::post('city-growth/ad', [AdminCityGrowthController::class, 'ad'])->name('city-growth.ad');
 
     // How often each API is called, and callers stuck in a loop.
     Route::get('api-hits', [AdminApiHitController::class, 'index'])->name('api-hits.index');

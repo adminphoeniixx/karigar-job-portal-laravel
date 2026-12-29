@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, usePage } from '@inertiajs/vue3';
-import { Activity, Bookmark, BriefcaseBusiness, Building2, Calculator, ChartColumn, ClipboardCheck, Coins, CreditCard, Crown, FileText, Gauge, HardHat, KeyRound, Layers, LayoutGrid, LifeBuoy, Mail, MessageSquare, PhoneCall, Plus, Receipt, Search, Send, Settings, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Star, Tags, TicketPercent, UserCog, UserRound, Users, UsersRound } from '@lucide/vue';
+import { Activity, Bookmark, BriefcaseBusiness, Building2, Calculator, ChartColumn, ClipboardCheck, Coins, CreditCard, Crown, FileText, Gauge, HardHat, KeyRound, Layers, LayoutGrid, LifeBuoy, Mail, MapPinned, MessageSquare, PhoneCall, Plus, Receipt, Search, Send, Settings, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Star, Tags, TicketPercent, UserCog, UserRound, Users, UsersRound } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AppLogo from '@/components/AppLogo.vue';
@@ -71,6 +71,7 @@ const navByRole = computed((): Record<string, AdminNavItem[]> => ({
     admin: [
         { title: 'Overview', href: '/admin/overview', icon: Gauge, section: 'overview' },
         { title: 'Reports', href: '/admin/reports', icon: ChartColumn, section: 'reports' },
+        { title: 'City Growth', href: '/admin/city-growth', icon: MapPinned, section: 'reports' },
         { title: 'Employers', href: '/admin/employers', icon: Building2, section: 'directory' },
         { title: 'Karigars', href: '/admin/karigars', icon: HardHat, section: 'directory' },
         { title: 'Users', href: '/admin/users', icon: Users, section: 'users' },

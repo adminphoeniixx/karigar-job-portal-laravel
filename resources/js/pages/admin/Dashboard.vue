@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { AlertTriangle, ArrowRight, Ban, Briefcase, CheckCircle2, ChevronDown, ChevronUp, ShieldCheck } from '@lucide/vue';
+import { AlertTriangle, ArrowRight, Ban, Briefcase, CheckCircle2, ChevronDown, ChevronUp, Megaphone, ShieldCheck } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { adminDateTime } from '@/lib/adminDate';
 
@@ -42,6 +42,8 @@ const props = defineProps<{
     // Razorpay has never reached our webhook.
     razorpaySilent: boolean;
     today: string;
+    // Cities with karigars enough to run job post ads.
+    readyCities: { city: string; karigars: number; open_jobs: number }[];
     signupsByLocation: SignupLocation[];
     recentUsers: { id: number; name: string; contact: string; role: string; created_at: string; suspended_at: string | null }[];
 }>();
@@ -200,6 +202,19 @@ const initials = (name: string) =>
                 <span class="font-medium break-all">superkarigar.com/razorpay/webhook</span> is there and active, with the same secret as on the server (RAZORPAY_WEBHOOK_SECRET). This notice goes away after the first message.
             </p>
         </div>
+
+        <Link
+            v-if="readyCities.length"
+            href="/admin/city-growth"
+            class="flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-900 transition hover:border-emerald-500/60 dark:text-emerald-100"
+        >
+            <Megaphone class="mt-0.5 size-4 shrink-0" />
+            <span class="flex-1">
+                <span class="font-semibold">Start job post ads here:</span>
+                {{ readyCities.map((c) => `${c.city} (${num(c.karigars)} karigars, ${num(c.open_jobs)} open jobs)`).join(', ') }}
+            </span>
+            <ArrowRight class="mt-0.5 size-4 shrink-0" />
+        </Link>
 
         <!-- The four totals, one joined panel -->
         <section class="grid overflow-hidden rounded-xl border bg-border sm:grid-cols-2 xl:grid-cols-4" style="gap: 1px">
