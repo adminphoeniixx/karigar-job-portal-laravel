@@ -195,7 +195,7 @@ it('saves the new answers and the pay mode from the web profile, and clears them
         ->assertInertia(fn ($page) => $page->component('profile/Worker')->has('options.wage_types', 3)->has('options.shifts', 6));
 
     $this->actingAs($this->worker)->patch('/worker/profile', [
-        'skills' => ['Tailoring'], 'expected_wage' => 700, 'wage_type' => 'daily',
+        'skills' => ['Tailoring'], 'experience_years' => 3, 'expected_wage' => 700, 'wage_type' => 'daily',
         'birth_date' => '1995-01-20', 'english_level' => 'fluent', 'skill_certificate' => 'ITI',
         'resources' => ['pan'], 'shift_preferences' => ['night'],
     ])->assertSessionHasNoErrors();
@@ -207,7 +207,7 @@ it('saves the new answers and the pay mode from the web profile, and clears them
         ->and($profile->shift_preferences)->toBe(['night']);
 
     $this->actingAs($this->worker)->patch('/worker/profile', [
-        'skills' => ['Tailoring'], 'birth_date' => '', 'english_level' => '', 'resources' => '', 'shift_preferences' => '',
+        'skills' => ['Tailoring'], 'experience_years' => 3, 'birth_date' => '', 'english_level' => '', 'resources' => '', 'shift_preferences' => '',
     ])->assertSessionHasNoErrors();
 
     $profile = $profile->fresh();

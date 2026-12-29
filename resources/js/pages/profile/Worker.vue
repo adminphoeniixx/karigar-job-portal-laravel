@@ -247,6 +247,7 @@ const submit = () => {
     // clears it (it arrives as null).
     form.transform((data) => ({
         ...data,
+        skills: data.skills.length ? data.skills : '',
         resources: data.resources.length ? data.resources : '',
         spoken_languages: data.spoken_languages.length ? data.spoken_languages : '',
         shift_preferences: data.shift_preferences.length ? data.shift_preferences : '',
@@ -280,12 +281,12 @@ const submit = () => {
                         <div class="flex-1 space-y-4">
                             <!-- Name and gender, as in the app's Edit Profile (QA 17 Dec 2026) -->
                             <div class="grid gap-2">
-                                <Label for="worker_name">{{ $t('workerSetup.name') }}</Label>
+                                <Label for="worker_name">{{ $t('workerSetup.name') }} <span class="text-rose-600">*</span></Label>
                                 <Input id="worker_name" v-model="form.name" maxlength="100" :placeholder="$t('workerSetup.namePlaceholder')" />
                                 <InputError :message="form.errors.name" />
                             </div>
                             <div class="grid gap-2">
-                                <Label>{{ $t('workerSetup.gender') }}</Label>
+                                <Label>{{ $t('workerSetup.gender') }} <span class="text-rose-600">*</span></Label>
                                 <div class="flex flex-wrap gap-1.5">
                                     <button
                                         v-for="g in ['male', 'female', 'other']"
@@ -301,7 +302,7 @@ const submit = () => {
                                 <InputError :message="form.errors.gender" />
                             </div>
                             <div class="grid gap-2">
-                                <Label for="email">{{ $t('profile.email') }}</Label>
+                                <Label for="email">{{ $t('profile.email') }} <span class="text-rose-600">*</span></Label>
                                 <Input id="email" type="email" v-model="form.email" placeholder="you@example.com" />
                                 <p class="text-xs text-muted-foreground">{{ $t('profile.emailHint') }}</p>
                                 <InputError :message="form.errors.email" />
@@ -312,7 +313,7 @@ const submit = () => {
                                 <InputError :message="form.errors.phone" />
                             </div>
                             <div class="grid gap-2">
-                                <Label for="skills">{{ $t('profile.skills') }}</Label>
+                                <Label for="skills">{{ $t('profile.skills') }} <span class="text-rose-600">*</span></Label>
                                 <SkillTagInput id="skills" v-model="form.skills" :suggestions="skillSuggestions" placeholder="e.g. Weaving — type or pick, it becomes a tag" />
                                 <template v-if="workSkills.length">
                                     <p class="text-xs text-muted-foreground">{{ $t('profile.skillsForWork') }}</p>
@@ -360,7 +361,7 @@ const submit = () => {
                     </div>
 
                     <div class="mt-4 grid gap-2">
-                        <Label for="area">{{ $t('profile.area') }}</Label>
+                        <Label for="area">{{ $t('profile.area') }} <span class="text-rose-600">*</span></Label>
                         <div class="flex gap-2">
                             <div class="min-w-0 flex-1">
                                 <CitySelect
@@ -422,15 +423,16 @@ const submit = () => {
                     <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-muted-foreground">
                         <IndianRupee class="size-4 text-orange-500" /> Work & rate
                     </h2>
-                    <div class="grid gap-4 sm:grid-cols-3">
+                    <div class="grid items-start gap-4 sm:grid-cols-3">
                         <div class="grid gap-2">
-                            <Label for="experience_years">{{ $t('profile.experienceYears') }}</Label>
-                            <Input id="experience_years" type="number" min="0" v-model="form.experience_years" />
+                            <Label for="experience_years">{{ $t('profile.experienceYears') }} <span class="text-rose-600">*</span></Label>
+                            <Input id="experience_years" type="number" min="0" max="70" v-model="form.experience_years" />
+                            <p class="text-xs text-muted-foreground">{{ $t('workerSetup.experienceHint') }}</p>
                             <InputError :message="form.errors.experience_years" />
                         </div>
                         <div class="grid gap-2">
-                            <Label for="expected_wage">{{ $t('profile.expectedWageLabel') }}</Label>
-                            <Input id="expected_wage" type="number" min="0" step="0.01" v-model="form.expected_wage" />
+                            <Label for="expected_wage">{{ $t('profile.expectedWageLabel') }} <span class="text-rose-600">*</span></Label>
+                            <Input id="expected_wage" type="number" min="1" step="0.01" v-model="form.expected_wage" />
                             <InputError :message="form.errors.expected_wage" />
                         </div>
                         <div class="grid gap-2">
@@ -444,7 +446,7 @@ const submit = () => {
 
                     <div class="mt-4 grid gap-4 sm:grid-cols-3">
                         <div class="grid gap-2">
-                            <Label for="education">{{ $t('workerSetup.education') }}</Label>
+                            <Label for="education">{{ $t('workerSetup.education') }} <span class="text-rose-600">*</span></Label>
                             <select id="education" v-model="form.education" :class="selectClass">
                                 <option value="">—</option>
                                 <option v-for="e in options.education_levels" :key="e" :value="e">{{ $t(`workerSetup.educationLevels.${eduKey(e)}`) }}</option>
@@ -452,7 +454,7 @@ const submit = () => {
                             <InputError :message="form.errors.education" />
                         </div>
                         <div class="grid gap-2 sm:col-span-2">
-                            <Label>{{ $t('workerSetup.languages') }}</Label>
+                            <Label>{{ $t('workerSetup.languages') }} <span class="text-rose-600">*</span></Label>
                             <div class="flex flex-wrap gap-1.5">
                                 <button
                                     v-for="l in options.spoken_languages"

@@ -65,9 +65,7 @@ class SetupController extends Controller
         $data = $request->validated();
 
         $user->name = trim($data['name']);
-        if (filled($data['email'] ?? null)) {
-            $user->email = $data['email'];
-        }
+        $user->email = $data['email'];
         $user->save();
 
         $profile = $user->workerProfile()->firstOrCreate([]);
@@ -75,7 +73,7 @@ class SetupController extends Controller
             'gender' => $data['gender'],
             'state' => $data['state'],
             'city' => $data['city'],
-            'area' => $data['area'] ?? null,
+            'area' => $data['area'],
             'latitude' => $data['latitude'] ?? null,
             'longitude' => $data['longitude'] ?? null,
             'travel_radius_km' => $data['travel_radius_km'] ?? 15,
@@ -85,14 +83,11 @@ class SetupController extends Controller
             'skills' => collect([$data['category'], ...($data['skills'] ?? [])])
                 ->map(fn ($s) => trim((string) $s))->filter()
                 ->unique(fn (string $s) => mb_strtolower($s))->values()->all(),
-            'experience_years' => $data['experience_years'] ?? 0,
+            'experience_years' => $data['experience_years'],
             'available' => true,
+            'expected_wage' => $data['expected_wage'],
+            'wage_type' => Wage::MONTHLY,
         ]);
-
-        if (isset($data['expected_wage'])) {
-            $profile->expected_wage = $data['expected_wage'];
-            $profile->wage_type = Wage::MONTHLY;
-        }
 
         KarigarArea::apply($profile, $data, $geocoder);
         $profile->save();

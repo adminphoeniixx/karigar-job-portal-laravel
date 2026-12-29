@@ -26,9 +26,11 @@ function workerAnswers(array $extra = []): array
 {
     return [
         'name' => 'Rakesh Kumar',
+        'email' => 'rakesh.kumar@example.com',
         'gender' => 'male',
         'state' => 'Rajasthan',
         'city' => 'Jaipur',
+        'area' => 'Sanganer',
         'travel_radius_km' => 15,
         'spoken_languages' => ['Hindi', 'Marwari'],
         'education' => '10th Pass',
@@ -92,7 +94,7 @@ it('goes on to verification when asked, only while it is on', function () {
 
     $other = User::factory()->create(['role' => UserRole::Worker->value, 'name' => 'Worker 0043']);
     Setting::set('worker_verification_enabled', '0');
-    $this->actingAs($other)->post('/worker/setup', workerAnswers(['verify' => true]))->assertRedirect('/worker/jobs');
+    $this->actingAs($other)->post('/worker/setup', workerAnswers(['verify' => true, 'email' => 'other@example.com']))->assertRedirect('/worker/jobs');
 });
 
 it('edits name, gender, education, languages and travel distance on the web profile', function () {

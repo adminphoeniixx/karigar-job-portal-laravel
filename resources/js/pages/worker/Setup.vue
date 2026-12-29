@@ -4,7 +4,7 @@
  * (QA 17 Dec 2026). Shown right after the OTP and before any karigar page
  * (EnsureWorkerSetup), so nobody is left as "Worker 0042" with no craft.
  *
- * 1 Name, email (optional), gender
+ * 1 Name, email, gender
  * 2 Where: state, city, area, map pin, how far they travel
  * 3 Languages spoken
  * 4 Education
@@ -194,12 +194,18 @@ const addSkill = () => {
 const problemOn = (n: number): string => {
     if (n === 0) {
         if (form.name.trim().length < 2) return t('workerSetup.errName');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return t('workerSetup.errEmail');
         if (!form.gender) return t('workerSetup.errGender');
     }
     if (n === 1 && (!form.state || !form.city)) return t('workerSetup.errPlace');
+    if (n === 1 && !form.area.trim()) return t('workerSetup.errArea');
     if (n === 2 && !form.spoken_languages.length) return t('workerSetup.errLanguages');
     if (n === 3 && !form.education) return t('workerSetup.errEducation');
     if (n === 4 && !form.category) return t('workerSetup.errCategory');
+    if (n === 4 && !form.skills.some((s) => s.toLowerCase() !== form.category.toLowerCase())) return t('workerSetup.errSkills');
+    // 0 is an answer (new to the work), an empty box is not.
+    if (n === 4 && String(form.experience_years).trim() === '') return t('workerSetup.errExperience');
+    if (n === 4 && !(Number(form.expected_wage) > 0)) return t('workerSetup.errSalary');
     return '';
 };
 
@@ -241,7 +247,7 @@ const submit = (verify: boolean) => {
     form.transform((data) => ({
         ...data,
         name: data.name.trim(),
-        email: data.email.trim() || null,
+        email: data.email.trim(),
         latitude: data.latitude === '' ? null : data.latitude,
         longitude: data.longitude === '' ? null : data.longitude,
         location_source: data.location_source || null,
@@ -303,7 +309,7 @@ const selectClass =
                         <InputError :message="form.errors.name" />
                     </div>
                     <div class="mt-4 grid gap-2">
-                        <Label for="email">{{ t('workerSetup.email') }}</Label>
+                        <Label for="email">{{ t('workerSetup.email') }} <span class="text-rose-600">*</span></Label>
                         <Input id="email" v-model="form.email" type="email" autocomplete="email" placeholder="you@example.com" />
                         <p class="text-xs text-muted-foreground">{{ t('workerSetup.emailHint') }}</p>
                         <InputError :message="form.errors.email" />
@@ -347,7 +353,7 @@ const selectClass =
                     </div>
 
                     <div class="mt-4 grid gap-2">
-                        <Label for="area">{{ t('workerSetup.area') }}</Label>
+                        <Label for="area">{{ t('workerSetup.area') }} <span class="text-rose-600">*</span></Label>
                         <CitySelect
                             id="area"
                             v-model="form.area"
@@ -428,7 +434,7 @@ const selectClass =
                     </div>
 
                     <div class="mt-5 grid gap-2">
-                        <Label>{{ t('workerSetup.skills') }}</Label>
+                        <Label>{{ t('workerSetup.skills') }} <span class="text-rose-600">*</span></Label>
                         <div class="flex flex-wrap gap-2">
                             <button v-for="s in skillChoices" :key="s" type="button" :class="chip(form.skills.includes(s))" @click="toggle(form.skills, s)">
                                 <Check v-if="form.skills.includes(s)" class="size-4" /> {{ s }}
@@ -440,17 +446,19 @@ const selectClass =
                             <button v-else type="button" :class="chip(false)" @click="addingSkill = true"><Plus class="size-4" /> {{ t('setup.addOther') }}</button>
                         </div>
                         <p class="text-xs text-muted-foreground">{{ t('workerSetup.skillsHint') }}</p>
+                        <InputError :message="form.errors.skills" />
                     </div>
 
-                    <div class="mt-5 grid gap-4 sm:grid-cols-2">
+                    <div class="mt-5 grid items-start gap-4 sm:grid-cols-2">
                         <div class="grid gap-2">
-                            <Label for="experience">{{ t('workerSetup.experience') }}</Label>
-                            <Input id="experience" v-model="form.experience_years" type="number" min="0" max="70" placeholder="0" />
+                            <Label for="experience">{{ t('workerSetup.experience') }} <span class="text-rose-600">*</span></Label>
+                            <Input id="experience" v-model="form.experience_years" type="number" min="0" max="70" />
+                            <p class="text-xs text-muted-foreground">{{ t('workerSetup.experienceHint') }}</p>
                             <InputError :message="form.errors.experience_years" />
                         </div>
                         <div class="grid gap-2">
-                            <Label for="wage">{{ t('workerSetup.salary') }}</Label>
-                            <Input id="wage" v-model="form.expected_wage" type="number" min="0" placeholder="18000" />
+                            <Label for="wage">{{ t('workerSetup.salary') }} <span class="text-rose-600">*</span></Label>
+                            <Input id="wage" v-model="form.expected_wage" type="number" min="1" placeholder="18000" />
                             <InputError :message="form.errors.expected_wage" />
                         </div>
                     </div>
