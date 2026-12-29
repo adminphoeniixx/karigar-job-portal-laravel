@@ -16,10 +16,12 @@ beforeEach(function () {
     Setting::set(CityGrowth::TARGET_KEY, '3');
 });
 
-function cityKarigar(string $city, string $state, ?float $lat = null, ?float $lng = null, array $extra = [], array $account = []): User
+function cityKarigar(string $city, string $state, ?float $lat = null, ?float $lng = null, array $extra = [], array $account = [], ?string $kyc = 'verified'): User
 {
     $user = User::factory()->create(['role' => UserRole::Worker->value, ...$account]);
     $user->workerProfile()->create(['city' => $city, 'state' => $state, 'latitude' => $lat, 'longitude' => $lng, 'available' => true, 'skills' => ['Tailoring'], ...$extra]);
+
+    $kyc && $user->kyc()->create(['status' => $kyc, 'reviewed_at' => $kyc === 'verified' ? now() : null]);
 
     return $user;
 }
@@ -49,6 +51,19 @@ it('counts names of one place together, and only karigars who can be hired', fun
         ->and($cities['Gurugram'])->toMatchArray(['karigars' => 4, 'nearby' => ['Gurgaon'], 'status' => 'ready', 'open_jobs' => 0])
         ->and($cities['Panipat'])->toMatchArray(['karigars' => 1, 'missing' => 2, 'status' => 'growing', 'days_left' => 28])
         ->and($cities['Delhi']['karigars'])->toBe(1);
+});
+
+it('counts only verified karigars, and shows who waits for a KYC', function () {
+    cityKarigar('Jaipur', 'Rajasthan');
+    foreach (['pending', 'pending', 'rejected', null] as $kyc) {
+        cityKarigar('Jaipur', 'Rajasthan', kyc: $kyc);
+    }
+
+    expect(CityGrowth::cities()[0])->toMatchArray(['karigars' => 1, 'kyc_pending' => 2, 'kyc_missing' => 2, 'missing' => 2, 'status' => 'growing', 'new_karigars' => 1]);
+
+    // No KYC is asked of karigars: everyone may apply, everyone counts.
+    Setting::set('worker_verification_enabled', '0');
+    expect(CityGrowth::cities()[0])->toMatchArray(['karigars' => 5, 'kyc_pending' => 0, 'kyc_missing' => 0, 'status' => 'ready']);
 });
 
 it('does not recommend a city that has jobs enough', function () {

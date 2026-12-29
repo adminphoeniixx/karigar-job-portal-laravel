@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\KycStatus;
 use App\Enums\UserRole;
 use App\Models\Category;
 use App\Models\CityAd;
@@ -16,9 +17,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
 /**
- * Where to run ads for job posts (29 Dec 2026). A city with enough karigars
- * looking for work is recommended by itself: employers brought in there find
- * people. The admins set how many are enough, and are told once per city.
+ * Where to run ads for job posts (29 Dec 2026). A city with enough verified
+ * karigars looking for work is recommended by itself: employers brought in there
+ * find people who may apply. Those whose KYC is missing are shown, not counted;
+ * while karigar verification is switched off, everyone counts. The admins set how many are enough, and are told once per city.
  *
  * Places within {@see NEAR_KM} of a bigger one are counted with it: karigars
  * write Gurgaon and Gurugram, or Mumbai, Bandra and Mahim, for one job market.
@@ -81,11 +83,13 @@ class CityGrowth
                 'nearby' => $area['nearby'],
                 'karigars' => $karigars,
                 'new_karigars' => $area['new'],
+                'kyc_pending' => $area['kyc_pending'],
+                'kyc_missing' => $area['kyc_missing'],
                 'crafts' => $area['crafts'],
                 'employers' => $employersHere->count(),
                 'open_jobs' => $openJobs,
                 'missing' => $missing,
-                // At the pace of the last two weeks; null when nobody joined.
+                // At the pace of the last two weeks; null when nobody was verified.
                 'days_left' => $missing > 0 && $area['new'] > 0 ? (int) ceil($missing * self::PACE_DAYS / $area['new']) : null,
                 'status' => match (true) {
                     $since !== null => 'ad_running',
@@ -102,7 +106,7 @@ class CityGrowth
                 ],
                 'ad_text' => self::adText($area['city'], $karigars, array_column($area['crafts'], 'name')),
             ];
-        })->sortBy([fn (array $a, array $b) => [$order[$a['status']], -$a['karigars'], $a['city']] <=> [$order[$b['status']], -$b['karigars'], $b['city']]])->values();
+        })->sortBy([fn (array $a, array $b) => [$order[$a['status']], -$a['karigars'], -$a['kyc_pending'], -$a['kyc_missing'], $a['city']] <=> [$order[$b['status']], -$b['karigars'], -$b['kyc_pending'], -$b['kyc_missing'], $b['city']]])->values();
     }
 
     /**
@@ -154,7 +158,8 @@ class CityGrowth
     }
 
     /**
-     * Karigars who can be hired (looking for work, not suspended), by place.
+     * Karigars looking for work and not suspended, by place: the verified ones
+     * counted, the others by what their KYC waits for.
      *
      * @return Collection<int, array<string, mixed>>
      */
@@ -162,15 +167,17 @@ class CityGrowth
     {
         $crafts = array_flip(Category::cachedActiveNames());
         $lately = now()->subDays(self::PACE_DAYS);
+        $kycAsked = Verification::forWorkers();
 
         $towns = WorkerProfile::query()->toBase()
             ->join('users', 'users.id', '=', 'worker_profiles.user_id')
+            ->leftJoin('kyc_documents', 'kyc_documents.user_id', '=', 'users.id')
             ->where('users.role', UserRole::Worker->value)
             ->whereNull('users.suspended_at')
             ->where('worker_profiles.available', true)
             ->where('worker_profiles.state', '!=', '')
             ->where('worker_profiles.city', '!=', '')
-            ->get(['worker_profiles.state', 'worker_profiles.city', 'worker_profiles.latitude', 'worker_profiles.longitude', 'worker_profiles.skills', 'users.created_at'])
+            ->get(['worker_profiles.state', 'worker_profiles.city', 'worker_profiles.latitude', 'worker_profiles.longitude', 'worker_profiles.skills', 'users.created_at', 'kyc_documents.status as kyc', 'kyc_documents.reviewed_at'])
             ->groupBy(fn (object $row) => self::key($row->state, $row->city))
             ->map(fn (Collection $rows, string $key) => [
                 'key' => $key,
@@ -200,15 +207,23 @@ class CityGrowth
             $areas[] = [...$town, 'nearby' => [], 'keys' => [$town['key']]];
         }
 
-        return collect($areas)->map(fn (array $area) => [
-            ...array_diff_key($area, ['rows' => 1, 'key' => 1]),
-            'karigars' => $area['rows']->count(),
-            'new' => $area['rows']->filter(fn (object $row) => CarbonImmutable::parse($row->created_at)->gte($lately))->count(),
-            'crafts' => $area['rows']
-                ->flatMap(fn (object $row) => array_unique(array_filter((array) json_decode((string) $row->skills, true), fn ($skill) => is_string($skill) && isset($crafts[$skill]))))
-                ->countBy()->sortDesc()->take(3)
-                ->map(fn (int $count, string $name) => ['name' => $name, 'count' => $count])->values()->all(),
-        ]);
+        return collect($areas)->map(function (array $area) use ($crafts, $lately, $kycAsked) {
+            $counted = $kycAsked ? $area['rows']->where('kyc', KycStatus::Verified->value) : $area['rows'];
+            $pending = $kycAsked ? $area['rows']->where('kyc', KycStatus::Pending->value)->count() : 0;
+
+            return [
+                ...array_diff_key($area, ['rows' => 1, 'key' => 1]),
+                'karigars' => $counted->count(),
+                'kyc_pending' => $pending,
+                'kyc_missing' => $area['rows']->count() - $counted->count() - $pending,
+                // Counted since: verified, or joined while no KYC is asked for.
+                'new' => $counted->filter(fn (object $row) => CarbonImmutable::parse($kycAsked ? ($row->reviewed_at ?? $row->created_at) : $row->created_at)->gte($lately))->count(),
+                'crafts' => $counted
+                    ->flatMap(fn (object $row) => array_unique(array_filter((array) json_decode((string) $row->skills, true), fn ($skill) => is_string($skill) && isset($crafts[$skill]))))
+                    ->countBy()->sortDesc()->take(3)
+                    ->map(fn (int $count, string $name) => ['name' => $name, 'count' => $count])->values()->all(),
+            ];
+        });
     }
 
     /** Which area an employer or a job is in: by its city's name, else the closest within reach. */

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Support\CityGrowth;
+use App\Support\Verification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -19,6 +20,7 @@ class CityGrowthController extends Controller
             'cities' => CityGrowth::cities(),
             'target' => CityGrowth::target(),
             'nearKm' => CityGrowth::NEAR_KM,
+            'kycAsked' => Verification::forWorkers(),
             'karigarsPerJob' => CityGrowth::KARIGARS_PER_JOB,
         ]);
     }
