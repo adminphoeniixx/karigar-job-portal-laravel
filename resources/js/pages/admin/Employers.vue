@@ -36,6 +36,8 @@ interface Employer {
     jobs: number;
     plan: string | null;
     kyc: string | null;
+    // The sign-up step they left at; null once finished.
+    stopped_at: string | null;
     documents: AccountDocuments;
     ai_call: AiCall;
     suspended: boolean;
@@ -80,7 +82,7 @@ const { canManage } = useAdminAccess();
 const viewing = ref<{ person: Employer; key: string } | null>(null);
 
 const extra = ['plan', 'status', 'jobs', 'hiring_as', 'industry'] as const;
-const all = ['q', 'state', 'city', 'kyc', 'docs', 'call', 'from', 'to', ...extra] as const;
+const all = ['q', 'state', 'city', 'kyc', 'signup', 'docs', 'call', 'from', 'to', ...extra] as const;
 const { form, countOf, clear } = useListFilters('/admin/employers', all, props.filters);
 
 // Somebody hiring for their home gives a kind of work instead of an industry; both are kept in one field.
@@ -190,6 +192,11 @@ const inputClass = 'w-full rounded-xl border bg-background px-3 py-2 text-sm foc
                 <option value="rejected">KYC rejected</option>
                 <option value="none">KYC not submitted</option>
             </select>
+            <select v-model="form.signup" aria-label="Sign-up" :class="rowControl">
+                <option value="">Any sign-up</option>
+                <option value="unfinished">Sign-up not finished</option>
+                <option value="finished">Sign-up finished</option>
+            </select>
             <select v-model="form.docs" aria-label="Documents" :class="rowControl">
                 <option value="">Any documents</option>
                 <option value="sent">Documents sent</option>
@@ -263,7 +270,10 @@ const inputClass = 'w-full rounded-xl border bg-background px-3 py-2 text-sm foc
                                 <div class="text-xs text-muted-foreground">
                                     <template v-if="e.company">{{ e.name }} · </template>{{ e.phone ? `+91 ${e.phone}` : e.email }}
                                 </div>
-                                <div v-if="!e.company && !e.profile.hiring_as" class="mt-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">Profile not set up</div>
+                                <div v-if="e.stopped_at" class="my-1 text-xs">
+                                    <span class="rounded-full bg-amber-500/10 px-2 py-0.5 font-semibold whitespace-nowrap text-amber-700 dark:text-amber-300">Sign-up not finished</span>
+                                    <span class="mt-0.5 block text-amber-700 dark:text-amber-300">Stopped at: {{ e.stopped_at }}</span>
+                                </div>
                             </td>
                             <td class="px-4 py-3.5 text-muted-foreground">
                                 <span class="inline-flex items-center gap-1"><MapPin class="size-3.5" /> {{ [e.city, e.state].filter(Boolean).join(', ') || '—' }}</span>

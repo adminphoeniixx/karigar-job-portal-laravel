@@ -24,7 +24,8 @@ import { panelControl, rowControl } from '@/lib/filterStyles';
 interface Worker {
     id: number;
     name: string;
-    name_missing: boolean;
+    // The sign-up step they left at; null once finished.
+    stopped_at: string | null;
     phone: string | null;
     email: string;
     skills: string[];
@@ -53,7 +54,7 @@ defineOptions({ layout: { breadcrumbs: [{ title: 'Karigars', href: '/admin/karig
 const viewing = ref<{ person: Worker; key: string } | null>(null);
 
 const extra = ['available', 'status', 'exp_min', 'exp_max', 'gender', 'education', 'language'] as const;
-const all = ['q', 'skill', 'state', 'city', 'kyc', 'docs', 'call', 'from', 'to', ...extra] as const;
+const all = ['q', 'skill', 'state', 'city', 'kyc', 'signup', 'docs', 'call', 'from', 'to', ...extra] as const;
 const { form, countOf, clear } = useListFilters('/admin/karigars', all, props.filters);
 
 const kycPill: Record<string, string> = {
@@ -84,6 +85,11 @@ const kycPill: Record<string, string> = {
                 <option value="pending">KYC pending</option>
                 <option value="rejected">KYC rejected</option>
                 <option value="none">KYC not submitted</option>
+            </select>
+            <select v-model="form.signup" aria-label="Sign-up" :class="rowControl">
+                <option value="">Any sign-up</option>
+                <option value="unfinished">Sign-up not finished</option>
+                <option value="finished">Sign-up finished</option>
             </select>
             <select v-model="form.docs" aria-label="Documents" :class="rowControl">
                 <option value="">Any documents</option>
@@ -161,7 +167,10 @@ const kycPill: Record<string, string> = {
                                     <Link :href="`/admin/karigars/${w.id}`" class="text-primary hover:underline">{{ w.name }}</Link>
                                     <span v-if="w.suspended" class="rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-300">Suspended</span>
                                 </div>
-                                <div v-if="w.name_missing" class="text-xs font-medium text-amber-700 dark:text-amber-300">Name not filled yet</div>
+                                <div v-if="w.stopped_at" class="my-1 text-xs">
+                                    <span class="rounded-full bg-amber-500/10 px-2 py-0.5 font-semibold whitespace-nowrap text-amber-700 dark:text-amber-300">Sign-up not finished</span>
+                                    <span class="mt-0.5 block text-amber-700 dark:text-amber-300">Stopped at: {{ w.stopped_at }}</span>
+                                </div>
                                 <div class="text-xs text-muted-foreground">{{ w.phone ? `+91 ${w.phone}` : w.email }}</div>
                             </td>
                             <td class="max-w-56 px-4 py-3.5">

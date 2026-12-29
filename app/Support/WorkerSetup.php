@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Rules\PersonName;
 use App\Services\Msg91Service;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Sign-up on the website, as in the karigar app (QA 17 Dec 2026): after the
@@ -59,6 +60,39 @@ class WorkerSetup
         return ($user->created_at?->gte($since) || RequiredLocation::signUpUnfinished($user))
             && ! app(Msg91Service::class)->isTestPhone((string) $user->phone)
             && $user->kyc === null;
+    }
+
+    /**
+     * The sign-up step a karigar left at, for the admin list; null once
+     * everything asked of them is in.
+     */
+    public static function stoppedAt(User $user): ?string
+    {
+        $profile = $user->workerProfile;
+
+        return match (true) {
+            ! PersonName::isReal($user->name) => __('Name'),
+            RequiredLocation::missing($profile) => __('Location'),
+            empty($profile->skills) => __('Skills and experience'),
+            self::kycNeeded($user) => __('Documents (KYC)'),
+            default => null,
+        };
+    }
+
+    /**
+     * The karigars {@see stoppedAt()} names a step for, as a query. It does
+     * not judge whether a saved name reads like one.
+     *
+     * @param  Builder<User>  $karigars
+     */
+    public static function whereStopped(Builder $karigars): void
+    {
+        $since = CarbonImmutable::parse(config('services.worker_kyc_at_sign_up_since'), config('app.display_timezone'))->utc();
+
+        $karigars->where(fn (Builder $any) => $any
+            ->where(fn (Builder $form) => RequiredLocation::whereSignUpUnfinished($form))
+            ->when(Verification::forWorkers(), fn (Builder $q) => $q->orWhere(fn (Builder $kyc) => $kyc
+                ->where('created_at', '>=', $since)->whereDoesntHave('kyc'))));
     }
 
     /**

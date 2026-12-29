@@ -19,6 +19,7 @@ use App\Support\DayRange;
 use App\Support\EmployerSetup;
 use App\Support\ReferenceData;
 use App\Support\Verification;
+use App\Support\WorkerSetup;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -90,6 +91,7 @@ class DirectoryController extends Controller
                 'id' => $u->id,
                 'name' => $u->name,
                 'company' => $u->employerProfile?->company_name,
+                'stopped_at' => EmployerSetup::stoppedAt($u),
                 'phone' => $u->phone ?? $u->employerProfile?->phone,
                 'email' => $u->email,
                 'city' => $u->employerProfile?->city,
@@ -158,6 +160,7 @@ class DirectoryController extends Controller
             'city' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'string', 'in:active,suspended'],
             'kyc' => ['nullable', 'string', 'in:verified,pending,rejected,none'],
+            'signup' => ['nullable', 'string', 'in:finished,unfinished'],
             'docs' => ['nullable', Rule::in(AdminDocuments::FILTERS)],
             'call' => ['nullable', Rule::in([...self::CALL_FILTERS, ...$answers])],
         ];
@@ -176,6 +179,10 @@ class DirectoryController extends Controller
             ->when(($filters['status'] ?? null) === 'suspended', fn (Builder $q) => $q->whereNotNull('suspended_at'))
             ->when(($filters['status'] ?? null) === 'active', fn (Builder $q) => $q->whereNull('suspended_at'))
             ->when($filters['kyc'] ?? null, fn (Builder $q, string $kyc) => $this->withKyc($q, $kyc))
+            ->when($filters['signup'] ?? null, function (Builder $q, string $signup) use ($profile) {
+                $stopped = fn (Builder $who) => $profile === 'workerProfile' ? WorkerSetup::whereStopped($who) : EmployerSetup::whereStopped($who);
+                $signup === 'unfinished' ? $q->where($stopped) : $q->whereNot($stopped);
+            })
             ->when($filters['docs'] ?? null, fn (Builder $q, string $docs) => AdminDocuments::filter($q, $docs))
             ->when($filters['call'] ?? null, fn (Builder $q, string $call) => $this->withCall($q, $call))
             ->when(in_array($filters['call'] ?? null, self::CALL_MADE, true), fn (Builder $q) => $q->orderByDesc(VerificationCall::query()
@@ -353,6 +360,7 @@ class DirectoryController extends Controller
                 'name' => $u->name,
                 // "Karigar 8379" is the system's stand-in: sign-up was left before the name.
                 'name_missing' => EmployerSetup::isPlaceholderName($u->name),
+                'stopped_at' => WorkerSetup::stoppedAt($u),
                 'phone' => $u->phone ?? $u->workerProfile?->phone,
                 'email' => $u->email,
                 'skills' => $u->workerProfile?->skills ?? [],

@@ -83,6 +83,31 @@ class EmployerSetup
                 ->orWhere(fn (Builder $both) => $both->where('company_name', '!=', '')->where('legal_name', '!=', ''))));
     }
 
+    /** The sign-up step an employer left at, for the admin list; null once done. */
+    public static function stoppedAt(User $user): ?string
+    {
+        return match (true) {
+            self::needed($user) => __('Business details'),
+            self::kycNeeded($user) => __('Documents (KYC)'),
+            default => null,
+        };
+    }
+
+    /**
+     * The employers {@see stoppedAt()} names a step for, as a query.
+     *
+     * @param  Builder<User>  $employers
+     */
+    public static function whereStopped(Builder $employers): void
+    {
+        $since = CarbonImmutable::parse(config('services.employer_kyc_at_sign_up_since'), config('app.display_timezone'))->utc();
+
+        $employers->where(fn (Builder $any) => $any
+            ->where(fn (Builder $form) => self::whereNeeded($form))
+            ->when(Verification::enabled(), fn (Builder $q) => $q->orWhere(fn (Builder $kyc) => $kyc
+                ->where('created_at', '>=', $since)->whereDoesntHave('kyc'))));
+    }
+
     /**
      * The name an OTP sign-up is given until the person types their own
      * ("Employer 1720", "Worker 0042"): never a real name.
