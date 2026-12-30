@@ -3,6 +3,7 @@
 use App\Enums\KycStatus;
 use App\Enums\UserRole;
 use App\Models\KycCheck;
+use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\KycReviewedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -204,6 +205,34 @@ it('leaves a different PAN for the team when there is no registry to ask', funct
 
     expect($employer->fresh()->kyc->checks['pan']['message'])->toBe('Our team will check this number.');
 });
+
+it('approves a proprietor without a GST at once, and leaves the others to an admin', function (array $sent, string $status) {
+    Setting::set('employer_verification_required', '1');
+    $employer = User::factory()->create(['role' => UserRole::Employer->value, 'name' => 'Ramesh']);
+    fakeMeriPehchaan();
+    [$reference] = startSignIn($employer);
+    $this->get("/kyc/digilocker/callback?code=AUTH-CODE&state={$reference}");
+    $pan = KycCheck::where('reference', $reference)->first()->details['pan'];
+
+    $this->actingAs($employer, 'sanctum')
+        ->post('/api/v1/employer/kyc', [
+            'business_type' => 'proprietorship',
+            'legal_name' => 'Ramesh Furniture Works',
+            'registered_address' => 'Jaipur, Rajasthan',
+            'pan_number' => $pan,
+            ...$sent,
+        ], ['Accept' => 'application/json'])
+        ->assertCreated()
+        ->assertJsonPath('kyc.status', $status)
+        ->assertJsonPath('kyc.auto_verified', $status === 'verified')
+        ->assertJsonPath('verification.can_post_jobs', $status === 'verified');
+})->with([
+    'no GST' => [fn () => ['gst_missing' => '1'], 'verified'],
+    'GST left empty' => [fn () => [], 'verified'],
+    'another business proof to look at' => [fn () => ['gst_missing' => '1', 'gst_alt_type' => 'udyam', 'gst_alt_number' => 'UDYAM-RJ-17-0012345', 'gst_alt_doc' => UploadedFile::fake()->image('u.jpg')], 'pending'],
+    'someone else\'s PAN' => [fn () => ['pan_number' => 'ZZZPK9999Z', 'pan_doc' => UploadedFile::fake()->image('p.jpg')], 'pending'],
+    'a company' => [fn () => ['business_type' => 'private_limited'], 'pending'],
+]);
 
 it('falls back on the id_token when the e-Aadhaar signature does not match', function () {
     fakeMeriPehchaan(badHmac: true);

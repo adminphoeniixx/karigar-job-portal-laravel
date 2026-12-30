@@ -120,7 +120,8 @@ class KycRequirements
 
     /**
      * Documents that may be left out with nothing in their place (29 Dec 2026:
-     * many small businesses have no GST). An admin still approves the rest.
+     * many small businesses have no GST). A proprietor whose Aadhaar and PAN
+     * checked out is still approved at once; an admin approves the others.
      */
     public const OPTIONAL = ['gst'];
 

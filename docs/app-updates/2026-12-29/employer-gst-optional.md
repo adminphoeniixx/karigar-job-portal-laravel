@@ -12,7 +12,9 @@ verification. Everything else (Aadhaar, PAN, their photos) stays as it was.
   `gst_missing=1` + `gst_alt_type`, `gst_alt_number`, `gst_alt_doc`. Send all
   three or none.
 
-A submission without a GST is never verified automatically: an admin checks it.
+A submission without a GST is checked by an admin, except (since 30 Dec 2026) a
+sole proprietorship whose Aadhaar and PAN both came through DigiLocker: that one
+answers `kyc.status: verified` at once.
 
 ## What comes back
 

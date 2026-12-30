@@ -633,6 +633,12 @@ class KycAutoVerifier
             }
         }
 
+        // A proprietor without a GST: the owner's Aadhaar and PAN are the whole
+        // check (30 Dec 2026). A firm or company without one waits for an admin.
+        if ($role === 'employer' && $kyc->business_type === 'proprietorship' && $this->gstLeftOut($kyc, $account)) {
+            $docs = array_values(array_diff($docs, ['gst']));
+        }
+
         $allPassed = $docs !== [] && collect($docs)->every(fn (string $doc) => ($checks[$doc]['status'] ?? null) === KycCheck::PASSED
             && ($checks[$doc]['name_matches'] ?? true) === true
             && ! isset(($kyc->missing_documents ?? [])[$doc]));
@@ -656,6 +662,14 @@ class KycAutoVerifier
 
         $account->workerProfile?->searchable();
         $account->notify(new KycReviewedNotification($kyc));
+    }
+
+    /** No GST number, no certificate and no other business proof in its place. */
+    private function gstLeftOut(KycDocument $kyc, User $account): bool
+    {
+        return $kyc->gst_doc_path === null
+            && ! isset(($kyc->missing_documents ?? [])['gst'])
+            && blank($account->employerProfile()->value('gstin'));
     }
 
     /**

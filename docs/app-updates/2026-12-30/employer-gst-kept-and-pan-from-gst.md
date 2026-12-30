@@ -8,6 +8,8 @@ Follows [GST is optional](../2026-12-29/employer-gst-optional.md). No new fields
   `gst_missing=1`.
 - `verification_required` message: "Verify your business to post jobs. GST is
   not compulsory. …" (it said "(PAN / GST)", which read as if GST was needed).
+- A sole proprietorship without a GST is `verified` at once when its Aadhaar and
+  PAN both came through DigiLocker and the names agree. No app change needed.
 
 ## App (1.0.5+27)
 
