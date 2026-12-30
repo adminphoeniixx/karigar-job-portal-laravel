@@ -1340,7 +1340,7 @@ export default {
     setup: {
         noGst: 'I don\'t have a GST',
         noGstHint: 'That is fine. Enter your business PAN and continue.',
-        gstOrPan: 'A GST number or the business PAN is enough.',
+        gstOrPan: 'Either one is enough here. On the next page the PAN card is needed; the GST is not.',
         docsEncrypted: 'Documents are encrypted and used only for verification.',
         title: 'Set up your profile',
         intro: 'A few details so karigars know who is hiring. Takes about a minute.',
@@ -1394,7 +1394,7 @@ export default {
         kycLastTitle: 'Last step: verification',
         kycLastText: 'Fill in the details and add photos of your documents. Your panel opens right after this.',
         docPhotoTitle: 'Photo of the document',
-        docPhotoSub: 'On the next page, upload a photo of your GST certificate or PAN card. Our team checks it.',
+        docPhotoSub: 'On the next page, upload a photo of your PAN card, and of your GST certificate if you have a GST. Our team checks it.',
         gst: 'GST number (optional)',
         pan: 'Business PAN',
         s5IndTitle: 'Verify your identity',

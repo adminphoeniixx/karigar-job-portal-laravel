@@ -86,7 +86,7 @@ class SetupController extends Controller
         // On to the document photos, the end of sign-up.
         if ($kycNeeded) {
             if ($data['hiring_as'] !== 'individual') {
-                Inertia::flash('toast', ['type' => 'success', 'message' => __('Profile saved. Now add a photo of your GST certificate or PAN card.')]);
+                Inertia::flash('toast', ['type' => 'success', 'message' => __('Profile saved. Now add a photo of your PAN card, and of your GST certificate if you have a GST.')]);
             }
 
             return redirect('/kyc');

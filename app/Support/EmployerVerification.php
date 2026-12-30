@@ -48,7 +48,7 @@ class EmployerVerification
             KycStatus::Verified->value => null,
             KycStatus::Pending->value => __('Your business verification is under review. You can post jobs once it is approved — save this one as a draft for now.'),
             KycStatus::Rejected->value => __('Your business verification was not approved. Fix the documents and submit again to post jobs.'),
-            default => __('Verify your business (PAN / GST) to post jobs. You can save this one as a draft meanwhile.'),
+            default => __('Verify your business to post jobs. GST is not compulsory. You can save this one as a draft meanwhile.'),
         };
     }
 
@@ -65,7 +65,7 @@ class EmployerVerification
             KycStatus::Verified->value => null,
             KycStatus::Pending->value => __('Your business verification is under review. You can open karigar numbers once it is approved.'),
             KycStatus::Rejected->value => __('Your business verification was not approved. Fix the documents and submit again to open karigar numbers.'),
-            default => __('Verify your business (PAN / GST) to open karigar numbers.'),
+            default => __('Verify your business to open karigar numbers. GST is not compulsory.'),
         };
     }
 

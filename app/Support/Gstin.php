@@ -41,6 +41,14 @@ final class Gstin
         };
     }
 
+    /** The holder's PAN, characters 3-12; null when this is not a whole GSTIN. */
+    public static function pan(?string $gstin): ?string
+    {
+        $gstin = self::normalize((string) $gstin);
+
+        return preg_match('/'.self::PATTERN.'/', $gstin) ? substr($gstin, 2, 10) : null;
+    }
+
     public static function isValid(string $gstin): bool
     {
         return self::problem($gstin) === null;

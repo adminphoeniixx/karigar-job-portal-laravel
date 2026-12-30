@@ -576,7 +576,7 @@ const selectClass =
                 <template v-else>
                     <h2 class="text-lg font-bold">{{ t('setup.s5BizTitle') }}</h2>
                     <p class="mt-1 text-sm text-muted-foreground"><BadgeCheck class="mr-1 inline size-4 text-emerald-600" />{{ t('setup.s5BizSub') }}</p>
-                    <div class="mt-6 grid gap-4 sm:grid-cols-2">
+                    <div class="mt-6 grid items-start gap-4 sm:grid-cols-2">
                         <div class="grid gap-2">
                             <Label for="gstin">{{ t('setup.gst') }}</Label>
                             <Input id="gstin" v-model="form.gstin" maxlength="15" :disabled="noGst" class="uppercase" placeholder="22ABCDE1234F1ZA" />

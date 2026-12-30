@@ -229,6 +229,39 @@ it('still checks a GST that is given, and still needs the PAN', function () {
     $send(['gst_missing' => '1', 'gst_alt_type' => 'udyam'])->assertJsonValidationErrors(['gst_alt_number', 'gst_alt_doc']);
 });
 
+it('keeps the GST on file when it is not typed again, and drops it only on "I don\'t have a GST"', function () {
+    Storage::disk('private')->put('kyc/pan.jpg', 'pan');
+    Storage::disk('private')->put('kyc/gst.jpg', 'gst');
+    $this->employer->employerProfile()->firstOrCreate([])->update(['gstin' => '29AAFCS1234K1Z8']);
+    $this->employer->kyc()->create([
+        'business_type' => 'llp', 'pan_number' => 'AAFCS1234K', 'pan_doc_path' => 'kyc/pan.jpg',
+        'gst_doc_path' => 'kyc/gst.jpg', 'status' => KycStatus::Rejected,
+    ]);
+    $send = fn (array $gst) => $this->actingAs($this->employer)->post('/kyc', [
+        'business_type' => 'llp', 'legal_name' => 'Sri Sai Interiors LLP', 'registered_address' => 'Bengaluru',
+        'pan_number' => 'AAFCS1234K', ...$gst,
+    ])->assertSessionHasNoErrors();
+
+    $this->actingAs($this->employer)->get('/kyc')
+        ->assertInertia(fn ($page) => $page->where('business.gstin', '29AAFCS1234K1Z8')->where('business.pan_number', null));
+
+    $send(['gstin' => '', 'gst_missing' => '0']);
+    expect($this->employer->employerProfile()->first()->gstin)->toBe('29AAFCS1234K1Z8')
+        ->and($this->employer->kyc()->first()->gst_doc_path)->toBe('kyc/gst.jpg');
+    Storage::disk('private')->assertExists('kyc/gst.jpg');
+
+    $send(['gstin' => '29AAFCS1234K1Z8', 'gst_missing' => '1']);
+    expect($this->employer->employerProfile()->first()->gstin)->toBeNull()
+        ->and($this->employer->kyc()->first()->gst_doc_path)->toBeNull();
+});
+
+it('fills in the PAN from the GST number when only that was typed at sign-up', function () {
+    $this->employer->employerProfile()->firstOrCreate([])->update(['gstin' => '29AAFCS1234K1Z8', 'pan_number' => null]);
+
+    $this->actingAs($this->employer)->get('/kyc')
+        ->assertInertia(fn ($page) => $page->where('business.gstin', '29AAFCS1234K1Z8')->where('business.pan_number', 'AAFCS1234K'));
+});
+
 it('rejects a GSTIN that does not carry the PAN given', function () {
     $this->actingAs($this->employer, 'sanctum')
         ->post('/api/v1/employer/kyc', [

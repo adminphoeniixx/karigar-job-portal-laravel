@@ -1339,7 +1339,7 @@ export default {
     setup: {
         noGst: 'Mere paas GST nahi hai',
         noGstHint: 'Koi baat nahi. Apna business PAN likhein aur aage badhein.',
-        gstOrPan: 'GST number ya business PAN, koi ek kaafi hai.',
+        gstOrPan: 'Yahan koi ek kaafi hai. Agle page par PAN card zaroori hai, GST nahi.',
         docsEncrypted: 'Documents encrypted rehte hain aur sirf verification ke liye use hote hain.',
         title: 'Apni profile set karein',
         intro: 'Kuch details, taaki karigar jaanein kaun hire kar raha hai. Lagbhag ek minute lagega.',
@@ -1393,7 +1393,7 @@ export default {
         kycLastTitle: 'Aakhri step: verification',
         kycLastText: 'Details bharein aur documents ki photo lagayein. Iske turant baad aapka panel khul jayega.',
         docPhotoTitle: 'Document ki photo',
-        docPhotoSub: 'Agle page pe apne GST certificate ya PAN card ki photo upload karein. Hamari team ise check karti hai.',
+        docPhotoSub: 'Agle page pe apne PAN card ki photo upload karein. GST hai to uske certificate ki bhi. Hamari team ise check karti hai.',
         gst: 'GST number (zaroori nahi)',
         pan: 'Business PAN',
         s5IndTitle: 'Apni pehchaan verify karein',

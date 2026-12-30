@@ -59,6 +59,13 @@ class KycSubmitRequest extends FormRequest
             $merge['aadhaar_number'] = preg_replace('/\D+/', '', (string) $this->input('aadhaar_number'));
         }
 
+        // The box left empty while a GST is on file keeps that GST; only
+        // "I don't have a GST" takes it off.
+        if (blank($this->input('gstin')) && ! $this->isMissing('gst') && in_array('gst', $this->documents(), true)
+            && $this->existing()?->gst_doc_path !== null && filled($onFile = $this->account()?->employerProfile?->gstin)) {
+            $merge['gstin'] = $onFile;
+        }
+
         $this->merge($merge);
     }
 

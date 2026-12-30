@@ -9,6 +9,7 @@ use App\Services\Kyc\KycAutoVerifier;
 use App\Services\KycSubmission;
 use App\Support\EmployerSetup;
 use App\Support\EmployerVerification;
+use App\Support\Gstin;
 use App\Support\KycRequirements;
 use App\Support\WorkerSetup;
 use App\Support\WorkerVerification;
@@ -49,10 +50,12 @@ class KycController extends Controller
                 'legal_name' => $profile->legal_name ?? $profile->company_name ?? ($household ? $account->name : null),
                 'registered_address' => $profile->registered_address ?? $profile->address,
                 // The GST / PAN typed on sign-up step 5, so the proofs page
-                // asks only for the photos. Before the first submission only:
-                // after it the masked KYC values are what is shown.
-                'gstin' => $kyc ? null : $profile->gstin,
-                'pan_number' => $kyc ? null : $profile->pan_number,
+                // asks only for the photos. The GST stays filled in on a
+                // resubmission too, since an empty box means "no GST". The PAN
+                // only before the first one (then it is shown masked); typed
+                // without a PAN, a GSTIN carries it in characters 3-12.
+                'gstin' => $profile->gstin,
+                'pan_number' => $kyc ? null : ($profile->pan_number ?? Gstin::pan($profile->gstin)),
             ] : null,
             'verification' => $user->isEmployer() ? EmployerVerification::summary($account) : null,
             'applyVerification' => $user->isWorker() ? WorkerVerification::summary($account) : null,

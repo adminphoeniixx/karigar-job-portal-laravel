@@ -169,7 +169,7 @@ it('opens numbers only for a verified business once an admin asks for it', funct
 
     $unlock()->assertUnprocessable()
         ->assertJsonPath('code', 'verification_required')
-        ->assertJsonPath('message', 'Verify your business (PAN / GST) to open karigar numbers.');
+        ->assertJsonPath('message', 'Verify your business to open karigar numbers. GST is not compulsory.');
 
     $kyc(KycStatus::Pending);
     $unlock()->assertUnprocessable()->assertJsonPath('code', 'verification_required');
@@ -203,9 +203,9 @@ it('takes no money for a database plan whose numbers would stay closed', functio
     Setting::set(EmployerVerification::UNLOCK_KEY, '1');
     $buy($databasePlan)->assertUnprocessable()
         ->assertJsonPath('code', 'verification_required')
-        ->assertJsonPath('message', 'Verify your business (PAN / GST) to open karigar numbers.');
+        ->assertJsonPath('message', 'Verify your business to open karigar numbers. GST is not compulsory.');
     $this->actingAs($this->employer->fresh())->from('/subscription')->post("/subscription/{$databasePlan->id}/subscribe", ['email' => 'shop@example.com'])
-        ->assertSessionHas('toast.message', 'Verify your business (PAN / GST) to open karigar numbers.');
+        ->assertSessionHas('toast.message', 'Verify your business to open karigar numbers. GST is not compulsory.');
 
     // A job plan is for posting and applicants, and is sold as before.
     $buy($jobPlan)->assertStatus(502);
