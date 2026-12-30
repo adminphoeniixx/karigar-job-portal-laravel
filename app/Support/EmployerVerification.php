@@ -46,9 +46,9 @@ class EmployerVerification
 
         return match (self::status($account)) {
             KycStatus::Verified->value => null,
-            KycStatus::Pending->value => __('Your business verification is under review. You can post jobs once it is approved — save this one as a draft for now.'),
-            KycStatus::Rejected->value => __('Your business verification was not approved. Fix the documents and submit again to post jobs.'),
-            default => __('Verify your business to post jobs. GST is not compulsory. You can save this one as a draft meanwhile.'),
+            KycStatus::Pending->value => __('Your documents are being checked, usually within one working day. You can post jobs as soon as they are approved.'),
+            KycStatus::Rejected->value => __('Your business verification was not approved. See the reason, correct the documents and submit again to post jobs.'),
+            default => __('Verify your business once to post jobs. Keep your Aadhaar and PAN card ready (a company needs only its PAN). GST is optional.'),
         };
     }
 

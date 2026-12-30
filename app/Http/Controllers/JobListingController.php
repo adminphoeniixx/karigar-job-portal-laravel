@@ -71,6 +71,7 @@ class JobListingController extends Controller
             'freePostAvailable' => JobPostingGate::evaluate($account)['consumesFreePost'],
             // Why the job cannot go live yet (business verification), if so.
             'verificationBlock' => EmployerVerification::blockMessage($account),
+            'verificationStatus' => EmployerVerification::status($account),
             'categorySkills' => $options['category_skills'],
             'jobProfiles' => $options['job_profiles'],
             'perkOptions' => $options['perks'],
@@ -302,6 +303,7 @@ class JobListingController extends Controller
             'verificationBlock' => $job->published_at === null
                 ? EmployerVerification::blockMessage($request->user()->employerAccount())
                 : null,
+            'verificationStatus' => EmployerVerification::status($request->user()->employerAccount()),
             'categorySkills' => $options['category_skills'],
             'jobProfiles' => $options['job_profiles'],
             'perkOptions' => $options['perks'],

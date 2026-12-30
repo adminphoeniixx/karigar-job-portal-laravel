@@ -174,6 +174,7 @@ const props = defineProps<{
     freePostAvailable?: boolean;
     // Set while the employer's business is not verified yet: the job can only be saved as a draft.
     verificationBlock?: string | null;
+    verificationStatus?: string;
     // Skills to suggest per category, and the perks to offer (the usual ones
     // plus this employer's own from earlier jobs).
     categorySkills: Record<string, string[]>;
@@ -222,6 +223,11 @@ defineOptions({
 
 const page = usePage();
 const { t } = useI18n();
+
+// Which words the "verify your business" notice uses: not sent yet, being checked, or refused.
+const verifyStage = computed(() =>
+    props.verificationStatus === 'pending' ? 'Pending' : props.verificationStatus === 'rejected' ? 'Rejected' : 'New',
+);
 const categories = computed(() => (page.props.categories as string[] | undefined) ?? []);
 
 // "Other (not in the list)": the job goes out with no category. Karigars then
@@ -1582,11 +1588,18 @@ const stepIcons = { basics: BriefcaseBusiness, requirements: UserRoundCheck, det
         <Link
             v-if="verificationBlock"
             href="/kyc"
-            class="flex items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 transition hover:bg-amber-500/15 dark:text-amber-300"
+            class="flex flex-col gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3.5 text-sm text-amber-900 transition hover:bg-amber-500/15 sm:flex-row sm:items-center dark:text-amber-200"
         >
-            <ShieldAlert class="size-5 shrink-0" />
-            <span class="flex-1">{{ verificationBlock }}</span>
-            <span class="shrink-0 font-semibold underline underline-offset-2">Verify now</span>
+            <span class="flex flex-1 items-start gap-3">
+                <ShieldAlert class="mt-0.5 size-5 shrink-0" />
+                <span class="space-y-1">
+                    <span class="block font-semibold">{{ $t(`jobForm.verify${verifyStage}Title`) }}</span>
+                    <span class="block leading-relaxed">{{ $t(`jobForm.verify${verifyStage}Text`) }}</span>
+                </span>
+            </span>
+            <span class="shrink-0 rounded-xl bg-primary px-4 py-2 text-center font-semibold text-primary-foreground">
+                {{ $t(`jobForm.verify${verifyStage}Button`) }}
+            </span>
         </Link>
 
         <div
